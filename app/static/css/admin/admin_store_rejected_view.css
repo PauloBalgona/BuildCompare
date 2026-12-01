@@ -1,0 +1,243 @@
+.bc-rej-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bc-rej-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.bc-rej-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.bc-rej-top-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.bc-rej-left-stack,
+.bc-rej-mid-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bc-rej-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.bc-rej-card-title {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.bc-rej-kv-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bc-rej-kv-row {
+  display: grid;
+  grid-template-columns: 145px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.bc-rej-kv-row dt {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.bc-rej-kv-row dd {
+  margin: 0;
+  color: #0f172a;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+/* Submitted Documents */
+.bc-rej-doc-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.bc-rej-doc-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.bc-rej-doc-item:first-child {
+  padding-top: 0;
+}
+
+.bc-rej-doc-thumb {
+  width: 44px;
+  height: 48px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.bc-rej-doc-thumb.is-placeholder {
+  background: #e2e8f0;
+}
+
+.bc-rej-doc-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.bc-rej-doc-code,
+.bc-rej-doc-exp {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.bc-rej-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.bc-rej-pill.is-invalid {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.bc-rej-pill.is-verified {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.bc-rej-view-docs-btn {
+  margin-top: 14px;
+  width: 100%;
+  height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bc-rej-view-docs-btn:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.bc-rej-view-docs-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Rejection Information */
+.bc-rej-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.bc-rej-reason-box {
+  background: #fef2f2;
+  border-radius: 8px;
+  padding: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.45;
+  margin-bottom: 18px;
+}
+
+.bc-rej-remarks-box {
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 14px;
+  font-size: 13px;
+  color: #1e293b;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.bc-rej-footer-note {
+  margin: 0;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* Bottom-right Back Button */
+.bc-rej-bottom-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.bc-rej-back-btn {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bc-rej-back-btn:hover {
+  background: #f8fafc;
+}
+
+@media (max-width: 1100px) {
+  .bc-rej-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .bc-rej-kv-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}{% endblock %} | BuildCompare</title>
 
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/adminbase.css') }}" />
   <script src="https://unpkg.com/lucide@latest"></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -18,14 +18,20 @@
   ></div>
 
   <div class="admin-shell">
-    <!-- LEFT SIDEBAR -->
+    <!-- FIXED LEFT SIDEBAR -->
     <aside id="adminSidebar" class="admin-sidebar">
       <div class="admin-brand">
         <a
-          href="{{ url_for('admin.dashboard') if 'admin.dashboard' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.dashboard') }}"
           class="admin-brand-link"
         >
-          <span class="admin-brand-mark">BC</span>
+          <img
+            src="{{ url_for('static', filename='images/bc-logo.png') }}"
+            alt="BuildCompare Logo"
+            class="admin-brand-logo"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';"
+          />
+          <span class="admin-brand-mark" style="display: none;">BC</span>
           <span>BuildCompare</span>
         </a>
 
@@ -45,10 +51,11 @@
       </div>
 
       {% set current_endpoint = request.endpoint or '' %}
+      {% set view_funcs = current_app.view_functions if current_app is defined else {} %}
 
       <nav class="admin-nav">
         <a
-          href="{{ url_for('admin.dashboard') if 'admin.dashboard' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.dashboard') if 'admin.dashboard' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'dashboard' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -58,7 +65,7 @@
         </a>
 
         <a
-          href="{{ url_for('admin.users') if 'admin.users' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.usermanagement') if 'admin.usermanagement' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'user' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -68,7 +75,7 @@
         </a>
 
         <a
-          href="{{ url_for('admin.stores') if 'admin.stores' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.store_management') if 'admin.store_management' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'store' in current_endpoint or 'vendor' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -78,7 +85,7 @@
         </a>
 
         <a
-          href="{{ url_for('admin.monitoring') if 'admin.monitoring' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.monitoring') if 'admin.monitoring' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'monitoring' in current_endpoint or 'logs' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -88,7 +95,7 @@
         </a>
 
         <a
-          href="{{ url_for('admin.reports') if 'admin.reports' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.reports') if 'admin.reports' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'report' in current_endpoint or 'analytics' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -98,7 +105,7 @@
         </a>
 
         <a
-          href="{{ url_for('admin.feedback') if 'admin.feedback' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.feedback') if 'admin.feedback' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'feedback' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -108,7 +115,7 @@
         </a>
 
         <a
-          href="{{ url_for('admin.notifications') if 'admin.notifications' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.notifications') if 'admin.notifications' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'notification' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -123,7 +130,7 @@
 
       <div class="admin-sidebar-footer">
         <a
-          href="{{ url_for('admin.profile') if 'admin.profile' in current_app.view_functions else '#' }}"
+          href="{{ url_for('admin.profile') if 'admin.profile' in view_funcs else '#' }}"
           class="admin-nav-item {{ 'is-active' if 'profile' in current_endpoint else '' }}"
         >
           <span class="admin-nav-item-main">
@@ -133,7 +140,7 @@
         </a>
 
         <a
-          href="{{ url_for('auth.logout') if 'auth.logout' in current_app.view_functions else '#' }}"
+          href="{{ url_for('auth.logout') if 'auth.logout' in view_funcs else '#' }}"
           class="admin-nav-item admin-logout-link"
         >
           <span class="admin-nav-item-main">
@@ -144,9 +151,9 @@
       </div>
     </aside>
 
-    <!-- RIGHT WRAPPER -->
+    <!-- RIGHT WRAPPER (FIXED TOPBAR + SCROLLABLE CONTENT) -->
     <div class="admin-main-wrapper">
-      <!-- TOP NAVBAR -->
+      <!-- FIXED TOP NAVBAR -->
       <header class="admin-topbar">
         <div class="admin-topbar-left">
           <button
@@ -162,7 +169,7 @@
         </div>
 
         <form
-          action="{{ url_for('admin.search') if 'admin.search' in current_app.view_functions else '#' }}"
+          action="{{ url_for('admin.search') if 'admin.search' in view_funcs else '#' }}"
           method="GET"
           class="admin-search-form"
         >
@@ -178,7 +185,7 @@
 
         <div class="admin-topbar-right">
           <a
-            href="{{ url_for('admin.notifications') if 'admin.notifications' in current_app.view_functions else '#' }}"
+            href="{{ url_for('admin.notifications') if 'admin.notifications' in view_funcs else '#' }}"
             class="admin-icon-btn"
             aria-label="Notifications"
           >
@@ -216,14 +223,14 @@
 
             <div id="profileDropdownMenu" class="admin-dropdown-menu is-hidden">
               <a
-                href="{{ url_for('admin.profile') if 'admin.profile' in current_app.view_functions else '#' }}"
+                href="{{ url_for('admin.profile') if 'admin.profile' in view_funcs else '#' }}"
                 class="admin-dropdown-link"
               >
                 <i data-lucide="user" style="width: 15px; height: 15px;"></i>
                 <span>My Profile</span>
               </a>
               <a
-                href="{{ url_for('admin.notifications') if 'admin.notifications' in current_app.view_functions else '#' }}"
+                href="{{ url_for('admin.notifications') if 'admin.notifications' in view_funcs else '#' }}"
                 class="admin-dropdown-link"
               >
                 <i data-lucide="bell" style="width: 15px; height: 15px;"></i>
@@ -231,7 +238,7 @@
               </a>
               <div class="admin-dropdown-divider"></div>
               <a
-                href="{{ url_for('auth.logout') if 'auth.logout' in current_app.view_functions else '#' }}"
+                href="{{ url_for('auth.logout') if 'auth.logout' in view_funcs else '#' }}"
                 class="admin-dropdown-link"
               >
                 <i data-lucide="log-out" style="width: 15px; height: 15px;"></i>
@@ -262,7 +269,7 @@
         {% endif %}
       {% endwith %}
 
-      <!-- SEPARATE PAGE CONTENT -->
+      <!-- SCROLLABLE RIGHT PAGE CONTENT -->
       <main class="admin-content">
         {% block content %}{% endblock %}
       </main>

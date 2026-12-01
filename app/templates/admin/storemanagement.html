@@ -1,0 +1,472 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}Store Management{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin_storemanagement.css') }}" />
+{% endblock %}
+
+{% block content %}
+{% set s = stats if stats is defined else {} %}
+{% set total_stores = s.get('total_stores', 0) %}
+{% set pending_count = s.get('pending_count', 0) %}
+{% set active_stores_count = s.get('active_stores_count', 0) %}
+{% set approved_count = s.get('approved_count', active_stores_count) %}
+{% set inactive_rejected_count = s.get('inactive_rejected_count', 0) %}
+
+{% set active_tab = current_tab if current_tab is defined else 'pending' %}
+{% set q_search = search_query if search_query is defined else '' %}
+{% set q_location = selected_location if selected_location is defined else 'all' %}
+{% set q_date = selected_date if selected_date is defined else 'all' %}
+
+{% set pg = pagination if pagination is defined else {} %}
+{% set current_page = pg.get('page', 1) %}
+{% set total_pages = pg.get('pages', 1) %}
+{% set per_page = pg.get('per_page', 5) %}
+{% set total_filtered = pg.get('total', (applications|length if applications is defined else 0)) %}
+{% set start_idx = ((current_page - 1) * per_page + 1) if total_filtered > 0 else 0 %}
+{% set end_idx = (current_page * per_page) if (current_page * per_page) < total_filtered else total_filtered %}
+
+{% set selected_app = selected_application if selected_application is defined and selected_application else (applications[0] if applications is defined and applications|length > 0 else none) %}
+
+<div class="bc-sm">
+  <!-- Header -->
+  <div class="bc-sm-header">
+    <div>
+      <h1 class="bc-sm-title">Store Management</h1>
+      <p class="bc-sm-subtitle">Review hardware store applications and verify business documents.</p>
+    </div>
+  </div>
+
+  <!-- Row 1: 3 KPI Cards -->
+  <div class="bc-sm-stats-grid">
+    <div class="bc-card bc-sm-stat-card">
+      <div class="bc-sm-stat-label">Total hardware stores</div>
+      <div class="bc-sm-stat-value">{{ total_stores }}</div>
+    </div>
+
+    <div class="bc-card bc-sm-stat-card">
+      <div class="bc-sm-stat-label">Pending verification</div>
+      <div class="bc-sm-stat-value">{{ pending_count }}</div>
+    </div>
+
+    <div class="bc-card bc-sm-stat-card">
+      <div class="bc-sm-stat-label">Active stores</div>
+      <div class="bc-sm-stat-value">{{ active_stores_count }}</div>
+    </div>
+  </div>
+
+  <!-- Status Tabs -->
+  <div class="bc-sm-tabs" role="tablist" aria-label="Store application status tabs">
+    <button type="button" class="bc-sm-tab {% if active_tab == 'pending' %}is-active{% endif %}" data-tab="pending">
+      Pending applications <span class="bc-sm-tab-count">{{ pending_count }}</span>
+    </button>
+    <button type="button" class="bc-sm-tab {% if active_tab == 'approved' %}is-active{% endif %}" data-tab="approved">
+      Approved <span class="bc-sm-tab-count">{{ approved_count }}</span>
+    </button>
+    <button type="button" class="bc-sm-tab {% if active_tab == 'inactive_rejected' %}is-active{% endif %}" data-tab="inactive_rejected">
+      Inactive / rejected <span class="bc-sm-tab-count">{{ inactive_rejected_count }}</span>
+    </button>
+  </div>
+
+  <!-- Search & Dropdown Filters -->
+  <form id="smFilterForm" method="GET" action="{{ request.path }}" class="bc-sm-filter-bar">
+    <input type="hidden" id="smTabInput" name="tab" value="{{ active_tab }}">
+    <input type="hidden" id="smPageInput" name="page" value="{{ current_page }}">
+
+    <div class="bc-sm-search-box">
+      <svg class="bc-sm-search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <input
+        type="text"
+        id="smSearchInput"
+        name="q"
+        class="bc-sm-search-input"
+        placeholder="Search store or owner"
+        value="{{ q_search }}"
+        autocomplete="off"
+      >
+    </div>
+
+    <select id="smLocationSelect" name="location" class="bc-sm-select" aria-label="Filter by location">
+      <option value="all" {% if q_location == 'all' %}selected{% endif %}>All locations</option>
+      {% if locations is defined %}
+        {% for loc in locations %}
+          <option value="{{ loc }}" {% if q_location == loc %}selected{% endif %}>{{ loc }}</option>
+        {% endfor %}
+      {% endif %}
+    </select>
+
+    <select id="smDateSelect" name="date" class="bc-sm-select" aria-label="Filter by date applied">
+      <option value="all" {% if q_date == 'all' %}selected{% endif %}>Date applied</option>
+      <option value="today" {% if q_date == 'today' %}selected{% endif %}>Today</option>
+      <option value="last_7_days" {% if q_date == 'last_7_days' %}selected{% endif %}>Last 7 days</option>
+      <option value="last_30_days" {% if q_date == 'last_30_days' %}selected{% endif %}>Last 30 days</option>
+    </select>
+  </form>
+
+  <!-- Workspace: Split on Pending, Full Table on Approved & Inactive/Rejected -->
+  <div class="bc-sm-workspace {% if active_tab != 'pending' %}is-full-table{% endif %}">
+    <!-- Table Card -->
+    <div class="bc-card bc-sm-table-card">
+      <div class="bc-sm-table-responsive">
+        <table class="bc-sm-table" id="smApplicationsTable">
+          <thead>
+            <tr>
+              <th>STORE / LOCATION</th>
+              <th>OWNER</th>
+              <th>APPLIED</th>
+              <th>STATUS</th>
+              <th>ACTION</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if applications and applications|length > 0 %}
+              {% for app in applications %}
+                {% set status_val = (app.status or 'pending')|lower %}
+                {% set is_selected = selected_app and (app.id == selected_app.id) %}
+                <tr
+                  class="js-sm-row {% if active_tab == 'pending' and is_selected %}is-selected{% endif %}"
+                  data-app-id="{{ app.id }}"
+                  data-app-code="{{ app.application_code or '' }}"
+                  data-store-name="{{ app.store_name }}"
+                  data-location="{{ app.location }}"
+                  data-owner="{{ app.owner_name }}"
+                  data-phone="{{ app.contact_phone or '' }}"
+                  data-email="{{ app.contact_email or '' }}"
+                  data-address="{{ app.business_address or '' }}"
+                  data-applied="{{ app.applied_display or '' }}"
+                  data-status="{{ status_val }}"
+                  data-remarks="{{ app.remarks or '' }}"
+                  data-doc-permit-url="{{ app.permit_url or '' }}"
+                  data-doc-permit-available="{{ '1' if app.permit_available else '0' }}"
+                  data-doc-permit-meta="{{ app.permit_meta or 'File' }}"
+                  data-doc-dti-url="{{ app.dti_url or '' }}"
+                  data-doc-dti-available="{{ '1' if app.dti_available else '0' }}"
+                  data-doc-dti-meta="{{ app.dti_meta or 'Not uploaded' }}"
+                  data-doc-bir-url="{{ app.bir_url or '' }}"
+                  data-doc-bir-available="{{ '1' if app.bir_available else '0' }}"
+                  data-doc-bir-meta="{{ app.bir_meta or 'Not uploaded' }}"
+                >
+                  <td>
+                    <div class="bc-sm-store-name">{{ app.store_name }}</div>
+                    <div class="bc-sm-store-loc">{{ app.location }}</div>
+                  </td>
+                  <td>{{ app.owner_name }}</td>
+                  <td>{{ app.applied_display }}</td>
+                  <td>
+                    {% if active_tab == 'pending' %}
+                      <span class="bc-sm-badge is-pending">Pending</span>
+                    {% elif active_tab == 'approved' %}
+                      <span class="bc-sm-badge is-approved">Approve</span>
+                    {% else %}
+                      <span class="bc-sm-badge is-rejected">Rejected</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if active_tab == 'pending' %}
+                      <a
+                        href="{{ url_for('admin.review_store_application', user_id=app.id) }}"
+                        class="bc-sm-link-btn"
+                      >
+                        Review
+                      </a>
+                    {% elif active_tab == 'approved' %}
+                      <div class="bc-sm-row-actions">
+                        <a
+                          href="{{ url_for('admin.view_store_details', user_id=app.id) }}"
+                          class="bc-sm-link-btn"
+                        >View</a>
+                        <span class="bc-sm-dot">&middot;</span>
+                        <button
+                          type="button"
+                          class="bc-sm-link-btn is-danger js-disable-store-btn"
+                          data-app-id="{{ app.id }}"
+                          data-store-name="{{ app.store_name }}"
+                          data-owner-name="{{ app.owner_name }}"
+                        >Disable</button>
+                      </div>
+                    {% else %}
+                      <a
+                        href="{{ url_for('admin.view_store_details', user_id=app.id) }}"
+                        class="bc-sm-link-btn"
+                      >View</a>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="5" class="bc-sm-empty">No store applications found.</td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination Footer -->
+      <div class="bc-sm-footer">
+        <div class="bc-sm-showing">
+          Showing {{ start_idx }}–{{ end_idx }} of {{ total_filtered }} applications
+        </div>
+
+        <div class="bc-sm-pagination">
+          <button
+            type="button"
+            class="bc-sm-page-btn js-sm-page-btn"
+            data-page="{{ current_page - 1 }}"
+            {% if current_page <= 1 %}disabled{% endif %}
+          >Previous</button>
+
+          {% if total_pages <= 7 %}
+            {% for p in range(1, total_pages + 1) %}
+              <button
+                type="button"
+                class="bc-sm-page-btn js-sm-page-btn {% if p == current_page %}is-active{% endif %}"
+                data-page="{{ p }}"
+                {% if p == current_page %}aria-current="page"{% endif %}
+              >{{ p }}</button>
+            {% endfor %}
+          {% else %}
+            <button
+              type="button"
+              class="bc-sm-page-btn js-sm-page-btn {% if current_page == 1 %}is-active{% endif %}"
+              data-page="1"
+              {% if current_page == 1 %}aria-current="page"{% endif %}
+            >1</button>
+
+            {% if current_page > 3 %}
+              <span class="bc-sm-page-ellipsis">&hellip;</span>
+            {% endif %}
+
+            {% set start_p = 2 if current_page - 1 < 2 else current_page - 1 %}
+            {% set end_p = (total_pages - 1) if current_page + 1 > (total_pages - 1) else current_page + 1 %}
+            {% for p in range(start_p, end_p + 1) %}
+              <button
+                type="button"
+                class="bc-sm-page-btn js-sm-page-btn {% if p == current_page %}is-active{% endif %}"
+                data-page="{{ p }}"
+                {% if p == current_page %}aria-current="page"{% endif %}
+              >{{ p }}</button>
+            {% endfor %}
+
+            {% if current_page < total_pages - 2 %}
+              <span class="bc-sm-page-ellipsis">&hellip;</span>
+            {% endif %}
+
+            <button
+              type="button"
+              class="bc-sm-page-btn js-sm-page-btn {% if current_page == total_pages %}is-active{% endif %}"
+              data-page="{{ total_pages }}"
+              {% if current_page == total_pages %}aria-current="page"{% endif %}
+            >{{ total_pages }}</button>
+          {% endif %}
+
+          <button
+            type="button"
+            class="bc-sm-page-btn js-sm-page-btn"
+            data-page="{{ current_page + 1 }}"
+            {% if current_page >= total_pages %}disabled{% endif %}
+          >Next</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Application Review Panel (Shown on Pending tab) -->
+    {% if active_tab == 'pending' %}
+      <aside class="bc-card bc-sm-review-card" id="smReviewPanel" aria-label="Application review">
+        {% if selected_app %}
+          {% set sel_status = (selected_app.status or 'pending')|lower %}
+          <div class="bc-sm-review-header">
+            <h2 class="bc-sm-review-title">Application review</h2>
+            <span id="smReviewBadge" class="bc-sm-review-pill is-{{ sel_status }}">
+              {% if sel_status == 'pending' %}Pending review{% else %}{{ selected_app.status|capitalize }}{% endif %}
+            </span>
+          </div>
+
+          <div class="bc-sm-store-heading" id="smReviewStoreName">{{ selected_app.store_name }}</div>
+          <div class="bc-sm-app-meta" id="smReviewMeta">
+            {{ selected_app.application_code }} &middot; Applied {{ selected_app.applied_display }}
+          </div>
+
+          <div class="bc-sm-info-grid">
+            <div>
+              <div class="bc-sm-field-label">Owner</div>
+              <div class="bc-sm-field-value" id="smReviewOwner">{{ selected_app.owner_name }}</div>
+            </div>
+            <div>
+              <div class="bc-sm-field-label">Contact</div>
+              <div class="bc-sm-field-value" id="smReviewPhone">{{ selected_app.contact_phone or '—' }}</div>
+              <div class="bc-sm-field-sub" id="smReviewEmail">{{ selected_app.contact_email or '—' }}</div>
+            </div>
+          </div>
+
+          <div class="bc-sm-address-block">
+            <div class="bc-sm-field-label">Business address</div>
+            <div class="bc-sm-field-value" id="smReviewAddress">{{ selected_app.business_address or '—' }}</div>
+          </div>
+
+          <div class="bc-sm-docs-block">
+            <div class="bc-sm-field-label">Submitted documents (3 required)</div>
+            <div class="bc-sm-docs-grid">
+              <button
+                type="button"
+                id="smDocPermit"
+                class="bc-sm-doc-card js-doc-preview-btn {% if not selected_app.permit_available %}is-missing{% endif %}"
+                data-doc-label="Business permit"
+                data-doc-url="{{ selected_app.permit_url or '' }}"
+                data-doc-available="{{ '1' if selected_app.permit_available else '0' }}"
+              >
+                <div class="bc-sm-doc-title">Business permit</div>
+                <div class="bc-sm-doc-meta" id="smDocPermitMeta">{{ selected_app.permit_meta or 'Image / PDF' }} &nearr;</div>
+              </button>
+
+              <button
+                type="button"
+                id="smDocDti"
+                class="bc-sm-doc-card js-doc-preview-btn {% if not selected_app.dti_available %}is-missing{% endif %}"
+                data-doc-label="DTI registration"
+                data-doc-url="{{ selected_app.dti_url or '' }}"
+                data-doc-available="{{ '1' if selected_app.dti_available else '0' }}"
+              >
+                <div class="bc-sm-doc-title">DTI registration</div>
+                <div class="bc-sm-doc-meta" id="smDocDtiMeta">{{ selected_app.dti_meta or 'Not uploaded' }} &nearr;</div>
+              </button>
+
+              <button
+                type="button"
+                id="smDocBir"
+                class="bc-sm-doc-card js-doc-preview-btn {% if not selected_app.bir_available %}is-missing{% endif %}"
+                data-doc-label="BIR certificate"
+                data-doc-url="{{ selected_app.bir_url or '' }}"
+                data-doc-available="{{ '1' if selected_app.bir_available else '0' }}"
+              >
+                <div class="bc-sm-doc-title">BIR certificate</div>
+                <div class="bc-sm-doc-meta" id="smDocBirMeta">{{ selected_app.bir_meta or 'Not uploaded' }} &nearr;</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="bc-sm-remarks-block">
+            <label for="smReviewRemarks" class="bc-sm-field-label">Review remarks</label>
+            <input
+              type="text"
+              id="smReviewRemarks"
+              class="bc-sm-remarks-input"
+              placeholder="Add a note for the store owner..."
+              maxlength="500"
+              value="{{ selected_app.remarks or '' }}"
+            >
+          </div>
+
+          <div class="bc-sm-review-actions">
+            <button
+              type="button"
+              id="smRejectTriggerBtn"
+              class="bc-sm-btn-reject"
+              data-app-id="{{ selected_app.id }}"
+            >Reject</button>
+            <button
+              type="button"
+              id="smApproveTriggerBtn"
+              class="bc-sm-btn-approve"
+              data-app-id="{{ selected_app.id }}"
+            >Approve application</button>
+          </div>
+        {% else %}
+          <div class="bc-sm-empty">Select a store application to review details.</div>
+        {% endif %}
+      </aside>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Document Preview Modal -->
+<div id="smDocModal" class="bc-sm-modal-backdrop" hidden>
+  <div class="bc-sm-doc-modal" role="dialog" aria-modal="true" aria-labelledby="smDocModalTitle">
+    <div class="bc-sm-doc-modal-header">
+      <div>
+        <h2 id="smDocModalTitle" class="bc-sm-confirm-title">Document Preview</h2>
+        <div id="smDocModalSubtitle" class="bc-sm-field-sub"></div>
+      </div>
+      <button type="button" id="smCloseDocBtn" class="bc-sm-btn-cancel">Close</button>
+    </div>
+    <div id="smDocModalBody" class="bc-sm-doc-modal-body">
+      <p class="bc-sm-confirm-desc">Loading document...</p>
+    </div>
+  </div>
+</div>
+
+<!-- Store Summary Modal -->
+<div id="smStoreViewModal" class="bc-sm-modal-backdrop" hidden>
+  <div class="bc-sm-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="smViewStoreTitle">
+    <h2 id="smViewStoreTitle" class="bc-sm-confirm-title">Store Details</h2>
+    <p class="bc-sm-confirm-desc" id="smViewStoreDetails"></p>
+    <div class="bc-sm-confirm-actions">
+      <button type="button" id="smCloseViewStoreBtn" class="bc-sm-btn-cancel">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Security Confirmation Modal: Approve Store -->
+<div id="smApproveModal" class="bc-sm-modal-backdrop" hidden>
+  <div class="bc-sm-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="smApproveTitle">
+    <div class="bc-sm-success-icon" aria-hidden="true">&#10003;</div>
+    <h2 id="smApproveTitle" class="bc-sm-confirm-title">Approve Store Application?</h2>
+    <p class="bc-sm-confirm-desc">
+      Confirm verification of submitted documents for
+      <strong id="smApproveStoreName">this store</strong>. This action will be logged.
+    </p>
+    <div class="bc-sm-confirm-actions">
+      <button type="button" id="smCancelApproveBtn" class="bc-sm-btn-cancel">Cancel</button>
+      <button type="button" id="smConfirmApproveBtn" class="bc-sm-btn-confirm-approve">Yes, Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Security Confirmation Modal: Reject Store Application (Pending Review Panel) -->
+<div id="smRejectModal" class="bc-sm-modal-backdrop" hidden>
+  <div class="bc-sm-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="smRejectTitle">
+    <div class="bc-sm-warning-icon" aria-hidden="true">!</div>
+    <h2 id="smRejectTitle" class="bc-sm-confirm-title">Reject Store Application?</h2>
+    <p class="bc-sm-confirm-desc" id="smRejectDesc">
+      You are about to reject <strong id="smRejectStoreName">this store</strong>'s application.
+      Please provide remarks explaining the reason.
+    </p>
+    <p id="smRejectError" class="bc-sm-error-text" hidden>Review remarks are required before rejecting an application.</p>
+    <div class="bc-sm-confirm-actions">
+      <button type="button" id="smCancelRejectBtn" class="bc-sm-btn-cancel">Cancel</button>
+      <button type="button" id="smConfirmRejectBtn" class="bc-sm-btn-confirm-reject">Yes, Proceed</button>
+    </div>
+  </div>
+</div>
+
+<!-- Security Confirmation Modal: Disable Store Account (Approved Tab) -->
+<div id="smDisableModal" class="bc-sm-modal-backdrop" hidden>
+  <div class="bc-sm-disable-modal" role="dialog" aria-modal="true" aria-labelledby="smDisableTitle">
+    <div class="bc-sm-warn-ring" aria-hidden="true">!</div>
+    <h2 id="smDisableTitle" class="bc-sm-disable-title">Disable Account?</h2>
+    <p class="bc-sm-disable-desc">
+      Are you sure you want to reject <strong id="smDisableOwnerName">this</strong> account?<br>
+      The store will not be able to access the BuildCompare platform until it is reactivated.
+    </p>
+    <p id="smDisableError" class="bc-sm-error-text" hidden></p>
+    <div class="bc-sm-disable-actions">
+      <button type="button" id="smCancelDisableBtn" class="bc-sm-disable-cancel">Cancel</button>
+      <button type="button" id="smConfirmDisableBtn" class="bc-sm-disable-confirm">Yes, Disable Account</button>
+    </div>
+  </div>
+</div>
+
+<div
+  id="smConfig"
+  data-csrf-token="{{ csrf_token() if csrf_token is defined else '' }}"
+  hidden
+></div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/admin/admin_storemanagement.js') }}"></script>
+{% endblock %}

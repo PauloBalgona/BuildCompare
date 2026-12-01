@@ -1,0 +1,329 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}Store Details{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin_storereview.css') }}" />
+{% endblock %}
+
+{% block content %}
+{% set app = application if application is defined and application else {} %}
+{% set store_name = app.store_name or '—' %}
+{% set owner_name = app.owner_name or '—' %}
+{% set owner_email = app.contact_email or 'owner' %}
+{% set status_val = (app.status or 'pending')|lower %}
+{% set is_approved = status_val in ['approved', 'active'] %}
+{% set permit_url = app.permit_url or '' %}
+{% set permit_available = app.permit_available if app.permit_available is defined else false %}
+{% set permit_meta = app.permit_meta or 'Not uploaded' %}
+{% set is_pdf = permit_meta|lower == 'pdf' or permit_url.lower().endswith('.pdf') %}
+{% set docs_list = app.documents if app.documents is defined and app.documents else [] %}
+{% set is_readonly = readonly_mode if readonly_mode is defined else false %}
+{% set back_tab = 'pending' if not is_readonly else ('approved' if is_approved else 'inactive_rejected') %}
+
+<div
+  class="bc-sd-page"
+  id="bcStoreReviewRoot"
+  data-app-id="{{ app.id or '' }}"
+  data-store-name="{{ store_name }}"
+  data-owner-name="{{ owner_name }}"
+  data-approve-url="{{ app.approve_url or '' }}"
+  data-reject-url="{{ app.reject_url or '' }}"
+  data-csrf-token="{{ csrf_token() if csrf_token is defined else '' }}"
+  data-back-url="{{ url_for('admin.store_management', tab=back_tab) }}"
+>
+  <!-- Top Header -->
+  <div class="bc-sd-header">
+    <div>
+      <h1 class="bc-sd-title">Store Details</h1>
+      <div class="bc-sd-breadcrumb">Store Management / Store Details</div>
+    </div>
+    <a href="{{ url_for('admin.store_management', tab=back_tab) }}" class="bc-sd-back-btn">
+      Back to Stores
+    </a>
+  </div>
+
+  <!-- 3-Column Layout -->
+  <div class="bc-sd-grid">
+    <!-- Left Card: Store Information -->
+    <section class="bc-sd-card" aria-label="Store Information">
+      <h2 class="bc-sd-card-title">Store Information</h2>
+
+      <div class="bc-sd-kv-list">
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Store Name</span>
+          <span class="bc-sd-kv-val">{{ store_name }}</span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Store ID</span>
+          <span class="bc-sd-kv-val">{{ app.application_code or '—' }}</span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Store Category</span>
+          <span class="bc-sd-kv-val">{{ app.store_category or 'Hardware Store' }}</span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Store Address</span>
+          <span class="bc-sd-kv-val">{{ app.business_address or app.location or '—' }}</span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Contact Number</span>
+          <span class="bc-sd-kv-val">{{ app.contact_phone or '—' }}</span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Email Address</span>
+          <span class="bc-sd-kv-val">{{ app.contact_email or '—' }}</span>
+        </div>
+        <div class="bc-sd-kv-item is-top">
+          <span class="bc-sd-kv-label">Operating Hours</span>
+          <span class="bc-sd-kv-val is-multiline">{{ app.operating_hours or '—' }}</span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Store status</span>
+          <span class="bc-sd-status-pill {% if is_approved %}is-active{% elif status_val == 'pending' %}is-pending{% else %}is-rejected{% endif %}">
+            {{ app.status or 'Pending' }}
+          </span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Date Approved</span>
+          <span class="bc-sd-kv-val">{{ app.date_approved_display or '—' }}</span>
+        </div>
+        <div class="bc-sd-kv-item">
+          <span class="bc-sd-kv-label">Approved By</span>
+          <span class="bc-sd-kv-val">{{ app.approved_by or '—' }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Middle Column: Owner Information + Store Activity -->
+    <div class="bc-sd-mid-col">
+      <section class="bc-sd-card" aria-label="Owner Information">
+        <h2 class="bc-sd-card-title is-centered">Owner Information</h2>
+
+        <div class="bc-sd-kv-list">
+          <div class="bc-sd-kv-item">
+            <span class="bc-sd-kv-label">Owner Name</span>
+            <span class="bc-sd-kv-val">{{ owner_name }}</span>
+          </div>
+          <div class="bc-sd-kv-item">
+            <span class="bc-sd-kv-label">Email Address</span>
+            <span class="bc-sd-kv-val">{{ app.contact_email or '—' }}</span>
+          </div>
+          <div class="bc-sd-kv-item">
+            <span class="bc-sd-kv-label">Contact Number</span>
+            <span class="bc-sd-kv-val">{{ app.contact_phone or '—' }}</span>
+          </div>
+          <div class="bc-sd-kv-item">
+            <span class="bc-sd-kv-label">Account Status</span>
+            <span class="bc-sd-status-pill {% if is_approved %}is-active{% elif status_val == 'pending' %}is-pending{% else %}is-rejected{% endif %}">
+              {{ app.status or 'Pending' }}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="bc-sd-card" aria-label="Store Activity">
+        <h2 class="bc-sd-card-title">Store Activity</h2>
+
+        <div class="bc-sd-kv-list">
+          <div class="bc-sd-kv-item">
+            <span class="bc-sd-kv-label">Total Products Listed</span>
+            <span class="bc-sd-kv-val">{{ app.products_listed if app.products_listed is defined else 0 }}</span>
+          </div>
+          <div class="bc-sd-kv-item">
+            <span class="bc-sd-kv-label">Total Orders Recieved</span>
+            <span class="bc-sd-kv-val">{{ app.orders_received if app.orders_received is defined else 0 }}</span>
+          </div>
+          <div class="bc-sd-kv-item">
+            <span class="bc-sd-kv-label">Last Activity</span>
+            <span class="bc-sd-kv-val">{{ app.last_activity_display or '—' }}</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Card: Business Documentations -->
+    <section class="bc-sd-card bc-sd-docs-card" aria-label="Business Documentations">
+      <h2 class="bc-sd-card-title">Business Documentations</h2>
+
+      <div class="bc-sd-docs-stack">
+        <!-- Actual Business Permit Image / Preview Display -->
+        <div class="bc-sd-permit-preview-box">
+          {% if permit_available and permit_url %}
+            {% if is_pdf %}
+              <iframe
+                src="{{ permit_url }}"
+                title="Business Permit — {{ store_name }}"
+                class="bc-sd-permit-frame"
+              ></iframe>
+            {% else %}
+              <img
+                src="{{ permit_url }}"
+                alt="Business Permit — {{ store_name }}"
+                class="bc-sd-permit-img js-doc-item"
+                data-doc-title="Business Permit — {{ store_name }}"
+                data-doc-url="{{ permit_url }}"
+                data-doc-is-pdf="0"
+              />
+            {% endif %}
+          {% else %}
+            <div class="bc-sd-permit-empty">No business permit image uploaded yet.</div>
+          {% endif %}
+        </div>
+
+        {% if docs_list and docs_list|length > 0 %}
+          {% for doc in docs_list %}
+            <div
+              class="bc-sd-doc-entry {% if doc.url %}js-doc-item{% endif %}"
+              {% if doc.url %}
+                data-doc-title="{{ doc.title }}"
+                data-doc-url="{{ doc.url }}"
+                data-doc-is-pdf="{{ '1' if doc.is_pdf else '0' }}"
+              {% endif %}
+            >
+              <div class="bc-sd-doc-thumb" aria-hidden="true">
+                {% if doc.url and not doc.is_pdf %}
+                  <img src="{{ doc.url }}" alt="{{ doc.title }}" class="bc-sd-doc-thumb-img" />
+                {% else %}
+                  <span>{{ doc.short_label or 'DOC' }}</span>
+                {% endif %}
+              </div>
+              <div class="bc-sd-doc-details">
+                <div class="bc-sd-doc-name">{{ doc.title }}</div>
+                {% if doc.code %}
+                  <div class="bc-sd-doc-sub">{{ doc.code }}</div>
+                {% endif %}
+                <div class="bc-sd-doc-sub">Issued: {{ doc.issued or '—' }}</div>
+                <div class="bc-sd-doc-sub">Expires: {{ doc.expires or '—' }}</div>
+                <span class="bc-sd-doc-badge {% if doc.available %}is-verified{% else %}is-pending-doc{% endif %}">
+                  {{ doc.badge_text or ('VERIFIED' if doc.available else 'PENDING') }}
+                </span>
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div
+            class="bc-sd-doc-entry {% if permit_available and permit_url %}js-doc-item{% endif %}"
+            {% if permit_available and permit_url %}
+              data-doc-title="Business Permit — {{ store_name }}"
+              data-doc-url="{{ permit_url }}"
+              data-doc-is-pdf="{{ '1' if is_pdf else '0' }}"
+            {% endif %}
+          >
+            <div class="bc-sd-doc-thumb" aria-hidden="true">
+              {% if permit_available and permit_url and not is_pdf %}
+                <img src="{{ permit_url }}" alt="Business Permit" class="bc-sd-doc-thumb-img" />
+              {% else %}
+                <span>{{ permit_meta }}</span>
+              {% endif %}
+            </div>
+            <div class="bc-sd-doc-details">
+              <div class="bc-sd-doc-name">Business Permit</div>
+              <div class="bc-sd-doc-sub">Format: {{ permit_meta }}</div>
+              <div class="bc-sd-doc-sub">Submitted: {{ app.applied_display or '—' }}</div>
+              <span class="bc-sd-doc-badge {% if permit_available %}is-verified{% else %}is-pending-doc{% endif %}">
+                {{ 'UPLOADED' if permit_available else 'NOT UPLOADED' }}
+              </span>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+
+      <button
+        type="button"
+        id="sdViewAllDocsBtn"
+        class="bc-sd-view-all-btn"
+        {% if permit_available and permit_url %}
+          data-doc-title="Business Permit — {{ store_name }}"
+          data-doc-url="{{ permit_url }}"
+          data-doc-is-pdf="{{ '1' if is_pdf else '0' }}"
+        {% else %}
+          disabled
+        {% endif %}
+      >
+        <span class="bc-sd-eye-icon" aria-hidden="true">&#128065;</span>
+        <span>View All Documents</span>
+      </button>
+    </section>
+  </div>
+
+  {% if not is_readonly %}
+    <!-- Review Remarks & Decision Bar (Shown only on Pending Review) -->
+    <section class="bc-sd-card bc-sd-review-bar" aria-label="Review Remarks and Actions">
+      <div class="bc-sd-remarks-box">
+        <label for="sdRemarksInput" class="bc-sd-remarks-label">
+          Review remarks
+          <span class="bc-sd-remarks-note">(Note para sa owner — ipapadala sa Gmail {{ app.contact_email or '' }} kapag na-reject)</span>
+        </label>
+        <input
+          type="text"
+          id="sdRemarksInput"
+          class="bc-sd-remarks-input"
+          maxlength="500"
+          placeholder="Add a note for the store owner (e.g., blurry business permit or missing details)..."
+          value="{{ app.remarks or '' }}"
+        />
+        <div id="sdErrorMsg" class="bc-sd-error" hidden></div>
+      </div>
+
+      <div class="bc-sd-action-btns">
+        <button type="button" id="sdRejectBtn" class="bc-sd-btn-reject">Reject</button>
+        <button type="button" id="sdApproveBtn" class="bc-sd-btn-approve">Approve application</button>
+      </div>
+    </section>
+  {% elif app.remarks %}
+    <!-- Saved Remarks Display Only (Read-only View) -->
+    <section class="bc-sd-card" aria-label="Saved Review Remarks">
+      <h2 class="bc-sd-card-title">Review Remarks</h2>
+      <p class="bc-sd-modal-text" style="margin: 0;">{{ app.remarks }}</p>
+    </section>
+  {% endif %}
+</div>
+
+<!-- Document Preview Modal -->
+<div id="sdDocModal" class="bc-sd-modal-backdrop" hidden>
+  <div class="bc-sd-modal" role="dialog" aria-modal="true" aria-labelledby="sdDocModalTitle">
+    <div class="bc-sd-modal-head">
+      <h2 id="sdDocModalTitle" class="bc-sd-modal-title">Document Preview</h2>
+      <button type="button" id="sdCloseDocModal" class="bc-sd-back-btn">Close</button>
+    </div>
+    <div id="sdDocModalBody" class="bc-sd-modal-body"></div>
+  </div>
+</div>
+
+{% if not is_readonly %}
+  <!-- Reject Confirm Modal -->
+  <div id="sdRejectModal" class="bc-sd-modal-backdrop" hidden>
+    <div class="bc-sd-modal bc-sd-modal-reject" role="dialog" aria-modal="true" aria-labelledby="sdRejectModalTitle">
+      <div class="bc-sd-warn-ring" aria-hidden="true">!</div>
+      <h2 id="sdRejectModalTitle" class="bc-sd-reject-heading">Disable Account?</h2>
+      <p class="bc-sd-reject-copy">
+        Are you sure you want to reject <strong>{{ owner_name }}</strong> account?<br>
+        The store will not be able to access the BuildCompare platform until it is reactivated.
+      </p>
+      <div class="bc-sd-reject-foot">
+        <button type="button" id="sdCancelReject" class="bc-sd-reject-cancel">Cancel</button>
+        <button type="button" id="sdConfirmReject" class="bc-sd-reject-confirm">Yes, Disable Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Approve Confirm Modal -->
+  <div id="sdApproveModal" class="bc-sd-modal-backdrop" hidden>
+    <div class="bc-sd-modal bc-sd-modal-sm" role="dialog" aria-modal="true" aria-labelledby="sdApproveModalTitle">
+      <h2 id="sdApproveModalTitle" class="bc-sd-modal-title">Approve Store Application?</h2>
+      <p class="bc-sd-modal-text">
+        Kumpirmahin ang pag-approve sa store application ng <strong>{{ store_name }}</strong>.
+      </p>
+      <div class="bc-sd-modal-foot">
+        <button type="button" id="sdCancelApprove" class="bc-sd-back-btn">Cancel</button>
+        <button type="button" id="sdConfirmApprove" class="bc-sd-btn-approve">Yes, Approve</button>
+      </div>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/admin/admin_storereview.js') }}"></script>
+{% endblock %}
