@@ -1,5 +1,5 @@
 .bc-um {
-  padding: 24px 32px;
+  padding: 0 0 16px;
   color: #0f172a;
 }
 
@@ -529,4 +529,56 @@
 .bc-um-btn-success:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+  .bc-um-tabs {
+    gap: 16px;
+  }
+
+  .bc-um-filter-controls {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .bc-um-search-box {
+    width: 100%;
+  }
+
+  .bc-um-select {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+
+  .bc-um-table {
+    min-width: 900px;
+  }
+
+  .bc-um-footer {
+    padding: 12px;
+  }
+
+  .bc-um-pagination {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .bc-um-title {
+    font-size: 22px;
+  }
+
+  .bc-um-stat-card {
+    padding: 16px;
+  }
+
+  .bc-um-confirm-modal {
+    padding: 24px 18px 20px;
+  }
+
+  .bc-um-confirm-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
 }

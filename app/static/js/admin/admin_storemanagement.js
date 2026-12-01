@@ -1,4 +1,4 @@
-document.addEventListener("DOMContentLoaded", () => {
+function initializeStoreManagement() {
   const configEl = document.getElementById("smConfig");
   const csrfToken = configEl ? configEl.dataset.csrfToken : "";
 
@@ -40,8 +40,22 @@ document.addEventListener("DOMContentLoaded", () => {
   function submitFilters(resetPage = true) {
     if (!filterForm) return;
     if (resetPage && pageInput) pageInput.value = "1";
+    if (window.adminLiveRefreshPage) {
+      const target = new URL(filterForm.action, window.location.href);
+      target.search = new URLSearchParams(new FormData(filterForm)).toString();
+      window.adminLiveRefreshPage(target.href, true).catch((error) => {
+        console.error(error);
+        filterForm.submit();
+      });
+      return;
+    }
     filterForm.submit();
   }
+
+  filterForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitFilters(false);
+  });
 
   document.querySelectorAll(".bc-sm-tab").forEach((tabBtn) => {
     tabBtn.addEventListener("click", () => {
@@ -281,7 +295,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const data = await response.json().catch(() => ({}));
       if (response.ok && data.ok) {
-        window.location.reload();
+        if (window.adminLiveRefreshPage) {
+          await window.adminLiveRefreshPage();
+        } else {
+          window.location.reload();
+        }
       } else {
         if (disableErrorEl) {
           disableErrorEl.textContent =
@@ -353,7 +371,11 @@ document.addEventListener("DOMContentLoaded", () => {
     );
 
     if (response.ok) {
-      window.location.reload();
+      if (window.adminLiveRefreshPage) {
+        await window.adminLiveRefreshPage();
+      } else {
+        window.location.reload();
+      }
     } else {
       alert("Unable to process action. Please verify your session and try again.");
     }
@@ -366,4 +388,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("smConfirmRejectBtn")?.addEventListener("click", () => {
     sendDecision("reject");
   });
-});
+}
+
+document.addEventListener("DOMContentLoaded", initializeStoreManagement);
+document.addEventListener("admin:content-updated", initializeStoreManagement);

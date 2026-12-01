@@ -1,4 +1,4 @@
-document.addEventListener("DOMContentLoaded", () => {
+function initializeUserEdit() {
   const mainRoleSelect = document.getElementById("ueRoleSelect");
   const rbacRoleSelect = document.getElementById("ueRbacRoleSelect");
   const permRows = document.querySelectorAll(".bc-ue-perm-row");
@@ -85,4 +85,8 @@ document.addEventListener("DOMContentLoaded", () => {
       applyRolePreview(rbacRoleSelect.value);
     });
   }
-});
+
+}
+
+document.addEventListener("DOMContentLoaded", initializeUserEdit);
+document.addEventListener("admin:content-updated", initializeUserEdit);

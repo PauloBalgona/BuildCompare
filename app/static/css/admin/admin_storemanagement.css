@@ -59,6 +59,8 @@
   align-items: center;
   gap: 24px;
   border-bottom: 1px solid #e2e8f0;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .bc-sm-tab {
@@ -73,6 +75,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .bc-sm-tab.is-active {
@@ -743,16 +747,70 @@
   background: #dc0000;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1200px) {
   .bc-sm-workspace {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 768px) {
-  .bc-sm-stats-grid,
   .bc-sm-docs-grid,
   .bc-sm-info-grid {
     grid-template-columns: 1fr;
+  }
+
+  .bc-sm-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bc-sm-table {
+    min-width: 680px;
+  }
+}
+
+@media (max-width: 600px) {
+  .bc-sm-title {
+    font-size: 23px;
+  }
+
+  .bc-sm-filter-bar {
+    align-items: stretch;
+  }
+
+  .bc-sm-search-box,
+  .bc-sm-select {
+    width: 100%;
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .bc-sm-review-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .bc-sm-review-actions button {
+    width: 100%;
+  }
+
+  .bc-sm-disable-modal,
+  .bc-sm-confirm-modal,
+  .bc-sm-doc-modal {
+    padding: 20px 16px;
+  }
+
+  .bc-sm-disable-actions {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 420px) {
+  .bc-sm-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bc-sm-stat-card {
+    padding: 16px;
   }
 }

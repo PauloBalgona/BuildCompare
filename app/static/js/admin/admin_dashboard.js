@@ -1,6 +1,17 @@
-document.addEventListener("DOMContentLoaded", function () {
+let dashboardCharts = [];
+
+function destroyDashboardCharts() {
+  dashboardCharts.forEach((chart) => chart.destroy());
+  dashboardCharts = [];
+}
+
+function initializeDashboard() {
   const dataEl = document.getElementById("dashboardChartsData");
-  if (!dataEl || !window.Chart) return;
+  if (!dataEl) return;
+  if (!window.Chart) {
+    console.error("Chart.js is unavailable; dashboard charts were not rendered.");
+    return;
+  }
 
   let labels = [];
   let growthData = [];
@@ -11,6 +22,7 @@ document.addEventListener("DOMContentLoaded", function () {
     growthData = JSON.parse(dataEl.dataset.growth || "[]");
     ownerData = JSON.parse(dataEl.dataset.owners || "[]");
   } catch (err) {
+    console.error("Invalid dashboard chart data.", err);
     return;
   }
 
@@ -31,7 +43,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   const growthCanvas = document.getElementById("userGrowthChart");
   if (growthCanvas) {
-    new Chart(growthCanvas, {
+    dashboardCharts.push(new Chart(growthCanvas, {
       type: "line",
       data: {
         labels: labels,
@@ -65,7 +77,7 @@ document.addEventListener("DOMContentLoaded", function () {
           },
         },
       },
-    });
+    }));
   }
 
   const regCanvas = document.getElementById("storeRegistrationsChart");
@@ -74,7 +86,7 @@ document.addEventListener("DOMContentLoaded", function () {
       idx === ownerData.length - 1 ? "#4f46e5" : "#c7d2fe"
     );
 
-    new Chart(regCanvas, {
+    dashboardCharts.push(new Chart(regCanvas, {
       type: "bar",
       data: {
         labels: labels,
@@ -105,6 +117,10 @@ document.addEventListener("DOMContentLoaded", function () {
           },
         },
       },
-    });
+    }));
   }
-});
+}
+
+document.addEventListener("admin:before-content-update", destroyDashboardCharts);
+document.addEventListener("DOMContentLoaded", initializeDashboard);
+document.addEventListener("admin:content-updated", initializeDashboard);

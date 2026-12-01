@@ -25,6 +25,8 @@
 body.admin-body {
   margin: 0;
   height: 100vh;
+  height: 100dvh;
+  min-width: 320px;
   overflow: hidden;
   background-color: var(--admin-page-bg);
   color: var(--admin-text-main);
@@ -35,6 +37,7 @@ body.admin-body {
 .admin-shell {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   width: 100%;
   overflow: hidden;
 }
@@ -508,5 +511,43 @@ body.admin-body {
 @media (min-width: 1024px) {
   .admin-content {
     padding: 28px 32px;
+  }
+}
+
+@media (max-width: 767px) {
+  .admin-topbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .admin-topbar-left {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .admin-role-heading {
+    font-size: 12px;
+  }
+
+  .admin-topbar-right {
+    gap: 8px;
+  }
+
+  .admin-content {
+    padding: 16px 14px;
+  }
+
+  .admin-flash-container {
+    padding: 12px 14px 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .admin-content {
+    padding: 12px;
+  }
+
+  .admin-profile-btn {
+    padding-right: 0;
   }
 }
