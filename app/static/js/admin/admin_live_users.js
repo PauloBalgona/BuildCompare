@@ -127,7 +127,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (
       !main ||
       hasUnsavedFormChanges(main) ||
-      main.querySelector('[role="dialog"]:not([hidden])')
+      Array.from(main.querySelectorAll('[role="dialog"]')).some(
+        (dialog) => dialog.getClientRects().length > 0
+      )
     ) {
       return;
     }
