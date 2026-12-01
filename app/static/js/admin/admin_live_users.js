@@ -123,14 +123,6 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const activeElement = document.activeElement;
-    if (
-      activeElement instanceof HTMLElement &&
-      mainContent()?.contains(activeElement) &&
-      activeElement.matches("input, textarea, select")
-    ) {
-      return;
-    }
     const main = mainContent();
     if (
       !main ||
