@@ -44,20 +44,14 @@ class User(UserMixin, db.Model):
     permit_file_hash = db.Column(db.String(64), nullable=True, index=True)
     verification_method = db.Column(db.String(20), nullable=True)  # e.g., "auto_ai" or "manual_admin"
     verification_notes = db.Column(db.Text, nullable=True)
+    review_remarks = db.Column(db.Text, nullable=True)
     verified_at = db.Column(db.DateTime, nullable=True)
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True, index=True)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     last_login = db.Column(db.DateTime, nullable=True)
     # Owner store verification fields (ginagamit kapag role == "owner")
-    store_name = db.Column(db.String(180), nullable=True)
-    store_location = db.Column(db.String(220), nullable=True)
-    business_permit_url = db.Column(db.String(500), nullable=True)
-    permit_file_hash = db.Column(db.String(64), nullable=True, index=True)
-    verification_method = db.Column(db.String(20), nullable=True)  # e.g., "auto_ai" or "manual_admin"
-    verification_notes = db.Column(db.Text, nullable=True)
-    review_remarks = db.Column(db.Text, nullable=True)
-    verified_at = db.Column(db.DateTime, nullable=True)
+   
 
     team_members = db.relationship(
         "User",
