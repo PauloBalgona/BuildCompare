@@ -1,0 +1,351 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}User Management{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin_usermanagement.css') }}" />
+{% endblock %}
+
+{% block content %}
+{% set s = stats if stats is defined else {} %}
+{% set total_users = s.get('total_users', 0) %}
+{% set customers_count = s.get('customers_count', 0) %}
+{% set store_users_count = s.get('store_users_count', 0) %}
+{% set delivery_count = s.get('delivery_count', 0) %}
+{% set user_growth_pct = s.get('user_growth_pct', none) %}
+
+{% set active_tab = current_tab if current_tab is defined else 'all' %}
+{% set q_search = search_query if search_query is defined else '' %}
+{% set q_role = selected_role if selected_role is defined else 'all' %}
+{% set q_status = selected_status if selected_status is defined else 'all' %}
+{% set q_sort = selected_sort if selected_sort is defined else 'newest' %}
+
+{% set pg = pagination if pagination is defined else {} %}
+{% set current_page = pg.get('page', 1) %}
+{% set total_pages = pg.get('pages', 1) %}
+{% set per_page = pg.get('per_page', 10) %}
+{% set total_filtered = pg.get('total', (users|length if users is defined else 0)) %}
+{% set start_idx = ((current_page - 1) * per_page + 1) if total_filtered > 0 else 0 %}
+{% set end_idx = (current_page * per_page) if (current_page * per_page) < total_filtered else total_filtered %}
+
+<div class="bc-um">
+  <!-- Header -->
+  <div class="bc-um-header">
+    <div>
+      <h1 class="bc-um-title">User Management</h1>
+      <p class="bc-um-subtitle">Manage platform accounts, roles, and access in one place.</p>
+    </div>
+  </div>
+
+  <!-- Row 1: 4 KPI Cards (Actual DB Stats) -->
+  <div class="bc-um-stats-grid">
+    <div class="bc-card bc-um-stat-card">
+      <div class="bc-um-stat-label">Total users</div>
+      <div class="bc-um-stat-row">
+        <span class="bc-um-stat-value">{{ total_users }}</span>
+        {% if user_growth_pct is not none %}
+          <span class="bc-um-stat-trend {% if user_growth_pct < 0 %}is-negative{% endif %}">
+            {% if user_growth_pct >= 0 %}&uarr; {{ user_growth_pct }}% this month{% else %}&darr; {{ user_growth_pct|abs }}% this month{% endif %}
+          </span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="bc-card bc-um-stat-card">
+      <div class="bc-um-stat-label">Customers</div>
+      <div class="bc-um-stat-row">
+        <span class="bc-um-stat-value">{{ customers_count }}</span>
+      </div>
+    </div>
+
+    <div class="bc-card bc-um-stat-card">
+      <div class="bc-um-stat-label">Store owners &amp; staff</div>
+      <div class="bc-um-stat-row">
+        <span class="bc-um-stat-value">{{ store_users_count }}</span>
+      </div>
+    </div>
+
+    <div class="bc-card bc-um-stat-card">
+      <div class="bc-um-stat-label">Delivery personnel</div>
+      <div class="bc-um-stat-row">
+        <span class="bc-um-stat-value">{{ delivery_count }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category Tabs -->
+  <div class="bc-um-tabs" role="tablist" aria-label="User role categories">
+    <button type="button" class="bc-um-tab {% if active_tab == 'all' %}is-active{% endif %}" data-tab="all">
+      All users <span class="bc-um-tab-count">{{ total_users }}</span>
+    </button>
+    <button type="button" class="bc-um-tab {% if active_tab == 'customer' %}is-active{% endif %}" data-tab="customer">
+      Customers
+    </button>
+    <button type="button" class="bc-um-tab {% if active_tab == 'owner' %}is-active{% endif %}" data-tab="owner">
+      Hardware Store Owners
+    </button>
+    <button type="button" class="bc-um-tab {% if active_tab == 'staff' %}is-active{% endif %}" data-tab="staff">
+      Store Staff
+    </button>
+    <button type="button" class="bc-um-tab {% if active_tab == 'delivery' %}is-active{% endif %}" data-tab="delivery">
+      Delivery Personnel
+    </button>
+  </div>
+
+  <!-- Search & Dropdown Filters -->
+  <form id="umFilterForm" method="GET" action="{{ request.path }}" class="bc-um-filter-bar">
+    <input type="hidden" id="umTabInput" name="tab" value="{{ active_tab }}">
+    <input type="hidden" id="umPageInput" name="page" value="{{ current_page }}">
+
+    <div class="bc-um-filter-controls">
+      <div class="bc-um-search-box">
+        <svg class="bc-um-search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="text"
+          id="umSearchInput"
+          name="q"
+          class="bc-um-search-input"
+          placeholder="Search name or email"
+          value="{{ q_search }}"
+          autocomplete="off"
+        >
+      </div>
+
+      <select id="umRoleSelect" name="role" class="bc-um-select" aria-label="Filter by role">
+        <option value="all" {% if q_role == 'all' %}selected{% endif %}>All roles</option>
+        <option value="customer" {% if q_role == 'customer' %}selected{% endif %}>Customer</option>
+        <option value="owner" {% if q_role == 'owner' %}selected{% endif %}>Hardware Store Owner</option>
+        <option value="staff" {% if q_role == 'staff' %}selected{% endif %}>Store Staff</option>
+        <option value="delivery" {% if q_role == 'delivery' %}selected{% endif %}>Delivery Personnel</option>
+      </select>
+
+      <select id="umStatusSelect" name="status" class="bc-um-select" aria-label="Filter by account status">
+        <option value="all" {% if q_status == 'all' %}selected{% endif %}>Account status</option>
+        <option value="active" {% if q_status == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if q_status == 'inactive' %}selected{% endif %}>Inactive</option>
+      </select>
+
+      <select id="umSortSelect" name="sort" class="bc-um-select" aria-label="Sort by registration date">
+        <option value="newest" {% if q_sort == 'newest' %}selected{% endif %}>Registration date</option>
+        <option value="oldest" {% if q_sort == 'oldest' %}selected{% endif %}>Oldest first</option>
+      </select>
+    </div>
+
+    <div class="bc-um-accounts-count">
+      <span id="umFilteredCount">{{ total_filtered }}</span> accounts
+    </div>
+  </form>
+
+  <!-- Data Table -->
+  <div class="bc-card bc-um-table-card">
+    <div class="bc-um-table-responsive">
+      <table class="bc-um-table" id="umUsersTable">
+        <thead>
+          <tr>
+            <th>NAME</th>
+            <th>EMAIL ADDRESS</th>
+            <th>ROLE / ASSIGN</th>
+            <th>CONTACT NUMBER</th>
+            <th>REGISTERED</th>
+            <th>STATUS</th>
+            <th>ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if users and users|length > 0 %}
+            {% for u in users %}
+              {% set full_name = (u.full_name if u.full_name is defined and u.full_name else ((u.first_name or '') ~ ' ' ~ (u.last_name or ''))|trim) %}
+              {% set display_name = full_name or u.email %}
+              {% set role_val = (u.role or '')|lower %}
+              {% set status_val = (u.account_status or u.status or 'inactive')|lower %}
+              {% set role_endpoint = u.role_update_url if u.role_update_url is defined else '' %}
+              {% set status_endpoint = u.status_toggle_url if u.status_toggle_url is defined else '' %}
+              {% set view_endpoint = u.view_url if (u.view_url is defined and u.view_url) else (url_for('admin.user_detail', user_id=u.id) if u.id is defined and u.id else '#') %}
+              {% set edit_endpoint = u.edit_url if (u.edit_url is defined and u.edit_url) else (url_for('admin.edit_user', user_id=u.id) if u.id is defined and u.id else '#') %}
+              {% set reg_display = (u.created_at.strftime('%d %b %Y') if u.created_at is defined and u.created_at and u.created_at.strftime is defined else (u.created_at or u.registered_date or '—')) %}
+
+              <tr
+                data-user-id="{{ u.id }}"
+                data-role="{{ role_val }}"
+                data-status="{{ status_val }}"
+              >
+                <td class="bc-um-name">{{ display_name }}</td>
+                <td>{{ u.email }}</td>
+                <td>
+                  {% if role_val == 'admin' %}
+                    <span class="bc-um-role-fixed">Admin</span>
+                  {% else %}
+                    <select
+                      class="bc-um-role-select"
+                      aria-label="Assign role for {{ display_name }}"
+                      data-user-id="{{ u.id }}"
+                      data-role-url="{{ role_endpoint }}"
+                    >
+                      <option value="customer" {% if role_val in ['customer', 'customers'] %}selected{% endif %}>Customer</option>
+                      <option value="owner" {% if role_val in ['owner', 'hardware store owner'] %}selected{% endif %}>Hardware Store Owner</option>
+                      <option value="staff" {% if role_val in ['staff', 'store staff'] %}selected{% endif %}>Store Staff</option>
+                      <option value="delivery" {% if role_val in ['delivery', 'delivery personnel'] %}selected{% endif %}>Delivery Personnel</option>
+                    </select>
+                  {% endif %}
+                </td>
+                <td>{{ u.contact_number or u.phone or '—' }}</td>
+                <td>{{ reg_display }}</td>
+                <td>
+                  {% if status_val == 'active' %}
+                    <span class="bc-um-badge is-active">Active</span>
+                  {% else %}
+                    <span class="bc-um-badge is-inactive">{{ (u.account_status or u.status or 'Inactive')|capitalize }}</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="bc-um-actions">
+                    <a href="{{ view_endpoint }}" class="bc-um-link">View</a>
+                    <span class="bc-um-dot">&middot;</span>
+                    <a href="{{ edit_endpoint }}" class="bc-um-link">Edit</a>
+                    <span class="bc-um-dot">&middot;</span>
+                    {% if status_val == 'active' %}
+                      <button
+                        type="button"
+                        class="bc-um-link-btn is-disable js-toggle-status"
+                        data-user-id="{{ u.id }}"
+                        data-user-name="{{ display_name }}"
+                        data-target-status="inactive"
+                        data-status-url="{{ status_endpoint }}"
+                      >Disable</button>
+                    {% else %}
+                      <button
+                        type="button"
+                        class="bc-um-link-btn is-activate js-toggle-status"
+                        data-user-id="{{ u.id }}"
+                        data-user-name="{{ display_name }}"
+                        data-target-status="active"
+                        data-status-url="{{ status_endpoint }}"
+                      >Activate</button>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="7" class="bc-um-empty">No user records found in database.</td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Footer -->
+    <div class="bc-um-footer">
+      <div class="bc-um-showing">
+        Showing {{ start_idx }}–{{ end_idx }} of {{ total_filtered }} users
+      </div>
+
+      <div class="bc-um-pagination">
+        <button
+          type="button"
+          class="bc-um-page-btn js-page-btn"
+          data-page="{{ current_page - 1 }}"
+          {% if current_page <= 1 %}disabled{% endif %}
+        >Previous</button>
+
+        {% if total_pages <= 7 %}
+          {% for p in range(1, total_pages + 1) %}
+            <button
+              type="button"
+              class="bc-um-page-btn js-page-btn {% if p == current_page %}is-active{% endif %}"
+              data-page="{{ p }}"
+              {% if p == current_page %}aria-current="page"{% endif %}
+            >{{ p }}</button>
+          {% endfor %}
+        {% else %}
+          <button
+            type="button"
+            class="bc-um-page-btn js-page-btn {% if current_page == 1 %}is-active{% endif %}"
+            data-page="1"
+            {% if current_page == 1 %}aria-current="page"{% endif %}
+          >1</button>
+
+          {% if current_page > 3 %}
+            <span class="bc-um-page-ellipsis">&hellip;</span>
+          {% endif %}
+
+          {% set start_p = 2 if current_page - 1 < 2 else current_page - 1 %}
+          {% set end_p = (total_pages - 1) if current_page + 1 > (total_pages - 1) else current_page + 1 %}
+          {% for p in range(start_p, end_p + 1) %}
+            <button
+              type="button"
+              class="bc-um-page-btn js-page-btn {% if p == current_page %}is-active{% endif %}"
+              data-page="{{ p }}"
+              {% if p == current_page %}aria-current="page"{% endif %}
+            >{{ p }}</button>
+          {% endfor %}
+
+          {% if current_page < total_pages - 2 %}
+            <span class="bc-um-page-ellipsis">&hellip;</span>
+          {% endif %}
+
+          <button
+            type="button"
+            class="bc-um-page-btn js-page-btn {% if current_page == total_pages %}is-active{% endif %}"
+            data-page="{{ total_pages }}"
+            {% if current_page == total_pages %}aria-current="page"{% endif %}
+          >{{ total_pages }}</button>
+        {% endif %}
+
+        <button
+          type="button"
+          class="bc-um-page-btn js-page-btn"
+          data-page="{{ current_page + 1 }}"
+          {% if current_page >= total_pages %}disabled{% endif %}
+        >Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Disable User Account Confirmation Modal -->
+<div id="umDisableModal" class="bc-um-modal-backdrop" hidden>
+  <div class="bc-um-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="umDisableTitle">
+    <div class="bc-um-warning-icon" aria-hidden="true">!</div>
+    <h2 id="umDisableTitle" class="bc-um-confirm-title">Disable User Account?</h2>
+    <p class="bc-um-confirm-desc">
+      Are you sure you want to disable <strong id="umDisableUserName">this user</strong>'s
+      account? The user will no longer be able to access BuildCompare until the account is reactivated.
+    </p>
+    <div class="bc-um-confirm-actions">
+      <button type="button" id="umCancelDisableBtn" class="bc-um-btn-cancel">Cancel</button>
+      <button type="button" id="umConfirmDisableBtn" class="bc-um-btn-danger">Yes, Disable Account</button>
+    </div>
+  </div>
+</div>
+
+<!-- Activate User Account Confirmation Modal -->
+<div id="umActivateModal" class="bc-um-modal-backdrop" hidden>
+  <div class="bc-um-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="umActivateTitle">
+    <div class="bc-um-success-icon" aria-hidden="true">&#10003;</div>
+    <h2 id="umActivateTitle" class="bc-um-confirm-title">Activate User Account?</h2>
+    <p class="bc-um-confirm-desc">
+      Are you sure you want to activate <strong id="umActivateUserName">this user</strong>'s
+      account? The user will regain access to BuildCompare once the account is active.
+    </p>
+    <div class="bc-um-confirm-actions">
+      <button type="button" id="umCancelActivateBtn" class="bc-um-btn-cancel">Cancel</button>
+      <button type="button" id="umConfirmActivateBtn" class="bc-um-btn-success">Yes, Activate Account</button>
+    </div>
+  </div>
+</div>
+
+<div
+  id="umConfig"
+  data-csrf-token="{{ csrf_token() if csrf_token is defined else '' }}"
+  hidden
+></div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/admin/admin_usermanagement.js') }}"></script>
+{% endblock %}

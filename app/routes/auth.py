@@ -18,7 +18,7 @@ from flask import (
     request,
     url_for,
 )
-from flask_login import current_user, login_user, logout_user
+from flask_login import current_user, login_user, logout_user, user_logged_in
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.utils import secure_filename
 
@@ -133,7 +133,7 @@ def _save_business_permit(file_storage) -> tuple[str | None, str | None]:
 def _role_redirect_url(role: str) -> str:
     role_value = (role or "").lower()
     mapping = {
-        UserRole.ADMIN.value: "main.landing",
+        UserRole.ADMIN.value: "admin.dashboard",
         UserRole.OWNER.value: "main.landing",
         UserRole.STAFF.value: "main.landing",
         UserRole.DELIVERY.value: "main.landing",
@@ -598,6 +598,11 @@ def reset_password(token: str):
 
     return render_template("auth/reset_password.html", token=token)
 
+@user_logged_in.connect
+def record_last_login(sender, user):
+    if user is not None and hasattr(user, "last_login"):
+        user.last_login = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.session.commit()
 
 @auth_bp.get("/logout")
 def logout():

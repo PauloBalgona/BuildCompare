@@ -1,0 +1,246 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}User Details{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin_userdetail.css') }}" />
+{% endblock %}
+
+{% block content %}
+{% set u = user if user is defined and user else {} %}
+{% set full_name = u.full_name or ((u.first_name or '') ~ ' ' ~ (u.last_name or ''))|trim or u.email or 'User' %}
+{% set initials = u.initials or ((full_name.split()[0][0] if full_name.split() else '') ~ (full_name.split()[-1][0] if full_name.split()|length > 1 else ''))|upper %}
+{% set role_key = (u.role or '')|lower %}
+{% set role_label = u.role_label or (role_key|capitalize) %}
+{% set status_val = (u.account_status or u.status or 'inactive')|lower %}
+{% set is_active = (status_val in ['active', 'approved']) %}
+{% set formatted_user_id = u.user_code or ('USR-' ~ '%07d'|format(u.id if u.id is defined and u.id else 0)) %}
+{% set reg_date = (u.created_at.strftime('%d %b %Y') if u.created_at is defined and u.created_at and u.created_at.strftime is defined else (u.created_at or '—')) %}
+{% set last_login_str = (u.last_login.strftime('%d %b %Y') if u.last_login is defined and u.last_login and u.last_login.strftime is defined else (u.last_login or '—')) %}
+
+<div class="bc-ud">
+  <!-- Header & Breadcrumb -->
+  <div class="bc-ud-header">
+    <h1 class="bc-ud-title">User Details</h1>
+    <nav class="bc-ud-breadcrumb" aria-label="Breadcrumb">
+      <a href="{{ url_for('admin.usermanagement') }}">User Management</a>
+      <span>/</span>
+      <span>{{ full_name }}</span>
+      <span>/</span>
+      <span>View</span>
+    </nav>
+  </div>
+
+  <!-- Profile Banner Card -->
+  <div class="bc-card bc-ud-banner">
+    <div class="bc-ud-banner-left">
+      <div class="bc-ud-avatar">{{ initials }}</div>
+      <div>
+        <div class="bc-ud-name-row">
+          <h2 class="bc-ud-name">{{ full_name }}</h2>
+          <span class="bc-ud-role-pill">{{ role_label }}</span>
+        </div>
+        <div class="bc-ud-sub-path">
+          User Management / {{ full_name }} / View
+        </div>
+      </div>
+    </div>
+
+    <div class="bc-ud-banner-right">
+      <span class="bc-ud-status-badge {% if is_active %}is-active{% else %}is-inactive{% endif %}">
+        {{ 'Active' if is_active else (u.account_status or u.status or 'Inactive')|capitalize }}
+      </span>
+    </div>
+  </div>
+
+  <!-- Row 2: Personal Information & Account Information -->
+  <div class="bc-ud-two-col">
+    <div class="bc-card bc-ud-section">
+      <h3 class="bc-ud-section-title">Personal Information</h3>
+
+      <div class="bc-ud-info-grid">
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">FULL NAME</div>
+          <div class="bc-ud-field-value">{{ full_name }}</div>
+        </div>
+
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">EMAIL ADDRESS</div>
+          <div class="bc-ud-field-value">{{ u.email or '—' }}</div>
+        </div>
+
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">CONTACT NUMBER</div>
+          <div class="bc-ud-field-value">{{ u.phone or u.contact_number or '—' }}</div>
+        </div>
+
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">ROLE / POSITION</div>
+          <div class="bc-ud-field-value">{{ role_label }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bc-card bc-ud-section">
+      <h3 class="bc-ud-section-title">Account Information</h3>
+
+      <div class="bc-ud-info-grid">
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">USER ID</div>
+          <div class="bc-ud-field-value">{{ formatted_user_id }}</div>
+        </div>
+
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">REGISTRATION DATE</div>
+          <div class="bc-ud-field-value">{{ reg_date }}</div>
+        </div>
+
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">EMAIL VERIFICATION</div>
+          <div class="bc-ud-field-value">
+            {% if u.email_verified is defined and u.email_verified is not none %}
+              {{ 'Verified' if u.email_verified else 'Unverified' }}
+            {% elif u.is_active is defined %}
+              {{ 'Verified' if u.is_active else 'Unverified' }}
+            {% else %}
+              —
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="bc-ud-field">
+          <div class="bc-ud-field-label">REGISTERED STORE</div>
+          <div class="bc-ud-field-value">
+            {{ u.store_name if u.store_name else 'Not applicable' }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Activity Summary -->
+  <div class="bc-card bc-ud-section">
+    <h3 class="bc-ud-section-title">Activity Summary</h3>
+
+    <div class="bc-ud-activity-grid">
+      <div class="bc-ud-field">
+        <div class="bc-ud-field-label">TOTAL ORDERS</div>
+        <div class="bc-ud-field-value is-bold">{{ total_orders if total_orders is defined else 0 }}</div>
+      </div>
+
+      <div class="bc-ud-field">
+        <div class="bc-ud-field-label">TOTAL QUOTATIONS</div>
+        <div class="bc-ud-field-value is-bold">{{ total_quotations if total_quotations is defined else 0 }}</div>
+      </div>
+
+      <div class="bc-ud-field">
+        <div class="bc-ud-field-label">LAST LOGIN</div>
+        <div class="bc-ud-field-value is-bold">{{ last_login_str }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 4: Role Access & Permissions -->
+  <div class="bc-card bc-ud-section">
+    <div class="bc-ud-perm-header">
+      <div>
+        <h3 class="bc-ud-section-title bc-mb-2">Role Access &amp; Permissions</h3>
+        <p class="bc-ud-perm-desc">Permissions assigned to this account based on its user role.</p>
+        <div class="bc-ud-legend">
+          <span class="bc-ud-legend-label">ACCESS LEVEL:</span>
+          <span class="bc-ud-pill is-view">View only</span>
+          <span class="bc-ud-pill is-manage">View &amp; Manage</span>
+        </div>
+      </div>
+
+      <span class="bc-ud-role-tag">{{ (role_label or 'USER')|upper }} ROLE</span>
+    </div>
+
+    {% if permissions and permissions|length > 0 %}
+      <div class="bc-ud-perm-grid">
+        {% for item in permissions %}
+          <div class="bc-ud-perm-item">
+            <span class="bc-ud-perm-label">{{ item.label }}</span>
+            <div class="bc-ud-perm-badges">
+              {% for badge in item.badges %}
+                <span class="bc-ud-pill is-{{ badge.type }}">{{ badge.text }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="bc-ud-perm-grid">
+        <div class="bc-ud-perm-item">
+          <span class="bc-ud-perm-label">Browse stores &amp; materials</span>
+          <div class="bc-ud-perm-badges">
+            <span class="bc-ud-pill is-view">View</span>
+          </div>
+        </div>
+        <div class="bc-ud-perm-item">
+          <span class="bc-ud-perm-label">Orders &amp; order status</span>
+          <div class="bc-ud-perm-badges">
+            <span class="bc-ud-pill is-view">View</span>
+            {% if role_key in ['owner', 'staff', 'admin'] %}
+              <span class="bc-ud-pill is-manage">Manage</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="bc-ud-perm-item">
+          <span class="bc-ud-perm-label">Canvass lists</span>
+          <div class="bc-ud-perm-badges">
+            <span class="bc-ud-pill is-view">View</span>
+            {% if role_key in ['customer', 'owner', 'staff', 'admin'] %}
+              <span class="bc-ud-pill is-manage">Manage</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="bc-ud-perm-item">
+          <span class="bc-ud-perm-label">Personal profile</span>
+          <div class="bc-ud-perm-badges">
+            <span class="bc-ud-pill is-view">View</span>
+            <span class="bc-ud-pill is-manage">Manage</span>
+          </div>
+        </div>
+        <div class="bc-ud-perm-item">
+          <span class="bc-ud-perm-label">Quotations</span>
+          <div class="bc-ud-perm-badges">
+            <span class="bc-ud-pill is-view">View</span>
+            {% if role_key in ['customer', 'owner', 'staff', 'admin'] %}
+              <span class="bc-ud-pill is-manage">Manage</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="bc-ud-perm-item">
+          <span class="bc-ud-perm-label">Store management</span>
+          <div class="bc-ud-perm-badges">
+            {% if role_key in ['owner', 'admin'] %}
+              <span class="bc-ud-pill is-view">View</span>
+              <span class="bc-ud-pill is-manage">Manage</span>
+            {% elif role_key == 'staff' %}
+              <span class="bc-ud-pill is-view">View</span>
+            {% else %}
+              <span class="bc-ud-pill is-none">No access</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Bottom Action Buttons -->
+  <div class="bc-ud-actions">
+    <a href="{{ url_for('admin.usermanagement') }}" class="bc-ud-btn-back">Back to Users</a>
+
+    {% if edit_url is defined and edit_url %}
+      <a href="{{ edit_url }}" class="bc-ud-btn-orange">Edit User Information</a>
+    {% else %}
+      <button type="button" id="udEditBtn" class="bc-ud-btn-orange">Edit User Information</button>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/admin/admin_userdetail.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,199 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}Rejected Application Details{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin_store_rejected_view.css') }}" />
+{% endblock %}
+
+{% block content %}
+{% set app = application or {} %}
+{% set back_url = url_for('admin.store_management', tab='inactive_rejected') %}
+
+<div class="bc-rej-page">
+  <div class="bc-rej-header">
+    <h1 class="bc-rej-title">Rejected Application Details</h1>
+    <p class="bc-rej-subtitle">View hardware store rejected applicant</p>
+  </div>
+
+  <div class="bc-rej-top-grid">
+    <!-- Left Column: Store Information + Owner Information -->
+    <div class="bc-rej-left-stack">
+      <section class="bc-rej-card" aria-label="Store Information">
+        <h2 class="bc-rej-card-title">Store Information</h2>
+        <dl class="bc-rej-kv-list">
+          <div class="bc-rej-kv-row">
+            <dt>Store Name</dt>
+            <dd>{{ app.get('store_name') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Store ID</dt>
+            <dd>{{ app.get('application_code') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Store Address</dt>
+            <dd>{{ app.get('business_address') or app.get('location') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Contact Number</dt>
+            <dd>{{ app.get('contact_phone') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Email Address</dt>
+            <dd>{{ app.get('contact_email') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Date Applied</dt>
+            <dd>{{ app.get('applied_display') or '—' }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="bc-rej-card" aria-label="Owner Information">
+        <h2 class="bc-rej-card-title">Owner Information</h2>
+        <dl class="bc-rej-kv-list">
+          <div class="bc-rej-kv-row">
+            <dt>Owner Name</dt>
+            <dd>{{ app.get('owner_name') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Email Address</dt>
+            <dd>{{ app.get('contact_email') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Contact Number</dt>
+            <dd>{{ app.get('contact_phone') or '—' }}</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+
+    <!-- Middle Column: Submitted Documents + Store Activity -->
+    <div class="bc-rej-mid-stack">
+      <section class="bc-rej-card" aria-label="Submitted Documents">
+        <h2 class="bc-rej-card-title">Submitted Documents</h2>
+
+        <div class="bc-rej-doc-list">
+          <!-- Business Permit -->
+          <div class="bc-rej-doc-item">
+            <div class="bc-rej-doc-thumb" aria-hidden="true">&#128196;</div>
+            <div class="bc-rej-doc-info">
+              <div class="bc-rej-doc-name">Business Permit</div>
+              {% if app.get('permit_code') %}
+                <div class="bc-rej-doc-code">{{ app.get('permit_code') }}</div>
+              {% endif %}
+              <div class="bc-rej-doc-exp">
+                {{ ('Expires: ' ~ app.get('permit_expiry')) if app.get('permit_expiry') else (app.get('permit_meta') or 'Not uploaded') }}
+              </div>
+            </div>
+            {% if app.get('permit_available') %}
+              <span class="bc-rej-pill is-verified">VERIFIED</span>
+            {% else %}
+              <span class="bc-rej-pill is-invalid">Invalid</span>
+            {% endif %}
+          </div>
+
+          <!-- DTI Registration -->
+          <div class="bc-rej-doc-item">
+            <div class="bc-rej-doc-thumb {% if not app.get('dti_available') %}is-placeholder{% endif %}" aria-hidden="true"></div>
+            <div class="bc-rej-doc-info">
+              <div class="bc-rej-doc-name">DTI Registration</div>
+              {% if app.get('dti_code') %}
+                <div class="bc-rej-doc-code">{{ app.get('dti_code') }}</div>
+              {% endif %}
+              <div class="bc-rej-doc-exp">
+                {{ ('Expires: ' ~ app.get('dti_expiry')) if app.get('dti_expiry') else (app.get('dti_meta') or 'Not uploaded') }}
+              </div>
+            </div>
+            {% if app.get('dti_available') %}
+              <span class="bc-rej-pill is-verified">VERIFIED</span>
+            {% else %}
+              <span class="bc-rej-pill is-invalid">Invalid</span>
+            {% endif %}
+          </div>
+
+          <!-- BIR Certificate -->
+          <div class="bc-rej-doc-item">
+            <div class="bc-rej-doc-thumb {% if not app.get('bir_available') %}is-placeholder{% endif %}" aria-hidden="true"></div>
+            <div class="bc-rej-doc-info">
+              <div class="bc-rej-doc-name">BIR Certificate</div>
+              {% if app.get('bir_code') %}
+                <div class="bc-rej-doc-code">{{ app.get('bir_code') }}</div>
+              {% endif %}
+              <div class="bc-rej-doc-exp">
+                {{ ('Expires: ' ~ app.get('bir_expiry')) if app.get('bir_expiry') else (app.get('bir_meta') or 'Not uploaded') }}
+              </div>
+            </div>
+            {% if app.get('bir_available') %}
+              <span class="bc-rej-pill is-verified">VERIFIED</span>
+            {% else %}
+              <span class="bc-rej-pill is-invalid">Invalid</span>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if app.get('permit_url') and app.get('permit_available') %}
+          <a href="{{ app.get('permit_url') }}" target="_blank" rel="noopener" class="bc-rej-view-docs-btn">
+            <span aria-hidden="true">&#128065;</span>
+            <span>View All Documents</span>
+          </a>
+        {% else %}
+          <button type="button" class="bc-rej-view-docs-btn" disabled>
+            <span aria-hidden="true">&#128065;</span>
+            <span>View All Documents</span>
+          </button>
+        {% endif %}
+      </section>
+
+      <section class="bc-rej-card" aria-label="Store Activity">
+        <h2 class="bc-rej-card-title">Store Activity</h2>
+        <dl class="bc-rej-kv-list">
+          <div class="bc-rej-kv-row">
+            <dt>Total Products Listed</dt>
+            <dd>{{ app.get('products_listed', 0) }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Total Orders Recieved</dt>
+            <dd>{{ app.get('orders_received', 0) }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Last Activity</dt>
+            <dd>{{ app.get('last_activity_display') or '—' }}</dd>
+          </div>
+          <div class="bc-rej-kv-row">
+            <dt>Account Status</dt>
+            <dd>
+              <span class="bc-rej-pill is-invalid">
+                {{ 'Rejected' if (app.get('status') or '')|lower in ('inactive', 'rejected') else app.get('status') }}
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+
+    <!-- Right Column: Rejection Information -->
+    <aside class="bc-rej-card bc-rej-info-card" aria-label="Rejection Information">
+      <h2 class="bc-rej-card-title">Rejection Information</h2>
+
+      <div class="bc-rej-section-label">Reason for Rejection</div>
+      <div class="bc-rej-reason-box">
+        {{ app.get('rejection_reason') or app.get('remarks') or '—' }}
+      </div>
+
+      <div class="bc-rej-section-label">Administrator Remarks</div>
+      <div class="bc-rej-remarks-box">
+        {{ app.get('remarks') or '—' }}
+      </div>
+
+      <p class="bc-rej-footer-note">
+        This application was reviewed and rejected based on the verification or the submitted documents.
+      </p>
+    </aside>
+  </div>
+
+  <div class="bc-rej-bottom-bar">
+    <a href="{{ back_url }}" class="bc-rej-back-btn">Back To Rejected List</a>
+  </div>
+</div>
+{% endblock %}

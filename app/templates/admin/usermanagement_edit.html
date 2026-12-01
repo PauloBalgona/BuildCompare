@@ -1,0 +1,191 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}Edit User Information{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin_useredit.css') }}" />
+{% endblock %}
+
+{% block content %}
+{% set u = user if user is defined and user else {} %}
+{% set full_name = u.full_name or ((u.first_name or '') ~ ' ' ~ (u.last_name or ''))|trim or u.email or 'User' %}
+{% set role_key = (u.role or 'customer')|lower %}
+{% set is_admin_user = (role_key == 'admin') %}
+{% set status_val = (u.account_status or u.status or 'inactive')|lower %}
+{% set is_active = (status_val in ['active', 'approved']) %}
+{% set admin_notes = u.admin_notes if u.admin_notes is defined and u.admin_notes else (u.verification_notes if u.verification_notes is defined and u.verification_notes else '') %}
+
+<div class="bc-ue">
+  <!-- Header & Breadcrumb -->
+  <div class="bc-ue-header">
+    <h1 class="bc-ue-title">Edit User Information</h1>
+    <nav class="bc-ue-breadcrumb" aria-label="Breadcrumb">
+      <a href="{{ url_for('admin.usermanagement') }}">User Management</a>
+      <span>/</span>
+      <a href="{{ url_for('admin.user_detail', user_id=u.id) }}">{{ full_name }}</a>
+      <span>/</span>
+      <span>Edit</span>
+    </nav>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="bc-ue-alert is-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <form id="userEditForm" method="POST" action="{{ url_for('admin.edit_user', user_id=u.id) }}">
+    {% if csrf_token is defined %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% endif %}
+
+    <!-- Main Card: Personal Information & Account Settings -->
+    <div class="bc-card bc-ue-card">
+      <h2 class="bc-ue-section-title">Personal Information</h2>
+
+      <div class="bc-ue-grid-2">
+        <label class="bc-ue-field">
+          <span>First Name</span>
+          <input type="text" name="first_name" value="{{ u.first_name or '' }}" required>
+        </label>
+
+        <label class="bc-ue-field">
+          <span>Last Name</span>
+          <input type="text" name="last_name" value="{{ u.last_name or '' }}" required>
+        </label>
+
+        <label class="bc-ue-field">
+          <span>Email Address</span>
+          <input type="email" name="email" value="{{ u.email or '' }}" required>
+        </label>
+
+        <div class="bc-ue-spacer"></div>
+
+        <label class="bc-ue-field">
+          <span>Contact Number</span>
+          <input type="text" name="phone" value="{{ u.phone or '' }}" placeholder="e.g. 0917 842 3106">
+        </label>
+
+        {% if is_admin_user %}
+          <div class="bc-ue-field">
+            <span>Role / Position</span>
+            <div class="bc-ue-readonly">Admin (Protected)</div>
+            <input type="hidden" id="ueRoleSelect" name="role" value="admin">
+          </div>
+        {% else %}
+          <label class="bc-ue-field">
+            <span>Role / Position</span>
+            <select id="ueRoleSelect" name="role">
+              <option value="customer" {% if role_key == 'customer' %}selected{% endif %}>Customer</option>
+              <option value="owner" {% if role_key == 'owner' %}selected{% endif %}>Hardware Store Owner</option>
+              <option value="staff" {% if role_key == 'staff' %}selected{% endif %}>Store Staff</option>
+              <option value="delivery" {% if role_key == 'delivery' %}selected{% endif %}>Delivery Personnel</option>
+            </select>
+          </label>
+        {% endif %}
+      </div>
+
+      <hr class="bc-ue-divider">
+
+      <h2 class="bc-ue-section-title">Account Settings</h2>
+
+      <div class="bc-ue-settings-stack">
+        <label class="bc-ue-field bc-ue-field-half">
+          <span>Account Status</span>
+          <select name="status">
+            <option value="active" {% if is_active %}selected{% endif %}>Active</option>
+            <option value="inactive" {% if not is_active %}selected{% endif %}>Inactive</option>
+          </select>
+        </label>
+
+        <label class="bc-ue-field">
+          <span>Administrative Notes</span>
+          <input
+            type="text"
+            name="admin_notes"
+            value="{{ admin_notes }}"
+            placeholder="Add notes about this user (optional)"
+          >
+        </label>
+      </div>
+    </div>
+
+    <!-- Role-Based Access Control Card -->
+    <div class="bc-card bc-ue-card bc-ue-rbac-card">
+      <div class="bc-ue-rbac-top">
+        <div>
+          <h2 class="bc-ue-section-title bc-mb-1">Role-Based Access Control</h2>
+          <p class="bc-ue-rbac-sub">Select a role to assign its predefined permissions to this account.</p>
+        </div>
+
+        <div class="bc-ue-current-role-box">
+          <span class="bc-ue-current-role-label">CURRENT ROLE</span>
+          {% if is_admin_user %}
+            <div class="bc-ue-readonly is-compact">Admin</div>
+          {% else %}
+            <select id="ueRbacRoleSelect" class="bc-ue-role-dropdown" aria-label="Current role">
+              <option value="customer" {% if role_key == 'customer' %}selected{% endif %}>Customer</option>
+              <option value="owner" {% if role_key == 'owner' %}selected{% endif %}>Hardware Store Owner</option>
+              <option value="staff" {% if role_key == 'staff' %}selected{% endif %}>Store Staff</option>
+              <option value="delivery" {% if role_key == 'delivery' %}selected{% endif %}>Delivery Personnel</option>
+            </select>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="bc-ue-info-banner">
+        <span class="bc-ue-info-icon">i</span>
+        <span>Permissions are preset by role. Change the user role above to update the access preview below.</span>
+      </div>
+
+      <div class="bc-ue-perm-head">
+        <span>MODULE / FEATURE</span>
+        <span>PERMISSION LEVEL</span>
+      </div>
+
+      <div class="bc-ue-perm-list" id="uePermissionsList">
+        <div class="bc-ue-perm-row" data-perm-key="browse">
+          <span class="bc-ue-perm-name">Browse stores &amp; materials</span>
+          <input type="checkbox" class="bc-ue-check js-perm-check" disabled>
+        </div>
+        <div class="bc-ue-perm-row" data-perm-key="canvass">
+          <span class="bc-ue-perm-name">Canvass lists</span>
+          <input type="checkbox" class="bc-ue-check js-perm-check" disabled>
+        </div>
+        <div class="bc-ue-perm-row" data-perm-key="quotations">
+          <span class="bc-ue-perm-name">Quotations</span>
+          <input type="checkbox" class="bc-ue-check js-perm-check" disabled>
+        </div>
+        <div class="bc-ue-perm-row" data-perm-key="orders">
+          <span class="bc-ue-perm-name">Orders &amp; order status</span>
+          <input type="checkbox" class="bc-ue-check js-perm-check" disabled>
+        </div>
+        <div class="bc-ue-perm-row" data-perm-key="profile">
+          <span class="bc-ue-perm-name">Personal profile</span>
+          <input type="checkbox" class="bc-ue-check js-perm-check" disabled>
+        </div>
+        <div class="bc-ue-perm-row" data-perm-key="store">
+          <span class="bc-ue-perm-name">Store management</span>
+          <input type="checkbox" class="bc-ue-check js-perm-check" disabled>
+        </div>
+        <div class="bc-ue-perm-row" data-perm-key="feedback">
+          <span class="bc-ue-perm-name">Submit ratings, review, and feedback</span>
+          <input type="checkbox" class="bc-ue-check js-perm-check" disabled>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Buttons -->
+    <div class="bc-ue-actions">
+      <a href="{{ url_for('admin.user_detail', user_id=u.id) }}" class="bc-ue-btn-cancel">Cancel</a>
+      <button type="submit" class="bc-ue-btn-save">Save Changes</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/admin/admin_useredit.js') }}"></script>
+{% endblock %}

@@ -2,6 +2,287 @@
 
 {% block title %}Dashboard{% endblock %}
 
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin_dashboard.css') }}" />
+{% endblock %}
+
 {% block content %}
-  {# Dito ilalagay ang actual dashboard markup na manggagaling sa view/route mo #}
+{% set s = stats if stats is defined else {} %}
+{% set registered_users = s.get('registered_users', 0) %}
+{% set hardware_stores = s.get('hardware_stores', 0) %}
+{% set pending_applications = s.get('pending_applications', 0) %}
+{% set active_stores = s.get('active_stores', 0) %}
+{% set total_orders = s.get('total_orders', 0) %}
+{% set quotations_count = s.get('quotations', 0) %}
+{% set reported_issues = s.get('reported_issues', 0) %}
+{% set issues_needing_attention = s.get('issues_needing_attention', 0) %}
+{% set customers_count = s.get('customers_count', 0) %}
+{% set owners_count = s.get('owners_count', 0) %}
+{% set admins_count = s.get('admins_count', 0) %}
+{% set account_updates_count = s.get('account_updates', registered_users) %}
+{% set store_actions_count = s.get('store_actions', owners_count) %}
+{% set total_events = total_orders + quotations_count + account_updates_count + store_actions_count %}
+{% set active_store_pct = (active_stores / hardware_stores * 100)|round(1) if hardware_stores > 0 else 0 %}
+
+<div class="bc-dash">
+  <!-- Top Header -->
+  <div class="bc-dash-header">
+    <div>
+      <h1 class="bc-dash-title">Dashboard</h1>
+      <p class="bc-dash-subtitle">Your platform at a glance. Here's what's happening today.</p>
+    </div>
+
+    <div class="bc-dash-toolbar">
+      <select id="dashPeriodSelect" class="bc-dash-select" aria-label="Date period">
+        <option value="current_6m" selected>01–14 Nov 2026</option>
+        <option value="all_time">All time</option>
+      </select>
+
+      <a href="{{ url_for('main.landing') }}" class="bc-btn-orange">
+        <span>View reports</span>
+        <span aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Row 1: 7 KPI Cards -->
+  <div class="bc-kpi-grid bc-kpi-grid-7">
+    <div class="bc-card bc-kpi-card">
+      <div class="bc-kpi-label">Registered users</div>
+      <div class="bc-kpi-value">{{ registered_users }}</div>
+      <div class="bc-kpi-sub is-positive">
+        {{ customers_count }} customers &middot; {{ owners_count }} owners &middot; {{ admins_count }} admins
+      </div>
+    </div>
+
+    <div class="bc-card bc-kpi-card">
+      <div class="bc-kpi-label">Hardware stores</div>
+      <div class="bc-kpi-value">{{ hardware_stores }}</div>
+      <div class="bc-kpi-sub">Owner accounts in DB</div>
+    </div>
+
+    <div class="bc-card bc-kpi-card">
+      <div class="bc-kpi-label">Pending applications</div>
+      <div class="bc-kpi-value">{{ pending_applications }}</div>
+      <div class="bc-kpi-sub is-warning">Awaiting verification</div>
+    </div>
+
+    <div class="bc-card bc-kpi-card">
+      <div class="bc-kpi-label">Active stores</div>
+      <div class="bc-kpi-value">{{ active_stores }}</div>
+      <div class="bc-kpi-sub is-positive">{{ active_store_pct }}% of store accounts</div>
+    </div>
+
+    <div class="bc-card bc-kpi-card">
+      <div class="bc-kpi-label">Total orders</div>
+      <div class="bc-kpi-value">{{ total_orders }}</div>
+      <div class="bc-kpi-sub">Orders module pending DB</div>
+    </div>
+
+    <div class="bc-card bc-kpi-card">
+      <div class="bc-kpi-label">Quotations</div>
+      <div class="bc-kpi-value">{{ quotations_count }}</div>
+      <div class="bc-kpi-sub">Quotations module pending DB</div>
+    </div>
+
+    <div class="bc-card bc-kpi-card">
+      <div class="bc-kpi-label">Reported issues</div>
+      <div class="bc-kpi-value">{{ reported_issues }}</div>
+      <div class="bc-kpi-sub is-warning">{{ issues_needing_attention }} need attention</div>
+    </div>
+  </div>
+
+  <!-- Row 2: User Growth, Store Registrations & Platform Activity -->
+  <div class="bc-mid-grid">
+    <!-- User Growth -->
+    <div class="bc-card">
+      <div class="bc-card-top">
+        <div>
+          <h2 class="bc-card-title">User growth</h2>
+          <p class="bc-card-desc">Registered users over the last 6 months</p>
+        </div>
+        <div class="bc-card-big-num">{{ registered_users }}</div>
+      </div>
+      <div class="bc-chart-wrap">
+        <canvas id="userGrowthChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Store Registrations -->
+    <div class="bc-card">
+      <div class="bc-card-top">
+        <div>
+          <h2 class="bc-card-title">Store registrations</h2>
+          <p class="bc-card-desc">New owner applications by month</p>
+        </div>
+      </div>
+      <div class="bc-chart-wrap">
+        <canvas id="storeRegistrationsChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Platform Activity -->
+    <div class="bc-card">
+      <div class="bc-card-top">
+        <div>
+          <h2 class="bc-card-title">Platform activity</h2>
+          <p class="bc-card-desc">Recorded events &middot; {{ total_events }} total</p>
+        </div>
+      </div>
+
+     {% set safe_events = total_events if total_events > 0 else 1 %}
+
+      <div class="bc-activity-row">
+        <div class="bc-activity-meta">
+          <span>Orders</span>
+          <strong>{{ total_orders }}</strong>
+        </div>
+        <div class="bc-progress-track">
+          <div
+            class="bc-progress-fill is-indigo"
+            data-width="{{ ((total_orders / safe_events) * 100)|round(1) if total_events > 0 else 0 }}"
+          ></div>
+        </div>
+      </div>
+
+      <div class="bc-activity-row">
+        <div class="bc-activity-meta">
+          <span>Quotations</span>
+          <strong>{{ quotations_count }}</strong>
+        </div>
+        <div class="bc-progress-track">
+          <div
+            class="bc-progress-fill is-sky"
+            data-width="{{ ((quotations_count / safe_events) * 100)|round(1) if total_events > 0 else 0 }}"
+          ></div>
+        </div>
+      </div>
+
+      <div class="bc-activity-row">
+        <div class="bc-activity-meta">
+          <span>Account updates</span>
+          <strong>{{ account_updates_count }}</strong>
+        </div>
+        <div class="bc-progress-track">
+          <div
+            class="bc-progress-fill is-emerald"
+            data-width="{{ ((account_updates_count / safe_events) * 100)|round(1) if total_events > 0 else 0 }}"
+          ></div>
+        </div>
+      </div>
+
+      <div class="bc-activity-row">
+        <div class="bc-activity-meta">
+          <span>Store actions</span>
+          <strong>{{ store_actions_count }}</strong>
+        </div>
+        <div class="bc-progress-track">
+          <div
+            class="bc-progress-fill is-amber"
+            data-width="{{ ((store_actions_count / safe_events) * 100)|round(1) if total_events > 0 else 0 }}"
+          ></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Recent Activities, Pending Verification & Quick Actions -->
+  <div class="bc-bottom-grid">
+    <!-- Recent Activities (Actual users from users table) -->
+    <div class="bc-card">
+      <div class="bc-card-head-row">
+        <h2 class="bc-card-title">Recent activities</h2>
+        <span class="bc-link-muted">Users table &rarr;</span>
+      </div>
+
+      {% if recent_users %}
+        <div class="bc-list">
+          {% for u in recent_users %}
+            <div class="bc-list-item">
+              <div class="bc-list-left">
+                <span class="bc-dot is-{{ (u.role or '')|lower }}"></span>
+                <div>
+                  <div class="bc-item-title">
+                    Account registered ({{ (u.role or 'user')|capitalize }})
+                  </div>
+                  <div class="bc-item-sub">
+                    {{ u.first_name }} {{ u.last_name }} &middot; {{ u.email }}
+                    {% if u.store_name %}&middot; {{ u.store_name }}{% endif %}
+                  </div>
+                </div>
+              </div>
+              <span class="bc-item-time">{{ u.account_status }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="bc-empty-text">No recent user records found.</p>
+      {% endif %}
+    </div>
+
+    <!-- Pending Verification (Actual pending owners from users table) -->
+    <div class="bc-card">
+      <div class="bc-card-head-row">
+        <h2 class="bc-card-title">Pending verification</h2>
+        <span class="bc-badge-orange">{{ pending_applications }} requests</span>
+      </div>
+
+      {% if pending_owners %}
+        <div class="bc-list">
+          {% for owner in pending_owners %}
+            <div class="bc-list-item">
+              <div>
+                <div class="bc-item-title">{{ owner.store_name or (owner.first_name ~ ' ' ~ owner.last_name) }}</div>
+                <div class="bc-item-sub">{{ owner.store_location or owner.email }}</div>
+              </div>
+              <div class="bc-item-right">
+                <div class="bc-item-time">{{ owner.account_status }}</div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="bc-empty-text">No pending store applications.</p>
+      {% endif %}
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="bc-card bc-quick-card">
+      <div>
+        <h2 class="bc-card-title bc-mb-14">Quick actions</h2>
+        <div class="bc-quick-stack">
+          <a href="{{ url_for('admin.dashboard') }}" class="bc-btn-orange bc-btn-block">
+            <span>Review applications</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+
+          <a href="{{ url_for('auth.register_admin') }}" class="bc-btn-secondary">
+            <span>Manage users</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+
+          <a href="{{ url_for('main.landing') }}" class="bc-btn-secondary">
+            <span>Review issues</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="bc-portal-caption">System Administrator Portal</div>
+    </div>
+  </div>
+</div>
+
+<div
+  id="dashboardChartsData"
+  data-labels='{{ (chart_labels if chart_labels is defined else []) | tojson }}'
+  data-growth='{{ (growth_counts if growth_counts is defined else []) | tojson }}'
+  data-owners='{{ (owner_reg_counts if owner_reg_counts is defined else []) | tojson }}'
+  hidden
+></div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/admin/admin_dashboard.js') }}"></script>
 {% endblock %}
