@@ -14,7 +14,7 @@ def test_customer_register_and_login(client):
             "role": UserRole.CUSTOMER.value,
             "first_name": "Juan",
             "last_name": "Dela Cruz",
-            "email": "juan@example.com",
+            "email": "juan@gmail.com",
             "phone": "09171234567",
             "password": "Password123!",
             "confirm_password": "Password123!",
@@ -25,7 +25,7 @@ def test_customer_register_and_login(client):
 
     res_login = client.post(
         "/auth/login",
-        data={"email": "juan@example.com", "password": "Password123!"},
+        data={"email": "juan@gmail.com", "password": "Password123!"},
         follow_redirects=False,
     )
     assert res_login.status_code == 302
@@ -36,7 +36,7 @@ def test_pending_owner_blocked_from_login(app, client):
         owner = User(
             first_name="Maria",
             last_name="Santos",
-            email="owner@example.com",
+            email="owner@gmail.com",
             role=UserRole.OWNER.value,
             account_status=AccountStatus.PENDING.value,
             store_name="Santos Hardware",
@@ -48,6 +48,6 @@ def test_pending_owner_blocked_from_login(app, client):
 
     res = client.post(
         "/auth/login",
-        data={"email": "owner@example.com", "password": "Password123!"},
+        data={"email": "owner@gmail.com", "password": "Password123!"},
     )
     assert res.status_code == 403
