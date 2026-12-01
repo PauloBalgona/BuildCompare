@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{% endblock %} | BuildCompare</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="admin-body">
+
+  <div
+    id="sidebarBackdrop"
+    class="admin-backdrop is-hidden"
+    onclick="toggleSidebar(false)"
+  ></div>
+
+  <div class="admin-shell">
+    <!-- LEFT SIDEBAR -->
+    <aside id="adminSidebar" class="admin-sidebar">
+      <div class="admin-brand">
+        <a
+          href="{{ url_for('admin.dashboard') if 'admin.dashboard' in current_app.view_functions else '#' }}"
+          class="admin-brand-link"
+        >
+          <span class="admin-brand-mark">BC</span>
+          <span>BuildCompare</span>
+        </a>
+
+        <button
+          type="button"
+          class="admin-icon-btn admin-mobile-toggle"
+          onclick="toggleSidebar(false)"
+          aria-label="Close sidebar"
+        >
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+
+      <div class="admin-nav-meta">
+        <p class="admin-nav-section-title">Administrator Portal</p>
+        <p class="admin-nav-section-label">Workspace</p>
+      </div>
+
+      {% set current_endpoint = request.endpoint or '' %}
+
+      <nav class="admin-nav">
+        <a
+          href="{{ url_for('admin.dashboard') if 'admin.dashboard' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'dashboard' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="layout-grid" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>Dashboard</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('admin.users') if 'admin.users' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'user' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="users" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>User Management</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('admin.stores') if 'admin.stores' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'store' in current_endpoint or 'vendor' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="store" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>Store Management</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('admin.monitoring') if 'admin.monitoring' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'monitoring' in current_endpoint or 'logs' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="clipboard-list" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>System Monitoring and Activity Logs</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('admin.reports') if 'admin.reports' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'report' in current_endpoint or 'analytics' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="bar-chart-2" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>Reports and Analytics</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('admin.feedback') if 'admin.feedback' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'feedback' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="message-square" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>Customer Feedback and Reports</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('admin.notifications') if 'admin.notifications' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'notification' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="bell" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>Notifications</span>
+          </span>
+          {% if unread_notifications_count is defined and unread_notifications_count %}
+            <span class="admin-nav-badge">{{ unread_notifications_count }}</span>
+          {% endif %}
+        </a>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <a
+          href="{{ url_for('admin.profile') if 'admin.profile' in current_app.view_functions else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'profile' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="user" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>My Profile</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('auth.logout') if 'auth.logout' in current_app.view_functions else '#' }}"
+          class="admin-nav-item admin-logout-link"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="log-out" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>Logout</span>
+          </span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- RIGHT WRAPPER -->
+    <div class="admin-main-wrapper">
+      <!-- TOP NAVBAR -->
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <button
+            type="button"
+            class="admin-icon-btn admin-mobile-toggle"
+            onclick="toggleSidebar(true)"
+            aria-label="Open sidebar"
+          >
+            <i data-lucide="menu" style="width: 18px; height: 18px;"></i>
+          </button>
+
+          <span class="admin-role-heading">System Administrator</span>
+        </div>
+
+        <form
+          action="{{ url_for('admin.search') if 'admin.search' in current_app.view_functions else '#' }}"
+          method="GET"
+          class="admin-search-form"
+        >
+          <i data-lucide="search" class="admin-search-icon" style="width: 16px; height: 16px;"></i>
+          <input
+            type="text"
+            name="q"
+            value="{{ request.args.get('q', '') }}"
+            placeholder="Search the platform..."
+            class="admin-search-input"
+          />
+        </form>
+
+        <div class="admin-topbar-right">
+          <a
+            href="{{ url_for('admin.notifications') if 'admin.notifications' in current_app.view_functions else '#' }}"
+            class="admin-icon-btn"
+            aria-label="Notifications"
+          >
+            <i data-lucide="bell" style="width: 18px; height: 18px;"></i>
+            {% if unread_notifications_count is defined and unread_notifications_count %}
+              <span class="admin-notif-dot"></span>
+            {% endif %}
+          </a>
+
+          <div class="admin-profile-wrap" id="profileDropdownWrapper">
+            <button
+              type="button"
+              class="admin-profile-btn"
+              onclick="toggleProfileMenu()"
+            >
+              {% set admin_name = current_user.full_name if current_user is defined and current_user.is_authenticated and current_user.full_name is defined else '' %}
+              {% set admin_role = current_user.role if current_user is defined and current_user.is_authenticated and current_user.role is defined else '' %}
+              {% set admin_avatar = current_user.avatar_url if current_user is defined and current_user.is_authenticated and current_user.avatar_url is defined else '' %}
+
+              {% if admin_avatar %}
+                <img src="{{ admin_avatar }}" alt="{{ admin_name }}" class="admin-avatar-img" />
+              {% else %}
+                <span class="admin-avatar-fallback">
+                  {{ admin_name[:2]|upper if admin_name else '' }}
+                </span>
+              {% endif %}
+
+              <span class="admin-profile-meta">
+                <span class="admin-profile-name">{{ admin_name }}</span>
+                <span class="admin-profile-role">{{ admin_role }}</span>
+              </span>
+
+              <i data-lucide="chevron-down" style="width: 16px; height: 16px; color: #94a3b8;"></i>
+            </button>
+
+            <div id="profileDropdownMenu" class="admin-dropdown-menu is-hidden">
+              <a
+                href="{{ url_for('admin.profile') if 'admin.profile' in current_app.view_functions else '#' }}"
+                class="admin-dropdown-link"
+              >
+                <i data-lucide="user" style="width: 15px; height: 15px;"></i>
+                <span>My Profile</span>
+              </a>
+              <a
+                href="{{ url_for('admin.notifications') if 'admin.notifications' in current_app.view_functions else '#' }}"
+                class="admin-dropdown-link"
+              >
+                <i data-lucide="bell" style="width: 15px; height: 15px;"></i>
+                <span>Notifications</span>
+              </a>
+              <div class="admin-dropdown-divider"></div>
+              <a
+                href="{{ url_for('auth.logout') if 'auth.logout' in current_app.view_functions else '#' }}"
+                class="admin-dropdown-link"
+              >
+                <i data-lucide="log-out" style="width: 15px; height: 15px;"></i>
+                <span>Logout</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="admin-flash-container">
+            {% for category, message in messages %}
+              <div class="admin-flash admin-flash-{{ category }}">
+                <span>{{ message }}</span>
+                <button
+                  type="button"
+                  class="admin-flash-close"
+                  onclick="this.parentElement.remove()"
+                  aria-label="Dismiss"
+                >
+                  <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+                </button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <!-- SEPARATE PAGE CONTENT -->
+      <main class="admin-content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    function toggleSidebar(forceOpen = null) {
+      const sidebar = document.getElementById('adminSidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      const shouldOpen = forceOpen !== null ? forceOpen : !sidebar.classList.contains('is-open');
+
+      sidebar.classList.toggle('is-open', shouldOpen);
+      backdrop.classList.toggle('is-hidden', !shouldOpen);
+    }
+
+    function toggleProfileMenu() {
+      document.getElementById('profileDropdownMenu').classList.toggle('is-hidden');
+    }
+
+    document.addEventListener('click', function (e) {
+      const wrapper = document.getElementById('profileDropdownWrapper');
+      const menu = document.getElementById('profileDropdownMenu');
+      if (wrapper && menu && !wrapper.contains(e.target)) {
+        menu.classList.add('is-hidden');
+      }
+    });
+  </script>
+
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
