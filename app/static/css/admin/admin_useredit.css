@@ -1,5 +1,7 @@
 .bc-ue {
-  padding: 24px 32px 40px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 0 16px;
   color: #0f172a;
 }
 
@@ -56,9 +58,10 @@
 .bc-ue-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 24px;
+  border-radius: 14px;
+  padding: clamp(18px, 3vw, 28px);
   margin-bottom: 20px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.035);
 }
 
 .bc-ue-section-title {
@@ -123,6 +126,7 @@
 .bc-ue-field input:focus,
 .bc-ue-field select:focus {
   border-color: #5b46f6;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
 .bc-ue-readonly {
@@ -294,4 +298,50 @@
 
 .bc-ue-btn-save:hover {
   background: #ea580c;
+}
+
+@media (min-width: 769px) {
+  .bc-ue-settings-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+    align-items: start;
+    gap: 16px 24px;
+  }
+
+  .bc-ue-field-half {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .bc-ue {
+    padding-bottom: 24px;
+  }
+
+  .bc-ue-header {
+    margin-bottom: 16px;
+  }
+
+  .bc-ue-card {
+    padding: 18px 15px;
+    margin-bottom: 14px;
+  }
+
+  .bc-ue-perm-row {
+    gap: 12px;
+  }
+
+  .bc-ue-perm-name {
+    overflow-wrap: anywhere;
+  }
+
+  .bc-ue-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .bc-ue-btn-cancel,
+  .bc-ue-btn-save {
+    text-align: center;
+  }
 }

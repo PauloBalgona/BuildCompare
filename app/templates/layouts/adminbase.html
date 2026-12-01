@@ -153,6 +153,13 @@
 
     <!-- RIGHT WRAPPER (FIXED TOPBAR + SCROLLABLE CONTENT) -->
     <div class="admin-main-wrapper">
+      <div
+        id="adminLiveConfig"
+        data-admin-live-users
+        data-latest-id-url="{{ url_for('admin.latest_user_id') }}"
+        hidden
+      ></div>
+
       <!-- FIXED TOP NAVBAR -->
       <header class="admin-topbar">
         <div class="admin-topbar-left">
@@ -270,7 +277,11 @@
       {% endwith %}
 
       <!-- SCROLLABLE RIGHT PAGE CONTENT -->
-      <main class="admin-content">
+      <main
+        class="admin-content"
+        data-user-version="{{ admin_live_updated_at if admin_live_updated_at is defined else '' }}"
+        data-user-id="{{ admin_live_user_id if admin_live_user_id is defined else 0 }}"
+      >
         {% block content %}{% endblock %}
       </main>
     </div>
@@ -301,6 +312,7 @@
     });
   </script>
 
+  <script src="{{ url_for('static', filename='js/admin/admin_live_users.js') }}"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

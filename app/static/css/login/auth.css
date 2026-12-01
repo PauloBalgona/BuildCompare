@@ -181,3 +181,236 @@
   padding-top: 0.5rem;
   padding-bottom: 1.5rem;
 }
+
+body {
+  min-width: 320px;
+  overflow-x: hidden;
+}
+
+.bc-auth-wrapper {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.bc-auth-wrapper > .row {
+  width: 100%;
+  margin: 0;
+}
+
+.bc-auth-sidebar {
+  padding: clamp(2rem, 5vw, 4rem) !important;
+}
+
+.bc-auth-sidebar h1 {
+  max-width: 12ch;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.bc-register-sidebar-fixed h1 {
+  max-width: none;
+  font-size: clamp(2rem, 3vw, 2.35rem);
+}
+
+.bc-auth-main {
+  background: #f5f7fb !important;
+  padding: clamp(1rem, 4vw, 3.5rem) !important;
+}
+
+.bc-auth-form-box {
+  max-width: 460px;
+  padding: clamp(1.5rem, 3vw, 2.25rem);
+  background: #ffffff;
+  border: 1px solid #e7ebf2;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07);
+}
+
+.bc-auth-form-box h2 {
+  color: #111827;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.bc-auth-form-box .form-label {
+  color: #334155;
+}
+
+.bc-auth-form-box .form-control,
+.bc-auth-form-box .form-select,
+.bc-auth-form-box .btn {
+  min-height: 46px;
+  border-radius: 9px;
+}
+
+.bc-auth-form-box .form-control,
+.bc-auth-form-box .form-select {
+  border-color: #d7deea;
+}
+
+.bc-auth-form-box .form-control:focus,
+.bc-auth-form-box .form-select:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.bc-auth-form-box .input-group {
+  border-radius: 9px;
+}
+
+.bc-auth-form-box .input-group .form-control,
+.bc-auth-form-box .input-group .btn {
+  min-height: 46px;
+}
+
+.bc-auth-form-box .btn.bc-btn-primary {
+  border-radius: 9px;
+  background: #4f46e5;
+  border-color: #4f46e5;
+}
+
+.bc-auth-form-box .btn.bc-btn-primary:hover {
+  background: #4338ca;
+  border-color: #4338ca;
+}
+
+@media (min-width: 992px) {
+  .bc-auth-sidebar {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+}
+
+@media (max-width: 991px) {
+  .bc-auth-wrapper > .row {
+    min-height: 100dvh;
+  }
+
+  .bc-auth-sidebar {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 0;
+    background-color: #0b1628;
+    background-image:
+      linear-gradient(105deg, rgba(11, 22, 40, 0.98), rgba(11, 22, 40, 0.82) 58%, rgba(11, 22, 40, 0.52)),
+      url("../../images/hero-bg.png");
+    background-repeat: no-repeat;
+    background-position: center, right bottom;
+    background-size: cover, auto 110%;
+    padding: clamp(1.75rem, 5vw, 2.5rem) clamp(1.25rem, 5vw, 2.5rem) 3.5rem !important;
+  }
+
+  .bc-auth-sidebar > div:first-child {
+    position: relative;
+    z-index: 1;
+  }
+
+  .bc-auth-sidebar > div:first-child > a {
+    margin-bottom: clamp(1.25rem, 4vw, 2rem) !important;
+  }
+
+  .bc-auth-sidebar h1 {
+    max-width: 18ch;
+    font-size: clamp(1.75rem, 4vw, 2.35rem);
+    margin-bottom: 0.8rem !important;
+  }
+
+  .bc-register-sidebar-fixed h1 {
+    max-width: 30ch;
+    font-size: clamp(1.75rem, 4vw, 2.35rem);
+  }
+
+  .bc-auth-sidebar .bc-auth-copy {
+    margin-bottom: 0 !important;
+    font-size: 0.95rem;
+    line-height: 1.55;
+  }
+
+  .bc-auth-wrapper > .row > .bc-auth-main,
+  .bc-auth-wrapper > .row > .bc-auth-mobile-main {
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+    width: 100%;
+    margin-top: -2rem;
+    padding: 1.75rem clamp(1.25rem, 5vw, 2.5rem) 2rem !important;
+    border-radius: 28px 28px 0 0;
+    background: #ffffff !important;
+  }
+
+  .bc-auth-sidebar > .bc-auth-footer-note {
+    display: none;
+  }
+
+  .bc-auth-form-box {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .bc-auth-form-box .form-control,
+  .bc-auth-form-box .form-select,
+  .bc-auth-form-box .input-group {
+    border-radius: 12px;
+  }
+
+  .bc-auth-form-box .btn.bc-btn-primary {
+    min-height: 50px;
+    border-radius: 999px;
+  }
+}
+
+@media (max-width: 575px) {
+  .bc-auth-sidebar {
+    min-height: 0;
+    padding: 1.5rem 1.25rem 3rem !important;
+  }
+
+  .bc-auth-sidebar h1 {
+    max-width: 18ch;
+    font-size: clamp(1.5rem, 7vw, 2rem);
+    margin-bottom: 0.75rem !important;
+  }
+
+  .bc-register-sidebar-fixed h1 {
+    max-width: 30ch;
+    font-size: clamp(1.5rem, 7vw, 2rem);
+  }
+
+  .bc-auth-sidebar > div:first-child > a {
+    margin-bottom: 1.25rem !important;
+  }
+
+  .bc-auth-sidebar .bc-auth-copy {
+    margin-bottom: 0 !important;
+    font-size: 0.9rem;
+    line-height: 1.55;
+  }
+
+  .bc-auth-form-box h2 {
+    font-size: clamp(1.45rem, 6vw, 1.8rem) !important;
+  }
+
+  .bc-reset-form-shell,
+  .bc-reset-card-shell {
+    max-width: 100%;
+  }
+
+  .bc-auth-form-box {
+    padding: 0;
+  }
+
+  .bc-auth-wrapper > .row > .bc-auth-main,
+  .bc-auth-wrapper > .row > .bc-auth-mobile-main {
+    margin-top: -1.75rem;
+    padding: 1.5rem 1.125rem 1.75rem !important;
+    border-radius: 26px 26px 0 0;
+  }
+
+  .bc-register-right-scroll .bc-register-form-shell {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}

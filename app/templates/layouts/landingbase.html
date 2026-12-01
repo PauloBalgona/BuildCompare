@@ -29,12 +29,20 @@
         </div>
       </a>
 
-      <button class="navbar-toggler border-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <button
+        class="navbar-toggler border-secondary"
+        type="button"
+        data-bs-toggle="collapse"
+        data-bs-target="#mainNav"
+        aria-controls="mainNav"
+        aria-expanded="false"
+        aria-label="Toggle navigation"
+      >
         <span class="navbar-toggler-icon"></span>
       </button>
 
       <div class="collapse navbar-collapse" id="mainNav">
-       <ul class="navbar-nav mx-auto mb-5 mb-lg-0 gap-lg-2">
+       <ul class="navbar-nav mx-auto mb-3 mb-lg-0 gap-lg-2">
             <li class="nav-item"><a class="nav-link active text-white" href="{{ url_for('main.landing') }}">Home</a></li>
             <li class="nav-item"><a class="nav-link text-white" href="#why-choose">About Us</a></li>
             <li class="nav-item"><a class="nav-link text-white" href="#browse-categories">Categories</a></li>
@@ -92,7 +100,7 @@
             <span class="bc-logo-badge" style="display: none;">BC</span>
             <div class="d-flex flex-column justify-content-center">
               <span class="fw-bold fs-6 text-white" style="line-height: 1.05; margin: 0;">BUILDCOMPARE</span>
-              <small class="bc-brand-sub" style="line-height: 1.1; margin-top: 2px; font-size: 0.45rem; letter-spacing: 0.040em;">COMPARE. PLAN. BUILD SMARTER.</small>
+              <small class="bc-brand-sub">COMPARE. PLAN. BUILD SMARTER.</small>
             </div>
           </div>
           <p class="small text-secondary mb-0">

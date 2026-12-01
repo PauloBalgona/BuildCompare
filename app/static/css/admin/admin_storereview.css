@@ -58,6 +58,36 @@
   }
 }
 
+@media (max-width: 600px) {
+  .bc-sd-card {
+    padding: 18px 16px;
+  }
+
+  .bc-sd-kv-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bc-sd-kv-val {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .bc-sd-action-btns {
+    width: 100%;
+  }
+
+  .bc-sd-action-btns button {
+    flex: 1;
+  }
+
+  .bc-sd-reject-foot {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
 .bc-sd-mid-col {
   display: flex;
   flex-direction: column;

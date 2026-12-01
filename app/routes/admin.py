@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import parseaddr
 import json
@@ -23,30 +24,57 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required
+from sqlalchemy import and_, case, func, literal_column, not_, or_
 
 from app.extensions import db
 from app.models.user import AccountStatus, User, UserRole
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
+_email_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="admin-email")
 
 
 def _is_admin() -> bool:
     return (getattr(current_user, "role", None) or "").lower() == UserRole.ADMIN.value
 
 
-def _safe_sort_dt(u: User) -> datetime:
-    dt = getattr(u, "created_at", None)
-    if dt is None:
-        return datetime.min
-    if getattr(dt, "tzinfo", None) is not None:
-        return dt.astimezone(timezone.utc).replace(tzinfo=None)
-    return dt
-
-
 def _is_user_active(u: User) -> bool:
     status_val = (getattr(u, "account_status", None) or "").strip().lower()
     active_flag = getattr(u, "is_active", True)
     return bool(active_flag) and status_val == AccountStatus.APPROVED.value
+
+
+def _count_users(*conditions) -> int:
+    statement = db.select(func.count(User.id))
+    if conditions:
+        statement = statement.where(*conditions)
+    return db.session.scalar(statement) or 0
+
+
+def _search_filter(search_query: str, columns):
+    terms = [term for term in search_query.split() if term]
+    if not terms:
+        return None
+
+    term_filters = []
+    for term in terms:
+        escaped_term = (
+            term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
+        if len(term) < 3:
+            pattern = f"{escaped_term.lower()}%"
+            matches = [
+                func.lower(column).like(pattern, escape="\\")
+                for column in columns
+            ]
+        else:
+            pattern = f"%{escaped_term}%"
+            matches = [
+                column.ilike(pattern, escape="\\")
+                for column in columns
+            ]
+        term_filters.append(or_(*matches))
+
+    return and_(*term_filters)
 
 
 def _resolve_status_value(target_status: str) -> str:
@@ -246,6 +274,45 @@ def _send_rejection_email(owner_email: str, store_name: str, remarks: str) -> bo
     )
 
 
+def _send_rejection_email_in_background(
+    app,
+    owner_email: str,
+    store_name: str,
+    remarks: str,
+) -> None:
+    with app.app_context():
+        try:
+            if not _send_rejection_email(owner_email, store_name, remarks):
+                current_app.logger.error(
+                    "Background rejection email failed for %s",
+                    owner_email,
+                )
+        except Exception:
+            current_app.logger.exception(
+                "Background rejection email crashed for %s",
+                owner_email,
+            )
+
+
+def _queue_rejection_email(owner_email: str, store_name: str, remarks: str) -> bool:
+    app = current_app._get_current_object()
+    try:
+        _email_executor.submit(
+            _send_rejection_email_in_background,
+            app,
+            owner_email,
+            store_name,
+            remarks,
+        )
+    except RuntimeError:
+        current_app.logger.exception(
+            "Unable to queue rejection email for %s",
+            owner_email,
+        )
+        return False
+    return True
+
+
 def _store_status_bucket(u: User) -> str:
     status_val = (getattr(u, "account_status", None) or "").strip().lower()
     active_flag = bool(getattr(u, "is_active", True))
@@ -405,36 +472,68 @@ def usermanagement():
     if not _is_admin():
         return "Forbidden", 403
 
-    all_users = db.session.scalars(db.select(User)).all()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    current_month_start = datetime(now.year, now.month, 1)
+    previous_month_start = (
+        datetime(now.year - 1, 12, 1)
+        if now.month == 1
+        else datetime(now.year, now.month - 1, 1)
+    )
+    next_month_start = (
+        datetime(now.year + 1, 1, 1)
+        if now.month == 12
+        else datetime(now.year, now.month + 1, 1)
+    )
+    user_stats = db.session.execute(
+        db.select(
+            func.count(User.id).label("total_users"),
+            func.sum(case((User.role == UserRole.CUSTOMER.value, 1), else_=0)).label(
+                "customers_count"
+            ),
+            func.sum(case((User.role == UserRole.OWNER.value, 1), else_=0)).label(
+                "owners_count"
+            ),
+            func.sum(case((User.role == UserRole.STAFF.value, 1), else_=0)).label(
+                "staff_count"
+            ),
+            func.sum(case((User.role == UserRole.DELIVERY.value, 1), else_=0)).label(
+                "delivery_count"
+            ),
+            func.sum(
+                case(
+                    (
+                        and_(
+                            User.created_at >= current_month_start,
+                            User.created_at < next_month_start,
+                        ),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("current_month_users"),
+            func.sum(
+                case(
+                    (
+                        and_(
+                            User.created_at >= previous_month_start,
+                            User.created_at < current_month_start,
+                        ),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("previous_month_users"),
+        )
+    ).one()
 
-    total_users = len(all_users)
-    customers_count = sum(
-        1 for u in all_users if (u.role or "").lower() == UserRole.CUSTOMER.value
-    )
-    owners_count = sum(
-        1 for u in all_users if (u.role or "").lower() == UserRole.OWNER.value
-    )
-    staff_count = sum(
-        1 for u in all_users if (u.role or "").lower() == UserRole.STAFF.value
-    )
-    delivery_count = sum(
-        1 for u in all_users if (u.role or "").lower() == UserRole.DELIVERY.value
-    )
+    total_users = user_stats.total_users
+    customers_count = user_stats.customers_count or 0
+    owners_count = user_stats.owners_count or 0
+    staff_count = user_stats.staff_count or 0
+    delivery_count = user_stats.delivery_count or 0
     store_users_count = owners_count + staff_count
-
-    now = datetime.now(timezone.utc)
-    curr_month_users = sum(
-        1
-        for u in all_users
-        if u.created_at and u.created_at.year == now.year and u.created_at.month == now.month
-    )
-    prev_year = now.year if now.month > 1 else now.year - 1
-    prev_month = now.month - 1 if now.month > 1 else 12
-    prev_month_users = sum(
-        1
-        for u in all_users
-        if u.created_at and u.created_at.year == prev_year and u.created_at.month == prev_month
-    )
+    curr_month_users = user_stats.current_month_users or 0
+    prev_month_users = user_stats.previous_month_users or 0
     user_growth_pct = (
         round(((curr_month_users - prev_month_users) / prev_month_users) * 100, 1)
         if prev_month_users > 0
@@ -453,38 +552,50 @@ def usermanagement():
         page = 1
     per_page = 10
 
-    filtered = list(all_users)
+    filters = []
 
     effective_role = selected_role if selected_role != "all" else current_tab
     if effective_role and effective_role != "all":
-        filtered = [
-            u for u in filtered if (u.role or "").strip().lower() == effective_role
-        ]
+        filters.append(User.role == effective_role)
 
     if selected_status == "active":
-        filtered = [u for u in filtered if _is_user_active(u)]
+        filters.extend(
+            [
+                User.is_active.is_(True),
+                User.account_status == AccountStatus.APPROVED.value,
+            ]
+        )
     elif selected_status == "inactive":
-        filtered = [u for u in filtered if not _is_user_active(u)]
+        filters.append(
+            or_(
+                User.is_active.is_(False),
+                User.account_status != AccountStatus.APPROVED.value,
+            )
+        )
 
     if search_query:
-        q_lower = search_query.lower()
-        filtered = [
-            u
-            for u in filtered
-            if q_lower in (u.email or "").lower()
-            or q_lower in (u.full_name or "").lower()
-        ]
+        filters.append(
+            _search_filter(search_query, (User.email, User.first_name, User.last_name))
+        )
 
-    reverse_sort = selected_sort != "oldest"
-    filtered.sort(key=_safe_sort_dt, reverse=reverse_sort)
+    count_statement = db.select(func.count(User.id))
+    user_statement = db.select(User)
+    if filters:
+        count_statement = count_statement.where(*filters)
+        user_statement = user_statement.where(*filters)
 
-    total_filtered = len(filtered)
+    total_filtered = db.session.scalar(count_statement) or 0
     total_pages = max(1, ceil(total_filtered / per_page))
     if page > total_pages:
         page = total_pages
 
     start_offset = (page - 1) * per_page
-    paged_users = filtered[start_offset : start_offset + per_page]
+    sort_column = User.created_at.asc() if selected_sort == "oldest" else User.created_at.desc()
+    paged_users = db.session.scalars(
+        user_statement.order_by(sort_column, User.id.desc())
+        .limit(per_page)
+        .offset(start_offset)
+    ).all()
 
     user_rows = []
     for u in paged_users:
@@ -521,7 +632,6 @@ def usermanagement():
         "per_page": per_page,
         "total": total_filtered,
     }
-
     return render_template(
         "admin/usermanagement.html",
         stats=stats,
@@ -532,6 +642,31 @@ def usermanagement():
         selected_status=selected_status,
         selected_sort=selected_sort,
         search_query=search_query,
+    )
+
+
+@admin_bp.route("/users/latest-id")
+@login_required
+def latest_user_id():
+    if not _is_admin():
+        return jsonify({"error": "Forbidden"}), 403
+
+    latest_user_id = db.session.scalar(
+        db.select(User.id).order_by(User.id.desc()).limit(1)
+    )
+    latest_owner_id = db.session.scalar(
+        db.select(User.id)
+        .where(User.role == UserRole.OWNER.value)
+        .order_by(User.id.desc())
+        .limit(1)
+    )
+    latest_updated_at = db.session.scalar(db.select(func.max(User.updated_at)))
+    return jsonify(
+        {
+            "latest_user_id": latest_user_id or 0,
+            "latest_owner_id": latest_owner_id or 0,
+            "updated_at": latest_updated_at.isoformat() if latest_updated_at else None,
+        }
     )
 
 
@@ -691,18 +826,6 @@ def store_management():
     if not _is_admin():
         return "Forbidden", 403
 
-    owner_users = [
-        u for u in db.session.scalars(db.select(User)).all() if _is_store_owner(u)
-    ]
-
-    records = [_build_store_record(u) for u in owner_users]
-    records.sort(key=lambda r: r["id"], reverse=True)
-
-    total_stores = len(records)
-    pending_count = sum(1 for r in records if r["bucket"] == "pending")
-    active_stores_count = sum(1 for r in records if r["bucket"] == "approved")
-    inactive_rejected_count = sum(1 for r in records if r["bucket"] == "inactive_rejected")
-
     current_tab = (request.args.get("tab") or "pending").strip().lower()
     if current_tab not in ("pending", "approved", "inactive_rejected"):
         current_tab = "pending"
@@ -717,45 +840,78 @@ def store_management():
         page = 1
     per_page = 5
 
-    locations = sorted({r["location"] for r in records if r["location"]})
+    owner_filter = User.role == UserRole.OWNER.value
+    pending_filter = User.account_status == AccountStatus.PENDING.value
+    approved_filter = and_(
+        User.is_active.is_(True),
+        User.account_status.in_((AccountStatus.APPROVED.value, "active")),
+    )
+    store_name_value = func.coalesce(
+        func.nullif(func.trim(User.store_name), literal_column("''")),
+        User.first_name
+        + literal_column("' '")
+        + User.last_name
+        + literal_column("' Hardware'"),
+    )
+    location_value = func.coalesce(
+        func.nullif(func.trim(User.store_location), literal_column("''")),
+        literal_column("'Philippines'"),
+    )
+    locations = db.session.scalars(
+        db.select(location_value)
+        .where(owner_filter)
+        .distinct()
+        .order_by(location_value)
+    ).all()
 
-    filtered = [r for r in records if r["bucket"] == current_tab]
+    total_stores = _count_users(owner_filter)
+    pending_count = _count_users(owner_filter, pending_filter)
+    active_stores_count = _count_users(owner_filter, approved_filter)
+    inactive_rejected_count = total_stores - pending_count - active_stores_count
+    filters = [owner_filter]
+    if current_tab == "pending":
+        filters.append(pending_filter)
+    elif current_tab == "approved":
+        filters.append(approved_filter)
+    else:
+        filters.append(not_(or_(pending_filter, approved_filter)))
 
     if selected_location and selected_location.lower() != "all":
-        filtered = [
-            r for r in filtered if r["location"].lower() == selected_location.lower()
-        ]
+        filters.append(func.lower(location_value) == selected_location.lower())
 
     if search_query:
-        q_lower = search_query.lower()
-        filtered = [
-            r
-            for r in filtered
-            if q_lower in r["store_name"].lower()
-            or q_lower in r["owner_name"].lower()
-            or q_lower in r["location"].lower()
-        ]
+        filters.append(
+            _search_filter(
+                search_query,
+                (
+                    store_name_value,
+                    User.first_name,
+                    User.last_name,
+                    User.email,
+                    location_value,
+                ),
+            )
+        )
 
     if selected_date in ("today", "last_7_days", "last_30_days"):
         now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
         days_map = {"today": 1, "last_7_days": 7, "last_30_days": 30}
-        max_days = days_map[selected_date]
-        user_lookup = {u.id: u for u in owner_users}
-        date_filtered = []
-        for r in filtered:
-            u_obj = user_lookup.get(r["id"])
-            dt = _safe_sort_dt(u_obj) if u_obj else None
-            if dt and dt != datetime.min and (now_naive - dt).days <= max_days:
-                date_filtered.append(r)
-        filtered = date_filtered
+        filters.append(User.created_at >= now_naive - timedelta(days=days_map[selected_date]))
 
-    total_filtered = len(filtered)
+    total_filtered = _count_users(*filters)
     total_pages = max(1, ceil(total_filtered / per_page))
     if page > total_pages:
         page = total_pages
 
     start_offset = (page - 1) * per_page
-    paged_apps = filtered[start_offset : start_offset + per_page]
+    page_users = db.session.scalars(
+        db.select(User)
+        .where(*filters)
+        .order_by(User.created_at.desc(), User.id.desc())
+        .limit(per_page)
+        .offset(start_offset)
+    ).all()
+    paged_apps = [_build_store_record(user) for user in page_users]
 
     selected_id_raw = request.args.get("selected")
     selected_app = None
@@ -824,7 +980,7 @@ def decide_store_application(user_id: int, decision: str):
         ), 400
 
     store_label = (getattr(target_user, "store_name", None) or "").strip() or target_user.email
-    email_sent = False
+    owner_email = target_user.email
 
     if action == "approve":
         target_user.is_active = True
@@ -839,16 +995,7 @@ def decide_store_application(user_id: int, decision: str):
         if is_disable:
             flash_msg = f"Disabled store account for {store_label}."
         else:
-            email_sent = _send_rejection_email(
-                owner_email=target_user.email,
-                store_name=store_label,
-                remarks=remarks,
-            )
-            flash_msg = (
-                f"Rejected store application for {store_label} and sent review note to {target_user.email}."
-                if email_sent
-                else f"Rejected store application for {store_label} (note saved; email notification unavailable)."
-            )
+            flash_msg = f"Rejected store application for {store_label}; notification queued."
         flash_category = "warning"
 
     if hasattr(target_user, "review_remarks"):
@@ -857,8 +1004,27 @@ def decide_store_application(user_id: int, decision: str):
         target_user.verification_notes = remarks
 
     db.session.commit()
+    email_queued = False
+    if action == "reject" and not is_disable:
+        email_queued = _queue_rejection_email(
+            owner_email=owner_email,
+            store_name=store_label,
+            remarks=remarks,
+        )
+        if not email_queued:
+            flash_msg = (
+                f"Rejected store application for {store_label}; "
+                "email notification could not be queued."
+            )
+
     flash(flash_msg, flash_category)
-    return jsonify({"ok": True, "decision": action, "email_sent": email_sent})
+    return jsonify(
+        {
+            "ok": True,
+            "decision": action,
+            "email_queued": email_queued,
+        }
+    )
 
 
 @admin_bp.route("/stores/<int:user_id>/documents/<string:doc_type>")
@@ -946,39 +1112,70 @@ def dashboard():
     if (current_user.role or "").lower() != UserRole.ADMIN.value:
         return "Forbidden", 403
 
-    all_users = db.session.scalars(db.select(User)).all()
+    user_stats = db.session.execute(
+        db.select(
+            func.count(User.id).label("total_users"),
+            func.sum(case((User.role == UserRole.CUSTOMER.value, 1), else_=0)).label(
+                "customer_count"
+            ),
+            func.sum(case((User.role == UserRole.OWNER.value, 1), else_=0)).label(
+                "owner_count"
+            ),
+            func.sum(case((User.role == UserRole.ADMIN.value, 1), else_=0)).label(
+                "admin_count"
+            ),
+            func.sum(
+                case(
+                    (
+                        and_(
+                            User.role == UserRole.OWNER.value,
+                            User.account_status == AccountStatus.PENDING.value,
+                        ),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("pending_owners"),
+            func.sum(
+                case(
+                    (
+                        and_(
+                            User.role == UserRole.OWNER.value,
+                            User.account_status == AccountStatus.APPROVED.value,
+                        ),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("approved_owners"),
+        )
+    ).one()
 
-    total_users = len(all_users)
-    customer_count = sum(
-        1 for u in all_users if (u.role or "").lower() == UserRole.CUSTOMER.value
-    )
-    owner_count = sum(
-        1 for u in all_users if (u.role or "").lower() == UserRole.OWNER.value
-    )
-    admin_count = sum(
-        1 for u in all_users if (u.role or "").lower() == UserRole.ADMIN.value
-    )
+    total_users = user_stats.total_users
+    customer_count = user_stats.customer_count or 0
+    owner_count = user_stats.owner_count or 0
+    admin_count = user_stats.admin_count or 0
+    pending_count = user_stats.pending_owners or 0
+    approved_count = user_stats.approved_owners or 0
 
-    pending_owners = [
-        u
-        for u in all_users
-        if (u.role or "").lower() == UserRole.OWNER.value
-        and (u.account_status or "").lower() == AccountStatus.PENDING.value
-    ]
-    approved_owners = [
-        u
-        for u in all_users
-        if (u.role or "").lower() == UserRole.OWNER.value
-        and (u.account_status or "").lower() == AccountStatus.APPROVED.value
-    ]
+    pending_owners = db.session.scalars(
+        db.select(User)
+        .where(
+            User.role == UserRole.OWNER.value,
+            User.account_status == AccountStatus.PENDING.value,
+        )
+        .order_by(User.created_at.desc(), User.id.desc())
+        .limit(5)
+    ).all()
+    recent_users = db.session.scalars(
+        db.select(User)
+        .order_by(User.created_at.desc(), User.id.desc())
+        .limit(6)
+    ).all()
 
-    recent_users = sorted(all_users, key=_safe_sort_dt, reverse=True)[:6]
-
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     chart_labels = []
-    growth_counts = []
-    owner_reg_counts = []
-
+    month_periods = []
     for offset in range(5, -1, -1):
         year = now.year
         month = now.month - offset
@@ -986,19 +1183,53 @@ def dashboard():
             month += 12
             year -= 1
 
-        chart_labels.append(datetime(year, month, 1).strftime("%b"))
+        month_start = datetime(year, month, 1)
+        next_month_start = (
+            datetime(year + 1, 1, 1)
+            if month == 12
+            else datetime(year, month + 1, 1)
+        )
+        chart_labels.append(month_start.strftime("%b"))
+        month_periods.append((month_start, next_month_start))
 
-        m_users = 0
-        m_owners = 0
-        for u in all_users:
-            dt = getattr(u, "created_at", None)
-            if dt and dt.year == year and dt.month == month:
-                m_users += 1
-                if (u.role or "").lower() == UserRole.OWNER.value:
-                    m_owners += 1
-
-        growth_counts.append(m_users)
-        owner_reg_counts.append(m_owners)
+    trend_columns = []
+    for index, (month_start, next_month_start) in enumerate(month_periods):
+        in_month = and_(
+            User.created_at >= month_start,
+            User.created_at < next_month_start,
+        )
+        trend_columns.extend(
+            [
+                func.coalesce(
+                    func.sum(case((in_month, 1), else_=0)),
+                    0,
+                ).label(f"user_count_{index}"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                and_(in_month, User.role == UserRole.OWNER.value),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ).label(f"owner_count_{index}"),
+            ]
+        )
+    trend_stats = db.session.execute(
+        db.select(*trend_columns).where(
+            User.created_at >= month_periods[0][0],
+            User.created_at < month_periods[-1][1],
+        )
+    ).one()
+    growth_counts = [
+        getattr(trend_stats, f"user_count_{index}") for index in range(6)
+    ]
+    owner_reg_counts = [
+        getattr(trend_stats, f"owner_count_{index}") for index in range(6)
+    ]
 
     stats = {
         "registered_users": total_users,
@@ -1006,9 +1237,9 @@ def dashboard():
         "owners_count": owner_count,
         "admins_count": admin_count,
         "hardware_stores": owner_count,
-        "pending_applications": len(pending_owners),
-        "active_stores": len(approved_owners),
-        "approved_owners": len(approved_owners),
+        "pending_applications": pending_count,
+        "active_stores": approved_count,
+        "approved_owners": approved_count,
         "total_orders": 0,
         "quotations": 0,
         "reported_issues": 0,

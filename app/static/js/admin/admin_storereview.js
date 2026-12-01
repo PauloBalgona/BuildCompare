@@ -1,6 +1,7 @@
-(function () {
+function initializeStoreReview() {
   const root = document.getElementById("bcStoreReviewRoot");
-  if (!root) return;
+  if (!root || root.dataset.initialized) return;
+  root.dataset.initialized = "true";
 
   const approveUrl = root.dataset.approveUrl || "";
   const rejectUrl = root.dataset.rejectUrl || "";
@@ -131,7 +132,15 @@
         if (btn) btn.disabled = false;
         return;
       }
-      window.location.href = backUrl;
+      if (window.adminLiveRefreshPage) {
+        try {
+          const refreshed = await window.adminLiveRefreshPage(backUrl, true);
+          if (refreshed) return;
+        } catch (error) {
+          console.error("Could not refresh the store review page.", error);
+        }
+      }
+      window.location.assign(backUrl);
     } catch (_) {
       showError("Network error habang sine-save ang desisyon.");
       if (btn) btn.disabled = false;
@@ -153,4 +162,7 @@
       postDecision(approveUrl, remarks, confirmApprove);
     });
   }
-})();
+}
+
+document.addEventListener("DOMContentLoaded", initializeStoreReview);
+document.addEventListener("admin:content-updated", initializeStoreReview);

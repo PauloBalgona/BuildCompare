@@ -1,4 +1,8 @@
-document.addEventListener("DOMContentLoaded", () => {
+let userManagementEvents;
+
+function initializeUserManagement() {
+  userManagementEvents?.abort();
+  userManagementEvents = new AbortController();
   const form = document.getElementById("umFilterForm");
   const tabInput = document.getElementById("umTabInput");
   const pageInput = document.getElementById("umPageInput");
@@ -10,7 +14,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const pageButtons = document.querySelectorAll(".js-page-btn");
   const roleSelects = document.querySelectorAll(".bc-um-role-select");
   const statusButtons = document.querySelectorAll(".js-toggle-status");
-  const csrfToken = document.getElementById("umConfig")?.dataset.csrfToken || "";
+  const config = document.getElementById("umConfig");
+  const csrfToken = config?.dataset.csrfToken || "";
 
   // Disable modal elements
   const disableModal = document.getElementById("umDisableModal");
@@ -36,8 +41,22 @@ document.addEventListener("DOMContentLoaded", () => {
     if (resetPage && pageInput) {
       pageInput.value = "1";
     }
+    if (window.adminLiveRefreshPage) {
+      const target = new URL(form.action, window.location.href);
+      target.search = new URLSearchParams(new FormData(form)).toString();
+      window.adminLiveRefreshPage(target.href, true).catch((error) => {
+        console.error(error);
+        form.submit();
+      });
+      return;
+    }
     form.submit();
   }
+
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitFilters(false);
+  });
 
   async function sendStatusUpdate(url, targetStatus) {
     const res = await fetch(url, {
@@ -46,7 +65,11 @@ document.addEventListener("DOMContentLoaded", () => {
       body: JSON.stringify({ status: targetStatus }),
     });
     if (!res.ok) throw new Error("Failed to update status");
-    window.location.reload();
+    if (window.adminLiveRefreshPage) {
+      await window.adminLiveRefreshPage();
+    } else {
+      window.location.reload();
+    }
   }
 
   function openStatusModal({ url, targetStatus, userName }) {
@@ -88,11 +111,15 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target === activateModal) closeStatusModals();
   });
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && pendingStatusChange) {
-      closeStatusModals();
-    }
-  });
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && pendingStatusChange) {
+        closeStatusModals();
+      }
+    },
+    { signal: userManagementEvents.signal }
+  );
 
   async function handleConfirmStatus() {
     if (!pendingStatusChange) return;
@@ -177,7 +204,11 @@ document.addEventListener("DOMContentLoaded", () => {
           body: JSON.stringify({ role: newRole }),
         });
         if (!res.ok) throw new Error("Failed to update role");
-        window.location.reload();
+        if (window.adminLiveRefreshPage) {
+          await window.adminLiveRefreshPage();
+        } else {
+          window.location.reload();
+        }
       } catch (err) {
         console.error(err);
       }
@@ -194,4 +225,8 @@ document.addEventListener("DOMContentLoaded", () => {
       openStatusModal({ url, targetStatus, userName });
     });
   });
-});
+
+}
+
+document.addEventListener("DOMContentLoaded", initializeUserManagement);
+document.addEventListener("admin:content-updated", initializeUserManagement);
