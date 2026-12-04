@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/login/auth.css') }}">
 </head>
 <body>
+  {% set form_values = form_data if form_data is defined else {} %}
   <div class="container-fluid bc-auth-wrapper">
     <div class="row bc-register-layout">
       <!-- Left Fixed Navy Panel (Desktop) -->
@@ -58,7 +59,8 @@
             {% endif %}
           {% endwith %}
 
-          <form method="POST" enctype="multipart/form-data" novalidate>
+          <form id="registerForm" method="POST" enctype="multipart/form-data" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <!-- Account Type Toggle (Customer vs Owner) -->
             <div class="mb-3">
               <label class="form-label fw-semibold d-block mb-1">Account Type</label>
@@ -86,40 +88,40 @@
             </div>
 
             <!-- Name Row -->
-            <div class="row g-2 mb-3">
+            <div class="row g-3 mb-4">
               <div class="col-md-6">
                 <label for="firstName" class="form-label fw-semibold mb-1">First name</label>
-                <input type="text" id="firstName" name="first_name" class="form-control bc-reg-input" placeholder="First name" required>
+                <input type="text" id="firstName" name="first_name" class="form-control bc-reg-input" placeholder="First name" value="{{ form_values.get('first_name', '') }}" required>
               </div>
               <div class="col-md-6">
                 <label for="lastName" class="form-label fw-semibold mb-1">Last name</label>
-                <input type="text" id="lastName" name="last_name" class="form-control bc-reg-input" placeholder="Last name" required>
+                <input type="text" id="lastName" name="last_name" class="form-control bc-reg-input" placeholder="Last name" value="{{ form_values.get('last_name', '') }}" required>
               </div>
             </div>
 
             <!-- Email & Mobile Row -->
-            <div class="row g-2 mb-3">
+            <div class="row g-3 mb-4">
               <div class="col-md-6">
                 <label for="regEmail" class="form-label fw-semibold mb-1">Email address</label>
-                <input type="email" id="regEmail" name="email" class="form-control bc-reg-input" placeholder="Enter email address" required>
+                <input type="email" id="regEmail" name="email" class="form-control bc-reg-input" placeholder="Enter email address" value="{{ form_values.get('email', '') }}" required>
               </div>
               <div class="col-md-6">
                 <label for="phone" class="form-label fw-semibold mb-1">Mobile number</label>
-                <input type="text" id="phone" name="phone" class="form-control bc-reg-input" placeholder="09XX XXX XXXX">
+                <input type="text" id="phone" name="phone" class="form-control bc-reg-input" placeholder="09XX XXX XXXX" value="{{ form_values.get('phone', '') }}">
               </div>
             </div>
 
             <!-- Extra Fields for Hardware Owner Only -->
             <div id="ownerFields" class="bc-owner-box rounded-3 p-3 mb-3 {% if selected_role != 'owner' %}d-none{% endif %}">
               <div class="fw-semibold mb-2">Hardware Store Verification Requirements</div>
-              <div class="row g-2 mb-2">
+              <div class="row g-3 mb-3">
                 <div class="col-12">
                   <label for="storeName" class="form-label fw-semibold mb-1">Hardware Store Name</label>
-                  <input type="text" id="storeName" name="store_name" class="form-control bc-reg-input" placeholder="e.g. San Fernando Builders Supply">
+                  <input type="text" id="storeName" name="store_name" class="form-control bc-reg-input" placeholder="e.g. San Fernando Builders Supply" value="{{ form_values.get('store_name', '') }}">
                 </div>
                 <div class="col-12">
                   <label for="storeLocation" class="form-label fw-semibold mb-1">Store Address / Location</label>
-                  <input type="text" id="storeLocation" name="store_location" class="form-control bc-reg-input" placeholder="Barangay, City/Municipality, Pampanga">
+                  <input type="text" id="storeLocation" name="store_location" class="form-control bc-reg-input" placeholder="Barangay, City/Municipality, Pampanga" value="{{ form_values.get('store_location', '') }}">
                 </div>
               </div>
               <div>
@@ -130,8 +132,8 @@
             </div>
 
             <!-- Password & Confirm Password Row -->
-            <div class="row g-2 mb-3">
-              <div class="col-md-6">
+            <div class="row g-3 mb-4">
+              <div class="col-12">
                 <label for="regPassword" class="form-label fw-semibold mb-1">Password</label>
                 <div class="bc-pw-field-wrap">
                   <input
@@ -141,12 +143,24 @@
                     class="form-control bc-pw-input"
                     placeholder="Create password"
                     autocomplete="new-password"
+                    aria-describedby="passwordRequirements passwordStatus"
                     required
                   >
                   <button class="bc-toggle-pw bc-pw-action-btn" type="button" data-target="regPassword">Show</button>
                 </div>
+                <div id="passwordRequirements" class="bc-reg-password-requirements mt-2">
+                  <div class="form-text bc-reg-hint mb-1">Password must include:</div>
+                  <ul class="bc-reg-password-rules" aria-label="Password requirements">
+                    <li id="passwordRuleLength">At least 8 characters</li>
+                    <li id="passwordRuleUppercase">An uppercase letter</li>
+                    <li id="passwordRuleLowercase">A lowercase letter</li>
+                    <li id="passwordRuleNumber">A number</li>
+                    <li id="passwordRuleSpecial">A special character</li>
+                  </ul>
+                  <div id="passwordStatus" class="form-text bc-reg-hint" aria-live="polite"></div>
+                </div>
               </div>
-              <div class="col-md-6">
+              <div class="col-12">
                 <label for="confirmPassword" class="form-label fw-semibold mb-1">Confirm password</label>
                 <div class="bc-pw-field-wrap">
                   <input
@@ -156,13 +170,14 @@
                     class="form-control bc-pw-input"
                     placeholder="Re-enter password"
                     autocomplete="new-password"
+                    aria-describedby="confirmPasswordStatus"
                     required
                   >
                   <button class="bc-toggle-pw bc-pw-action-btn" type="button" data-target="confirmPassword">Show</button>
                 </div>
+                <div id="confirmPasswordStatus" class="form-text bc-reg-hint mt-2" aria-live="polite"></div>
               </div>
             </div>
-            <div class="form-text bc-reg-hint mb-3">Use at least 8 characters.</div>
 
             <button type="submit" class="btn bc-btn-primary w-100 py-2 fw-semibold">Create account</button>
           </form>

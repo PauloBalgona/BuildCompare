@@ -60,7 +60,10 @@
         <div class="d-flex align-items-center gap-2">
           {% if current_user.is_authenticated %}
             <span class="text-light small me-2">{{ current_user.full_name }}</span>
-            <a class="btn btn-outline-light btn-sm px-3" href="{{ url_for('auth.logout') }}">Logout</a>
+            <form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-outline-light btn-sm px-3" type="submit">Logout</button>
+            </form>
           {% else %}
             <a class="btn btn-outline-light btn-sm px-3" href="{{ url_for('auth.login') }}">Login</a>
             <a class="btn bc-btn-orange btn-sm px-3 fw-semibold" href="{{ url_for('auth.register') }}">Sign up</a>

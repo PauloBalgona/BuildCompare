@@ -227,6 +227,23 @@ body.admin-body {
   gap: 4px;
 }
 
+.admin-logout-form {
+  margin: 0;
+}
+
+.admin-logout-form button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-logout-form .admin-dropdown-link {
+  color: #334155;
+}
+
 .admin-logout-link:hover {
   background-color: rgba(244, 63, 94, 0.16);
   color: #fda4af;
@@ -453,6 +470,15 @@ body.admin-body {
   font-size: 14px;
   color: #334155;
   text-decoration: none;
+}
+
+button.admin-dropdown-link {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .admin-dropdown-link:hover {

@@ -1,15 +1,14 @@
+import json
+import os
+import smtplib
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import parseaddr
-import json
 from math import ceil
-import os
 from pathlib import Path
-import smtplib
-import socket
-import urllib.error
-import urllib.request
 from urllib.parse import urlparse
 
 from flask import (
@@ -28,9 +27,13 @@ from sqlalchemy import and_, case, func, literal_column, not_, or_
 
 from app.extensions import db
 from app.models.user import AccountStatus, User, UserRole
+from app.utils.smtp import resolve_smtp_ipv4
+from app.utils.user_live import get_admin_user_live_state
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 _email_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="admin-email")
+MAX_ADMIN_SEARCH_LENGTH = 120
+MAX_ADMIN_SEARCH_TERMS = 6
 
 
 def _is_admin() -> bool:
@@ -77,6 +80,16 @@ def _search_filter(search_query: str, columns):
     return and_(*term_filters)
 
 
+def _validated_search_query(search_query: str) -> str:
+    if (
+        len(search_query) > MAX_ADMIN_SEARCH_LENGTH
+        or len(search_query.split()) > MAX_ADMIN_SEARCH_TERMS
+    ):
+        flash("Search is limited to 120 characters and 6 words.", "warning")
+        return ""
+    return search_query
+
+
 def _resolve_status_value(target_status: str) -> str:
     desired = (target_status or "").strip().lower()
     enum_values = {item.value.lower(): item.value for item in AccountStatus}
@@ -113,16 +126,6 @@ def _get_permit_value(u: User) -> str:
         if val:
             return str(val).strip()
     return ""
-
-
-def _resolve_smtp_ipv4(host: str, port: int) -> str:
-    try:
-        addr_info = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
-        if addr_info:
-            return addr_info[0][4][0]
-    except socket.gaierror:
-        pass
-    return host
 
 
 def _send_platform_email(
@@ -214,7 +217,7 @@ def _send_platform_email(
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
 
-    connect_host = _resolve_smtp_ipv4(smtp_server, smtp_port)
+    connect_host = resolve_smtp_ipv4(smtp_server, smtp_port)
 
     try:
         if smtp_port == 465 or use_ssl:
@@ -544,7 +547,7 @@ def usermanagement():
     selected_role = (request.args.get("role") or current_tab or "all").strip().lower()
     selected_status = (request.args.get("status") or "all").strip().lower()
     selected_sort = (request.args.get("sort") or "newest").strip().lower()
-    search_query = (request.args.get("q") or "").strip()
+    search_query = _validated_search_query((request.args.get("q") or "").strip())
 
     try:
         page = max(1, int(request.args.get("page", 1)))
@@ -651,20 +654,10 @@ def latest_user_id():
     if not _is_admin():
         return jsonify({"error": "Forbidden"}), 403
 
-    latest_user_id = db.session.scalar(
-        db.select(User.id).order_by(User.id.desc()).limit(1)
-    )
-    latest_owner_id = db.session.scalar(
-        db.select(User.id)
-        .where(User.role == UserRole.OWNER.value)
-        .order_by(User.id.desc())
-        .limit(1)
-    )
-    latest_updated_at = db.session.scalar(db.select(func.max(User.updated_at)))
+    latest_user_id, latest_updated_at = get_admin_user_live_state()
     return jsonify(
         {
             "latest_user_id": latest_user_id or 0,
-            "latest_owner_id": latest_owner_id or 0,
             "updated_at": latest_updated_at.isoformat() if latest_updated_at else None,
         }
     )
@@ -832,7 +825,7 @@ def store_management():
 
     selected_location = (request.args.get("location") or "all").strip()
     selected_date = (request.args.get("date") or "all").strip().lower()
-    search_query = (request.args.get("q") or "").strip()
+    search_query = _validated_search_query((request.args.get("q") or "").strip())
 
     try:
         page = max(1, int(request.args.get("page", 1)))
@@ -864,9 +857,22 @@ def store_management():
         .order_by(location_value)
     ).all()
 
-    total_stores = _count_users(owner_filter)
-    pending_count = _count_users(owner_filter, pending_filter)
-    active_stores_count = _count_users(owner_filter, approved_filter)
+    store_stats = db.session.execute(
+        db.select(
+            func.count(User.id).label("total_stores"),
+            func.coalesce(
+                func.sum(case((pending_filter, 1), else_=0)),
+                0,
+            ).label("pending_count"),
+            func.coalesce(
+                func.sum(case((approved_filter, 1), else_=0)),
+                0,
+            ).label("active_stores_count"),
+        ).where(owner_filter)
+    ).one()
+    total_stores = store_stats.total_stores
+    pending_count = store_stats.pending_count
+    active_stores_count = store_stats.active_stores_count
     inactive_rejected_count = total_stores - pending_count - active_stores_count
     filters = [owner_filter]
     if current_tab == "pending":

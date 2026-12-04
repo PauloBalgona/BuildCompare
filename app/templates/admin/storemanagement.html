@@ -83,6 +83,7 @@
         type="text"
         id="smSearchInput"
         name="q"
+        maxlength="120"
         class="bc-sm-search-input"
         placeholder="Search store or owner"
         value="{{ q_search }}"
@@ -463,7 +464,7 @@
 
 <div
   id="smConfig"
-  data-csrf-token="{{ csrf_token() if csrf_token is defined else '' }}"
+  data-csrf-token="{{ csrf_token() }}"
   hidden
 ></div>
 {% endblock %}

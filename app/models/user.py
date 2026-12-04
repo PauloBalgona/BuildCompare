@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from enum import Enum
+
 from flask import current_app, request, session
 from flask_login import UserMixin
 from sqlalchemy import Index
 from werkzeug.security import check_password_hash, generate_password_hash
+
 from app.extensions import db, login_manager
 
 
@@ -35,6 +37,12 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     phone = db.Column(db.String(30), nullable=True)
     password_hash = db.Column(db.String(255), nullable=False)
+    auth_version = db.Column(
+        db.Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
 
     role = db.Column(db.String(32), default=UserRole.CUSTOMER.value, nullable=False, index=True)
     account_status = db.Column(
@@ -91,10 +99,12 @@ def load_user(user_id: str):
         user is None
         or not user.is_active
         or user.account_status != AccountStatus.APPROVED.value
+        or session.get("_auth_version", 0) != user.auth_version
     ):
         session.pop("_user_id", None)
         session.pop("_fresh", None)
         session.pop("_id", None)
+        session.pop("_auth_version", None)
         remember_cookie = current_app.config.get("REMEMBER_COOKIE_NAME", "remember_token")
         if remember_cookie in request.cookies:
             session["_remember"] = "clear"

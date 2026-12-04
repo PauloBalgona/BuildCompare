@@ -53,6 +53,61 @@
   font-size: 0.75rem;
 }
 
+.bc-reg-password-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bc-reg-password-requirements {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+}
+
+#passwordStatus:empty,
+#confirmPasswordStatus:empty {
+  display: none;
+}
+
+.bc-reg-password-rules li {
+  color: #64748b;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.bc-reg-password-rules li::before {
+  content: "○";
+  display: inline-block;
+  width: 1rem;
+  color: #94a3b8;
+}
+
+.bc-reg-password-rules li.is-met {
+  color: #15803d;
+}
+
+.bc-reg-password-rules li.is-met::before {
+  content: "✓";
+  color: #15803d;
+}
+
+.bc-reg-password-requirements #passwordStatus.is-invalid {
+  color: #b91c1c;
+}
+
+#confirmPasswordStatus.is-invalid {
+  color: #b91c1c;
+}
+
+#confirmPasswordStatus.is-valid {
+  color: #15803d;
+}
+
 .bc-auth-form-box .form-control:focus {
   box-shadow: none;
   border-color: #6c757d;
@@ -218,7 +273,7 @@ body {
 }
 
 .bc-auth-form-box {
-  max-width: 460px;
+  max-width: 520px;
   padding: clamp(1.5rem, 3vw, 2.25rem);
   background: #ffffff;
   border: 1px solid #e7ebf2;
@@ -234,6 +289,13 @@ body {
 
 .bc-auth-form-box .form-label {
   color: #334155;
+  line-height: 1.4;
+}
+
+.bc-auth-form-box p,
+.bc-auth-form-box .form-text,
+.bc-auth-form-box .alert {
+  line-height: 1.55;
 }
 
 .bc-auth-form-box .form-control,
@@ -363,6 +425,10 @@ body {
 }
 
 @media (max-width: 575px) {
+  .bc-reg-password-rules {
+    grid-template-columns: 1fr;
+  }
+
   .bc-auth-sidebar {
     min-height: 0;
     padding: 1.5rem 1.25rem 3rem !important;

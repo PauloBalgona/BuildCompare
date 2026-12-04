@@ -29,7 +29,7 @@
   data-owner-name="{{ owner_name }}"
   data-approve-url="{{ app.approve_url or '' }}"
   data-reject-url="{{ app.reject_url or '' }}"
-  data-csrf-token="{{ csrf_token() if csrf_token is defined else '' }}"
+  data-csrf-token="{{ csrf_token() }}"
   data-back-url="{{ url_for('admin.store_management', tab=back_tab) }}"
 >
   <!-- Top Header -->
