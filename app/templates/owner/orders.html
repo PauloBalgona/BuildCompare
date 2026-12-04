@@ -1,0 +1,135 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Orders{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_orders.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-orders-page">
+  <header class="owner-orders-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Orders</p>
+      <h1>Orders</h1>
+      <p class="owner-page-description">Review, process and fulfill your customer orders.</p>
+    </div>
+  </header>
+
+  <nav class="owner-orders-tabs" aria-label="Order status filters">
+    {% for tab_value, tab_label in status_tabs %}
+      <a
+        href="{{ url_for('owner.orders', status=tab_value, q=search_term or none) }}"
+        class="owner-orders-tab {{ 'is-active' if status_filter == tab_value else '' }}"
+        {% if status_filter == tab_value %}aria-current="page"{% endif %}
+      >
+        <span>{{ tab_label }}</span><span class="owner-orders-tab-count">{{ tab_counts[tab_value] }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  <section class="owner-orders-card" aria-labelledby="ownerOrdersTableTitle">
+    <div class="owner-orders-card-heading">
+      <div>
+        <h2 id="ownerOrdersTableTitle">Customer orders</h2>
+        <p>
+          {% if show_all %}
+            Showing {{ filtered_order_count }} matching orders
+          {% else %}
+            Latest orders from your customers
+          {% endif %}
+        </p>
+      </div>
+      {% if not show_all %}
+        <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all') }}">View all</a>
+      {% else %}
+        <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none) }}">Show recent</a>
+      {% endif %}
+    </div>
+
+    {% if order_rows %}
+      <div class="owner-orders-table-scroll">
+        <table class="owner-orders-table">
+          <thead>
+            <tr>
+              <th scope="col">Order / Customer</th>
+              <th scope="col">Total</th>
+              <th scope="col">Fulfillment</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in order_rows %}
+              {% set order = row.order %}
+              <tr>
+                <td class="owner-order-customer">
+                  <strong>{{ order.order_id }}</strong>
+                  <span>{{ order.customer_name }}</span>
+                </td>
+                <td class="owner-order-total">₱{{ "{:,.2f}".format(order.amount) }}</td>
+                <td>{{ row.fulfillment_label }}</td>
+                <td><span class="owner-order-status is-{{ order.order_status }}">{{ row.status_label }}</span></td>
+                <td class="owner-order-action">
+                  <a href="{{ url_for('owner.order_view', order_id=order.order_id) }}">View</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if show_all and total_pages > 1 %}
+        <nav class="owner-orders-pagination" aria-label="Order pages">
+          <span>Page {{ page }} of {{ total_pages }}</span>
+          <div>
+            {% if page > 1 %}
+              <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all', page=page - 1) }}" aria-label="Previous page">
+                <i data-lucide="chevron-left"></i>
+              </a>
+            {% endif %}
+            {% for page_number in page_numbers %}
+              <a
+                href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all', page=page_number) }}"
+                class="{{ 'is-current' if page_number == page else '' }}"
+                {% if page_number == page %}aria-current="page"{% endif %}
+              >{{ page_number }}</a>
+            {% endfor %}
+            {% if page < total_pages %}
+              <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all', page=page + 1) }}" aria-label="Next page">
+                <i data-lucide="chevron-right"></i>
+              </a>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="owner-orders-empty">
+        <span><i data-lucide="clipboard-list"></i></span>
+        <strong>No orders found</strong>
+        <p>{% if search_term %}Try a different search term.{% else %}Customer orders will appear here.{% endif %}</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="owner-order-activity" aria-labelledby="ownerOrderActivityTitle">
+    <div class="owner-orders-card-heading">
+      <div>
+        <h2 id="ownerOrderActivityTitle">Recent order activity</h2>
+        <p>Latest updates to your orders</p>
+      </div>
+    </div>
+    {% if activity_rows %}
+      <ol>
+        {% for activity in activity_rows %}
+          <li>
+            <time>{{ activity.time_label }}</time>
+            <span>{{ activity.description }}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="owner-order-activity-empty">There is no order activity yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
