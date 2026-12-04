@@ -1,20 +1,37 @@
 from dotenv import load_dotenv
 from flask import Flask, current_app, flash, redirect, request, url_for
 from flask_login import current_user
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.routes.admin import admin_bp
+from app.utils.user_live import get_admin_user_live_state
+
 from .extensions import db, limiter, login_manager, migrate
+
 
 def create_app(config_overrides=None):
     app = Flask(__name__)
     app.config.from_object("config.Config")
     if config_overrides:
         app.config.update(config_overrides)
+    secret_key = app.config.get("SECRET_KEY")
+    if not secret_key or len(secret_key) < 32:
+        raise RuntimeError(
+            "SECRET_KEY must be configured with at least 32 characters of random data."
+        )
+    trusted_proxy_count = app.config.get("TRUSTED_PROXY_COUNT", 0)
+    if trusted_proxy_count < 0:
+        raise RuntimeError("TRUSTED_PROXY_COUNT cannot be negative.")
+    if trusted_proxy_count:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=trusted_proxy_count)
+
     app.register_blueprint(admin_bp)
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)
     limiter.init_app(app)
+    CSRFProtect(app)
     login_manager.login_view = "auth.login"
 
     @app.context_processor
@@ -25,15 +42,11 @@ def create_app(config_overrides=None):
             and current_user.is_authenticated
             and getattr(current_user, "role", None) == "admin"
         ):
-            from app.models.user import User
-
-            live_updated_at = db.session.scalar(db.select(db.func.max(User.updated_at)))
+            live_user_id, live_updated_at = get_admin_user_live_state()
             context["admin_live_updated_at"] = (
                 live_updated_at.isoformat() if live_updated_at else ""
             )
-            context["admin_live_user_id"] = (
-                db.session.scalar(db.select(db.func.max(User.id))) or 0
-            )
+            context["admin_live_user_id"] = live_user_id
         return context
 
     load_dotenv()
@@ -41,9 +54,11 @@ def create_app(config_overrides=None):
     from app import models  # noqa: F401
     from app.routes.auth import auth_bp
     from app.routes.main import main_bp
+    from app.seeders import register_seed_commands
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
+    register_seed_commands(app)
 
     @app.errorhandler(429)
     def handle_rate_limit(exc):

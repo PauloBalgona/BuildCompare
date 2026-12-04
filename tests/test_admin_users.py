@@ -26,14 +26,15 @@ def _create_user(
     return user
 
 
-def _login(client, email):
+def _login(client, email, csrf_token_for):
     return client.post(
         "/auth/login",
         data={"email": email, "password": "Password123!"},
+        headers={"X-CSRFToken": csrf_token_for(client)},
     )
 
 
-def test_admin_user_list_detects_new_registration(app):
+def test_admin_user_list_detects_new_registration(app, csrf_token_for):
     admin_client = app.test_client()
     registration_client = app.test_client()
 
@@ -41,9 +42,31 @@ def test_admin_user_list_detects_new_registration(app):
         admin = _create_user("admin@gmail.com", role=UserRole.ADMIN.value)
         admin_email = admin.email
 
-    assert _login(admin_client, admin_email).status_code == 302
-    before = admin_client.get("/admin/users/latest-id")
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
+    latest_state_queries = []
+
+    def capture_latest_state_query(
+        connection,
+        cursor,
+        statement,
+        parameters,
+        context,
+        executemany,
+    ):
+        if "from users" in statement.lower():
+            latest_state_queries.append(statement)
+
+    with app.app_context():
+        event.listen(db.engine, "before_cursor_execute", capture_latest_state_query)
+    try:
+        before = admin_client.get("/admin/users/latest-id")
+    finally:
+        with app.app_context():
+            event.remove(db.engine, "before_cursor_execute", capture_latest_state_query)
+
     assert before.status_code == 200
+    assert len(latest_state_queries) == 2
+    assert "latest_owner_id" not in before.get_json()
     initial_latest_id = before.get_json()["latest_user_id"]
     initial_updated_at = before.get_json()["updated_at"]
 
@@ -58,6 +81,7 @@ def test_admin_user_list_detects_new_registration(app):
             "password": "Password123!",
             "confirm_password": "Password123!",
         },
+        headers={"X-CSRFToken": csrf_token_for(registration_client)},
     )
     assert response.status_code == 302
 
@@ -77,7 +101,7 @@ def test_admin_user_list_detects_new_registration(app):
     assert b"data-admin-live-users" in dashboard.data
 
 
-def test_disabling_user_expires_existing_session(app):
+def test_disabling_user_expires_existing_session(app, csrf_token_for):
     admin_client = app.test_client()
     target_client = app.test_client()
 
@@ -88,12 +112,13 @@ def test_disabling_user_expires_existing_session(app):
         target_email = target.email
         target_id = target.id
 
-    assert _login(admin_client, admin_email).status_code == 302
-    assert _login(target_client, target_email).status_code == 302
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
+    assert _login(target_client, target_email, csrf_token_for).status_code == 302
 
     disable_response = admin_client.post(
         f"/admin/users/{target_id}/status",
         json={"status": "inactive"},
+        headers={"X-CSRFToken": csrf_token_for(admin_client)},
     )
     assert disable_response.status_code == 200
 
@@ -103,20 +128,21 @@ def test_disabling_user_expires_existing_session(app):
     with target_client.session_transaction() as session:
         assert "_user_id" not in session
 
-    assert _login(target_client, target_email).status_code == 401
+    assert _login(target_client, target_email, csrf_token_for).status_code == 401
 
     activate_response = admin_client.post(
         f"/admin/users/{target_id}/status",
         json={"status": "active"},
+        headers={"X-CSRFToken": csrf_token_for(admin_client)},
     )
     assert activate_response.status_code == 200
     assert target_client.get("/admin/users").status_code == 302
 
-    assert _login(target_client, target_email).status_code == 302
+    assert _login(target_client, target_email, csrf_token_for).status_code == 302
     assert target_client.get("/admin/users").status_code == 200
 
 
-def test_disabled_email_cannot_register_again(app, client):
+def test_disabled_email_cannot_register_again(app, client, csrf_token_for):
     with app.app_context():
         _create_user(
             "disabled@gmail.com",
@@ -134,12 +160,13 @@ def test_disabled_email_cannot_register_again(app, client):
             "password": "Password123!",
             "confirm_password": "Password123!",
         },
+        headers={"X-CSRFToken": csrf_token_for(client)},
     )
 
     assert response.status_code == 409
 
 
-def test_admin_user_list_filters_and_limits_in_database(app):
+def test_admin_user_list_filters_and_limits_in_database(app, csrf_token_for):
     admin_client = app.test_client()
     with app.app_context():
         admin = _create_user("admin@gmail.com", role=UserRole.ADMIN.value)
@@ -147,7 +174,7 @@ def test_admin_user_list_filters_and_limits_in_database(app):
         for index in range(11):
             _create_user(f"customer-{index:02}@gmail.com")
 
-    assert _login(admin_client, admin_email).status_code == 302
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
     queries = []
 
     def capture_query(connection, cursor, statement, parameters, context, executemany):
@@ -168,7 +195,10 @@ def test_admin_user_list_filters_and_limits_in_database(app):
     assert queries
 
 
-def test_admin_user_search_supports_substrings_prefixes_and_literal_wildcards(app):
+def test_admin_user_search_supports_substrings_prefixes_and_literal_wildcards(
+    app,
+    csrf_token_for,
+):
     admin_client = app.test_client()
     with app.app_context():
         admin = _create_user("admin@gmail.com", role=UserRole.ADMIN.value)
@@ -179,7 +209,7 @@ def test_admin_user_search_supports_substrings_prefixes_and_literal_wildcards(ap
         db.session.commit()
         _create_user("jane.customer@gmail.com")
 
-    assert _login(admin_client, admin_email).status_code == 302
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
 
     substring_response = admin_client.get("/admin/users?q=athan")
     assert substring_response.status_code == 200
@@ -195,7 +225,34 @@ def test_admin_user_search_supports_substrings_prefixes_and_literal_wildcards(ap
     assert b"jonathan.builder@gmail.com" not in wildcard_response.data
 
 
-def test_store_search_matches_fallback_store_name_and_location(app):
+@pytest.mark.parametrize(
+    "search_query",
+    [
+        "one two three four five six seven",
+        "x" * 121,
+    ],
+)
+def test_admin_search_rejects_queries_that_create_too_many_filters(
+    app,
+    csrf_token_for,
+    search_query,
+):
+    admin_client = app.test_client()
+    with app.app_context():
+        admin = _create_user("admin@gmail.com", role=UserRole.ADMIN.value)
+        admin_email = admin.email
+
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
+    response = admin_client.get(
+        "/admin/users",
+        query_string={"q": search_query},
+    )
+
+    assert response.status_code == 200
+    assert b"Search is limited to 120 characters and 6 words." in response.data
+
+
+def test_store_search_matches_fallback_store_name_and_location(app, csrf_token_for):
     admin_client = app.test_client()
     with app.app_context():
         admin = _create_user("admin@gmail.com", role=UserRole.ADMIN.value)
@@ -210,7 +267,7 @@ def test_store_search_matches_fallback_store_name_and_location(app):
         owner.store_location = "San Fernando"
         db.session.commit()
 
-    assert _login(admin_client, admin_email).status_code == 302
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
 
     fallback_name_response = admin_client.get("/admin/stores?tab=pending&q=ware")
     assert fallback_name_response.status_code == 200
@@ -221,7 +278,7 @@ def test_store_search_matches_fallback_store_name_and_location(app):
     assert b"owner@example.com" in location_response.data
 
 
-def test_store_list_filters_and_limits_in_database(app):
+def test_store_list_filters_and_limits_in_database(app, csrf_token_for):
     admin_client = app.test_client()
     with app.app_context():
         admin = _create_user("admin@gmail.com", role=UserRole.ADMIN.value)
@@ -233,11 +290,15 @@ def test_store_list_filters_and_limits_in_database(app):
                 account_status=AccountStatus.PENDING.value,
             )
 
-    assert _login(admin_client, admin_email).status_code == 302
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
     queries = []
+    user_queries = []
 
     def capture_query(connection, cursor, statement, parameters, context, executemany):
-        if "from users" in statement.lower() and "limit" in statement.lower():
+        normalized_statement = statement.lower()
+        if "from users" in normalized_statement:
+            user_queries.append(normalized_statement)
+        if "from users" in normalized_statement and "limit" in normalized_statement:
             queries.append(statement)
 
     with app.app_context():
@@ -253,9 +314,19 @@ def test_store_list_filters_and_limits_in_database(app):
     assert b"owner-06@gmail.com" not in response.data
     assert b"data-admin-live-users" in response.data
     assert queries
+    aggregate_queries = [
+        statement
+        for statement in user_queries
+        if "count(" in statement or "sum(" in statement
+    ]
+    assert len(aggregate_queries) == 2
 
 
-def test_owner_rejection_commits_before_queueing_notification(app, monkeypatch):
+def test_owner_rejection_commits_before_queueing_notification(
+    app,
+    monkeypatch,
+    csrf_token_for,
+):
     admin_client = app.test_client()
     with app.app_context():
         admin = _create_user("admin@gmail.com", role=UserRole.ADMIN.value)
@@ -267,7 +338,7 @@ def test_owner_rejection_commits_before_queueing_notification(app, monkeypatch):
         admin_email = admin.email
         owner_id = owner.id
 
-    assert _login(admin_client, admin_email).status_code == 302
+    assert _login(admin_client, admin_email, csrf_token_for).status_code == 302
     submitted = []
 
     class CaptureExecutor:
@@ -288,6 +359,7 @@ def test_owner_rejection_commits_before_queueing_notification(app, monkeypatch):
     response = admin_client.post(
         f"/admin/stores/{owner_id}/reject",
         json={"remarks": "Missing permit"},
+        headers={"X-CSRFToken": csrf_token_for(admin_client)},
     )
 
     assert response.status_code == 200

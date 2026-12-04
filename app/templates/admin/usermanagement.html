@@ -107,6 +107,7 @@
           type="text"
           id="umSearchInput"
           name="q"
+          maxlength="120"
           class="bc-um-search-input"
           placeholder="Search name or email"
           value="{{ q_search }}"
@@ -341,7 +342,7 @@
 
 <div
   id="umConfig"
-  data-csrf-token="{{ csrf_token() if csrf_token is defined else '' }}"
+  data-csrf-token="{{ csrf_token() }}"
   hidden
 ></div>
 {% endblock %}

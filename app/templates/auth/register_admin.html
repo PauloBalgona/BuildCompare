@@ -60,6 +60,7 @@
           {% endwith %}
 
           <form method="POST" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="row g-3 mb-3">
               <div class="col-sm-6">
                 <label for="first_name" class="form-label small fw-semibold">First Name</label>
@@ -136,10 +137,12 @@
                   name="confirm_password"
                   class="form-control"
                   placeholder="Re-enter your password"
+                  aria-describedby="confirmPasswordStatus"
                   required
                 >
                 <button class="btn btn-outline-secondary btn-sm px-3 bc-toggle-pw" type="button" data-target="confirmPassword">Show</button>
               </div>
+              <div id="confirmPasswordStatus" class="form-text" aria-live="polite"></div>
             </div>
 
             <div class="mb-4">

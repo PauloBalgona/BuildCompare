@@ -1,14 +1,14 @@
-from datetime import datetime, timezone
 import json
 import os
 import re
 import smtplib
-import socket
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import parseaddr
+
 from flask import (
     Blueprint,
     current_app,
@@ -16,6 +16,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 from flask_login import current_user, login_user, logout_user, user_logged_in
@@ -25,6 +26,7 @@ from werkzeug.utils import secure_filename
 from app.extensions import db, limiter
 from app.models.user import AccountStatus, User, UserRole
 from app.services.permit_verifier import compute_file_sha256, verify_business_permit
+from app.utils.smtp import resolve_smtp_ipv4
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -40,12 +42,6 @@ SPECIAL_CHAR_REGEX = re.compile(r"[!@#$%^&*()\-_=+\[\]{}|;:'\",.<>?/~`]")
 
 
 def _get_client_ip() -> str:
-    if not current_app.config.get("SESSION_COOKIE_SECURE"):
-        forwarded_for = request.headers.get("X-Forwarded-For", "")
-        if forwarded_for:
-            first_ip = forwarded_for.split(",")[0].strip()
-            if first_ip:
-                return first_ip
     return request.remote_addr or "unknown"
 
 
@@ -146,27 +142,36 @@ def _role_redirect_url(role: str) -> str:
         return url_for("main.landing")
 
 
-def _generate_reset_token(email: str) -> str:
+def _generate_reset_token(email: str, auth_version: int) -> str:
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
-    return serializer.dumps(email, salt="password-reset-salt")
+    return serializer.dumps(
+        {"email": email, "auth_version": auth_version},
+        salt="password-reset-salt",
+    )
 
 
-def _verify_reset_token(token: str, max_age: int = 1800) -> str | None:
+def _verify_reset_token(token: str, max_age: int = 1800) -> tuple[str, int] | None:
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
     try:
-        return serializer.loads(token, salt="password-reset-salt", max_age=max_age)
+        payload = serializer.loads(
+            token,
+            salt="password-reset-salt",
+            max_age=max_age,
+        )
     except (SignatureExpired, BadSignature):
         return None
 
-
-def _resolve_smtp_ipv4(host: str, port: int) -> str:
-    try:
-        addr_info = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
-        if addr_info:
-            return addr_info[0][4][0]
-    except socket.gaierror:
-        pass
-    return host
+    if not isinstance(payload, dict):
+        return None
+    email = payload.get("email")
+    auth_version = payload.get("auth_version")
+    if (
+        not isinstance(email, str)
+        or not isinstance(auth_version, int)
+        or auth_version < 0
+    ):
+        return None
+    return email, auth_version
 
 
 def _send_reset_email(recipient_email: str, reset_link: str) -> bool:
@@ -285,7 +290,7 @@ def _send_reset_email(recipient_email: str, reset_link: str) -> bool:
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
 
-    connect_host = _resolve_smtp_ipv4(smtp_server, smtp_port)
+    connect_host = resolve_smtp_ipv4(smtp_server, smtp_port)
 
     try:
         if smtp_port == 465 or use_ssl:
@@ -338,6 +343,7 @@ def login():
             return render_template("auth/login.html"), 403
 
         login_user(user, remember=False)
+        session["_auth_version"] = user.auth_version
         current_app.logger.info("Successful login | ip=%s user_id=%s role=%s", client_ip, user.id, user.role)
         flash(f"Welcome back, {user.first_name}!", "success")
         return redirect(_role_redirect_url(user.role))
@@ -362,28 +368,56 @@ def register():
         phone = request.form.get("phone", "").strip()
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
+        form_data = {
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+            "phone": phone,
+            "store_name": request.form.get("store_name", "").strip(),
+            "store_location": request.form.get("store_location", "").strip(),
+        }
 
         if not all([first_name, last_name, email, password, confirm_password]):
             flash("Please fill in all required fields.", "danger")
-            return render_template("auth/register.html", selected_role=selected_role), 400
+            return render_template(
+                "auth/register.html",
+                selected_role=selected_role,
+                form_data=form_data,
+            ), 400
 
         if not _is_valid_gmail(email):
             flash("Please enter a valid @gmail.com email address.", "danger")
-            return render_template("auth/register.html", selected_role=selected_role), 400
+            return render_template(
+                "auth/register.html",
+                selected_role=selected_role,
+                form_data=form_data,
+            ), 400
 
         if password != confirm_password:
             flash("Passwords do not match.", "danger")
-            return render_template("auth/register.html", selected_role=selected_role), 400
+            return render_template(
+                "auth/register.html",
+                selected_role=selected_role,
+                form_data=form_data,
+            ), 400
 
         password_error = _validate_strong_password(password)
         if password_error:
             flash(password_error, "danger")
-            return render_template("auth/register.html", selected_role=selected_role), 400
+            return render_template(
+                "auth/register.html",
+                selected_role=selected_role,
+                form_data=form_data,
+            ), 400
 
         existing = db.session.scalar(db.select(User).where(User.email == email))
         if existing:
             flash("Unable to create account with that email.", "danger")
-            return render_template("auth/register.html", selected_role=selected_role), 409
+            return render_template(
+                "auth/register.html",
+                selected_role=selected_role,
+                form_data=form_data,
+            ), 409
 
         store_name = None
         store_location = None
@@ -395,18 +429,26 @@ def register():
         status = AccountStatus.APPROVED.value
 
         if selected_role == UserRole.OWNER.value:
-            store_name = request.form.get("store_name", "").strip()
-            store_location = request.form.get("store_location", "").strip()
+            store_name = form_data["store_name"]
+            store_location = form_data["store_location"]
             permit_file = request.files.get("business_permit")
 
             if not store_name or not store_location:
                 flash("Store name and location are required for hardware owners.", "danger")
-                return render_template("auth/register.html", selected_role=selected_role), 400
+                return render_template(
+                    "auth/register.html",
+                    selected_role=selected_role,
+                    form_data=form_data,
+                ), 400
 
             permit_url, err = _save_business_permit(permit_file)
             if err:
                 flash(err, "danger")
-                return render_template("auth/register.html", selected_role=selected_role), 400
+                return render_template(
+                    "auth/register.html",
+                    selected_role=selected_role,
+                    form_data=form_data,
+                ), 400
 
             permit_file.stream.seek(0)
             permit_bytes = permit_file.stream.read()
@@ -500,11 +542,11 @@ def register_admin():
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
 
-        if not all([first_name, last_name, email, password]):
+        if not all([first_name, last_name, email, password, confirm_password]):
             flash("Please fill in all required fields.", "danger")
             return render_template("auth/register_admin.html"), 400
 
-        if confirm_password and password != confirm_password:
+        if password != confirm_password:
             flash("Passwords do not match.", "danger")
             return render_template("auth/register_admin.html"), 400
 
@@ -562,7 +604,7 @@ def forgot_password():
         )
 
         if user and user.is_active:
-            token = _generate_reset_token(user.email)
+            token = _generate_reset_token(user.email, user.auth_version)
             reset_link = url_for("auth.reset_password", token=token, _external=True)
             _send_reset_email(user.email, reset_link)
 
@@ -574,9 +616,15 @@ def forgot_password():
 @auth_bp.route("/reset-password/<token>", methods=["GET", "POST"])
 @limiter.limit(lambda: current_app.config["AUTH_RESET_LIMIT"], key_func=_get_client_ip)
 def reset_password(token: str):
-    email = _verify_reset_token(token)
-    if not email:
+    reset_payload = _verify_reset_token(token)
+    if not reset_payload:
         flash("That password reset link is invalid or has expired.", "danger")
+        return redirect(url_for("auth.forgot_password"))
+
+    email, token_auth_version = reset_payload
+    user = db.session.scalar(db.select(User).where(User.email == email))
+    if not user or user.auth_version != token_auth_version:
+        flash("That password reset link is invalid or has already been used.", "danger")
         return redirect(url_for("auth.forgot_password"))
 
     if request.method == "POST":
@@ -592,11 +640,20 @@ def reset_password(token: str):
             flash("Passwords do not match.", "danger")
             return render_template("auth/reset_password.html", token=token), 400
 
-        user = db.session.scalar(db.select(User).where(User.email == email))
-        if not user:
-            flash("Account not found.", "danger")
-            return redirect(url_for("auth.login"))
+        reset_result = db.session.execute(
+            db.update(User)
+            .where(
+                User.id == user.id,
+                User.auth_version == token_auth_version,
+            )
+            .values(auth_version=User.auth_version + 1)
+        )
+        if reset_result.rowcount != 1:
+            db.session.rollback()
+            flash("That password reset link is invalid or has already been used.", "danger")
+            return redirect(url_for("auth.forgot_password"))
 
+        user.auth_version = token_auth_version + 1
         user.set_password(password)
         db.session.commit()
 
@@ -611,7 +668,7 @@ def record_last_login(sender, user):
         user.last_login = datetime.now(timezone.utc).replace(tzinfo=None)
         db.session.commit()
 
-@auth_bp.get("/logout")
+@auth_bp.post("/logout")
 def logout():
     logout_user()
     return redirect(url_for("main.landing"))

@@ -1,4 +1,5 @@
 import os
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -21,8 +22,9 @@ def _normalize_database_url(url: str | None) -> str:
 
 
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
+    SECRET_KEY = os.getenv("SECRET_KEY")
     ADMIN_SETUP_KEY = os.getenv("ADMIN_SETUP_KEY", "")
+    ALLOW_DEMO_SEEDING = _as_bool(os.getenv("ALLOW_DEMO_SEEDING"), False)
     SQLALCHEMY_DATABASE_URI = _normalize_database_url(os.getenv("DATABASE_URL"))
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
@@ -33,6 +35,7 @@ class Config:
         os.getenv("SESSION_COOKIE_SECURE"),
         default=_as_bool(os.getenv("RENDER")),
     )
+    TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
     PERMANENT_SESSION_LIFETIME = int(
         os.getenv("PERMANENT_SESSION_LIFETIME", str(60 * 60 * 12))
     )
@@ -54,6 +57,9 @@ class Config:
     MAX_PERMIT_SIZE_BYTES = int(
         os.getenv("MAX_PERMIT_SIZE_BYTES", str(5 * 1024 * 1024))
     )
+    MAX_CONTENT_LENGTH = int(
+        os.getenv("MAX_CONTENT_LENGTH", str(MAX_PERMIT_SIZE_BYTES + 1024 * 1024))
+    )
     BREVO_TIMEOUT_SECONDS = int(os.getenv("BREVO_TIMEOUT_SECONDS", "8"))
     SMTP_TIMEOUT_SECONDS = int(os.getenv("SMTP_TIMEOUT_SECONDS", "10"))
 
@@ -61,4 +67,3 @@ class Config:
 class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
-    WTF_CSRF_ENABLED = False    
