@@ -16,13 +16,13 @@ from flask import (
 )
 from flask_login import current_user, login_required
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import func, or_, union
+from sqlalchemy import case, func, or_, union
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
-from app.models.catalog import Classification, MeasurementUnit
+from app.models.catalog import Classification, MeasurementUnit, PriceHistory
 from app.models.category import Category
 from app.models.commerce import (
     Delivery,
@@ -37,9 +37,17 @@ from app.models.user import AccountStatus, User, UserRole
 
 owner_bp = Blueprint("owner", __name__, url_prefix="/owner")
 PRODUCT_PAGE_SIZE = 7
+PRICE_PREVIEW_SIZE = 5
+PRICE_PAGE_SIZE = 10
 PRODUCT_STATUSES = ("active", "draft", "inactive")
 MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
 PRODUCT_IMAGE_FORMATS = {
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".png": "PNG",
+}
+MAX_CATEGORY_IMAGE_SIZE = 2 * 1024 * 1024
+CATEGORY_IMAGE_FORMATS = {
     ".jpg": "JPEG",
     ".jpeg": "JPEG",
     ".png": "PNG",
@@ -327,8 +335,105 @@ def _cleanup_product_image(image_url, owner_id, product_id=None):
         )
 
 
+def _validate_category_image():
+    image = request.files.get("image")
+    if image is None or not image.filename:
+        return None, None
+
+    filename = secure_filename(image.filename)
+    extension = os.path.splitext(filename)[1].lower()
+    expected_format = CATEGORY_IMAGE_FORMATS.get(extension)
+    if expected_format is None:
+        return None, "Category image must be a JPG or PNG file."
+
+    image.stream.seek(0, os.SEEK_END)
+    file_size = image.stream.tell()
+    image.stream.seek(0)
+    if file_size <= 0 or file_size > MAX_CATEGORY_IMAGE_SIZE:
+        return None, "Category image must be larger than 0 bytes and no more than 2 MB."
+
+    try:
+        with Image.open(image.stream) as opened_image:
+            if opened_image.format != expected_format:
+                return None, "Category image content does not match its file extension."
+            width, height = opened_image.size
+            if width < 1 or height < 1 or width * height > 25_000_000:
+                return None, "Category image dimensions are too large."
+            opened_image.verify()
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError):
+        return None, "Category image is invalid or could not be read."
+    finally:
+        image.stream.seek(0)
+
+    return image, None
+
+
+def _save_category_image(image):
+    filename = secure_filename(image.filename)
+    extension = os.path.splitext(filename)[1].lower()
+    stored_name = f"{uuid4().hex}{extension}"
+    upload_folder = current_app.config.get(
+        "CATEGORY_UPLOAD_FOLDER",
+        os.path.join(current_app.static_folder, "uploads", "categories"),
+    )
+    os.makedirs(upload_folder, exist_ok=True)
+    image.save(os.path.join(upload_folder, stored_name))
+    return f"uploads/categories/{stored_name}"
+
+
+def _delete_category_image(image_url):
+    if not image_url or not image_url.startswith("uploads/categories/"):
+        return
+    upload_folder = current_app.config.get(
+        "CATEGORY_UPLOAD_FOLDER",
+        os.path.join(current_app.static_folder, "uploads", "categories"),
+    )
+    image_path = os.path.join(upload_folder, os.path.basename(image_url))
+    try:
+        os.remove(image_path)
+    except FileNotFoundError:
+        pass
+
+
+def _cleanup_category_image(image_url, owner_id, category_id=None):
+    if not image_url:
+        return
+    try:
+        _delete_category_image(image_url)
+    except OSError:
+        current_app.logger.exception(
+            "Could not remove category image | owner_id=%s category_id=%s",
+            owner_id,
+            category_id,
+        )
+
+
 def _generate_product_sku(owner_id):
     return f"BC-{owner_id}-{uuid4().hex.upper()}"
+
+
+def _record_price_change(product, new_price, changed_by_id, reason):
+    if product.retail_price == new_price:
+        return False
+    db.session.add(
+        PriceHistory(
+            product_id=product.product_id,
+            old_price=product.retail_price,
+            new_price=new_price,
+            reason=reason or None,
+            changed_by_id=changed_by_id,
+        )
+    )
+    product.retail_price = new_price
+    return True
+
+
+def _owner_local_time(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone(timedelta(hours=8)))
 
 
 def _product_search_filter(owner_id, search_term):
@@ -764,7 +869,14 @@ def product_edit(product_id):
             else None if remove_image else previous_image_url
         )
         for field, value in values.items():
-            setattr(product, field, value)
+            if field != "retail_price":
+                setattr(product, field, value)
+        _record_price_change(
+            product,
+            values["retail_price"],
+            current_user.id,
+            "Updated from product details",
+        )
         product.image_url = image_url
         try:
             db.session.commit()
@@ -811,3 +923,897 @@ def product_delete(product_id):
     db.session.commit()
     flash("Product removed from the active catalog. Its order history was kept.", "success")
     return redirect(url_for("owner.products"))
+
+
+def _render_prices_page(
+    owner_id,
+    search_term="",
+    show_all=False,
+    page=1,
+    modal_open=False,
+    modal_product=None,
+    form_values=None,
+    errors=None,
+    status=200,
+):
+    now = datetime.now(timezone.utc)
+    month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    if now.month == 12:
+        next_month_start = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
+    else:
+        next_month_start = datetime(now.year, now.month + 1, 1, tzinfo=timezone.utc)
+    updated_this_month = db.session.scalar(
+        db.select(func.count(PriceHistory.price_history_id))
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            PriceHistory.changed_at >= month_start,
+            PriceHistory.changed_at < next_month_start,
+        )
+    ) or 0
+    percent_change = (
+        (PriceHistory.new_price - PriceHistory.old_price)
+        * 100
+        / PriceHistory.old_price
+    )
+    average_change_value = db.session.scalar(
+        db.select(func.avg(percent_change))
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            PriceHistory.changed_at >= month_start,
+            PriceHistory.changed_at < next_month_start,
+            PriceHistory.old_price > 0,
+        )
+    )
+    average_price_change = (
+        Decimal(str(average_change_value))
+        if average_change_value is not None
+        else Decimal("0")
+    )
+    price_record_count = db.session.scalar(
+        db.select(func.count(PriceHistory.price_history_id))
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(Product.owner_id == owner_id)
+    ) or 0
+    latest_month_update = db.session.scalar(
+        db.select(PriceHistory.changed_at)
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            PriceHistory.changed_at >= month_start,
+            PriceHistory.changed_at < next_month_start,
+        )
+        .order_by(
+            PriceHistory.changed_at.desc(),
+            PriceHistory.price_history_id.desc(),
+        )
+        .limit(1)
+    )
+    latest_month_update = _owner_local_time(latest_month_update)
+    if latest_month_update is None:
+        updated_month_caption = "No price changes this month"
+    elif latest_month_update.date() == _owner_local_time(now).date():
+        updated_month_caption = (
+            f"Last update today at {latest_month_update.strftime('%I:%M %p').lstrip('0')}"
+        )
+    else:
+        updated_month_caption = (
+            f"Last update {latest_month_update.strftime('%d %b, %I:%M %p').lstrip('0')}"
+        )
+
+    product_filters = [
+        Product.owner_id == owner_id,
+        Product.product_status == "active",
+    ]
+    if search_term:
+        escaped_search = (
+            search_term.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        product_pattern = f"%{escaped_search}%"
+        product_filters.append(
+            or_(
+                Product.product_name.ilike(product_pattern, escape="\\"),
+                Product.sku.ilike(product_pattern, escape="\\"),
+            )
+        )
+    filtered_product_count = db.session.scalar(
+        db.select(func.count(Product.product_id)).where(*product_filters)
+    ) or 0
+    active_product_count = db.session.scalar(
+        db.select(func.count(Product.product_id)).where(
+            Product.owner_id == owner_id,
+            Product.product_status == "active",
+        )
+    ) or 0
+    page_size = PRICE_PAGE_SIZE if show_all else PRICE_PREVIEW_SIZE
+    total_pages = max(1, ceil(filtered_product_count / page_size))
+    page = min(max(1, page), total_pages) if show_all else 1
+    latest_price_updates = (
+        db.select(
+            PriceHistory.product_id.label("product_id"),
+            func.max(PriceHistory.changed_at).label("last_price_update"),
+        )
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            Product.product_status == "active",
+        )
+        .group_by(PriceHistory.product_id)
+        .subquery()
+    )
+    product_rows = db.session.execute(
+        db.select(Product, latest_price_updates.c.last_price_update)
+        .options(selectinload(Product.measurement_unit))
+        .outerjoin(
+            latest_price_updates,
+            latest_price_updates.c.product_id == Product.product_id,
+        )
+        .where(*product_filters)
+        .order_by(
+            case(
+                (latest_price_updates.c.last_price_update.is_(None), 1),
+                else_=0,
+            ),
+            latest_price_updates.c.last_price_update.desc(),
+            Product.product_id.desc(),
+        )
+        .limit(page_size)
+        .offset((page - 1) * page_size)
+    ).all()
+    price_rows = [
+        {
+            "product": product,
+            "updated_at": _owner_local_time(last_price_update),
+        }
+        for product, last_price_update in product_rows
+    ]
+    history_records = db.session.scalars(
+        db.select(PriceHistory)
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .options(
+            selectinload(PriceHistory.product),
+            selectinload(PriceHistory.changed_by),
+        )
+        .where(Product.owner_id == owner_id)
+        .order_by(
+            PriceHistory.changed_at.desc(),
+            PriceHistory.price_history_id.desc(),
+        )
+        .limit(5)
+    ).all()
+    price_history = [
+        {
+            "product_name": record.product.product_name,
+            "changed_by": (
+                record.changed_by.full_name if record.changed_by else "Store owner"
+            ),
+            "old_price": record.old_price,
+            "new_price": record.new_price,
+            "reason": record.reason or "Price update",
+            "changed_at": _owner_local_time(record.changed_at),
+        }
+        for record in history_records
+    ]
+    products_for_picker = db.session.scalars(
+        db.select(Product)
+        .where(
+            Product.owner_id == owner_id,
+            Product.product_status == "active",
+        )
+        .order_by(Product.product_name, Product.product_id)
+    ).all()
+    if form_values is None:
+        form_values = {
+            "product_id": str(modal_product.product_id) if modal_product else "",
+            "retail_price": (
+                str(modal_product.retail_price) if modal_product else ""
+            ),
+            "reason": "",
+        }
+    return (
+        render_template(
+            "owner/prices.html",
+            current_year=now.year,
+            pending_quotations_count=db.session.scalar(
+                db.select(func.count(Quotation.quotation_id)).where(
+                    Quotation.owner_id == owner_id,
+                    Quotation.status == "to_review",
+                )
+            ) or 0,
+            search_term=search_term,
+            priced_product_count=active_product_count,
+            updated_this_month=updated_this_month,
+            updated_month_caption=updated_month_caption,
+            average_price_change=average_price_change,
+            price_record_count=price_record_count,
+            price_rows=price_rows,
+            price_history=price_history,
+            products_for_picker=products_for_picker,
+            filtered_product_count=filtered_product_count,
+            show_all=show_all,
+            page=page,
+            total_pages=total_pages,
+            page_numbers=(
+                list(range(max(1, page - 1), min(total_pages, page + 1) + 1))
+                if show_all
+                else []
+            ),
+            modal_open=modal_open,
+            modal_product=modal_product,
+            price_form_values=form_values,
+            price_form_errors=errors or [],
+            price_return_url=url_for(
+                "owner.prices",
+                q=search_term or None,
+                view="all" if show_all else None,
+                page=page if show_all else None,
+            ),
+            price_form_action=url_for(
+                "owner.prices",
+                q=search_term or None,
+                view="all" if show_all else None,
+                page=page if show_all else None,
+            ),
+        ),
+        status,
+    )
+
+
+@owner_bp.route("/prices", methods=["GET", "POST"])
+@login_required
+def prices():
+    owner_id = _require_approved_owner()
+    search_term = request.args.get("q", "").strip()[:100]
+    show_all = request.args.get("view") == "all"
+    page = request.args.get("page", 1, type=int) or 1
+    if request.method == "POST":
+        form_values = request.form
+        product_value = request.form.get("product_id", "").strip()
+        price_value = request.form.get("retail_price", "").strip()
+        reason = request.form.get("reason", "").strip()
+        errors = []
+        product = None
+        try:
+            product_id = int(product_value)
+        except ValueError:
+            errors.append("Choose a product.")
+        else:
+            product = db.session.scalar(
+                db.select(Product).where(
+                    Product.product_id == product_id,
+                    Product.owner_id == owner_id,
+                    Product.product_status == "active",
+                )
+            )
+            if product is None:
+                errors.append("Choose an active product from your store.")
+        try:
+            new_price = Decimal(price_value)
+            if (
+                not new_price.is_finite()
+                or new_price < 0
+                or new_price > Decimal("9999999999.99")
+                or new_price.quantize(Decimal("0.01")) != new_price
+            ):
+                raise InvalidOperation
+            new_price = new_price.quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError):
+            errors.append("Enter a valid price with no more than 2 decimal places.")
+            new_price = None
+        if len(reason) > 255:
+            errors.append("Reason must be 255 characters or fewer.")
+        if errors:
+            return _render_prices_page(
+                owner_id,
+                search_term=search_term,
+                show_all=show_all,
+                page=page,
+                modal_open=True,
+                modal_product=product,
+                form_values=form_values,
+                errors=errors,
+                status=400,
+            )
+        if product is None or new_price is None:
+            abort(400)
+        if not _record_price_change(product, new_price, current_user.id, reason):
+            flash("Price is unchanged; no history record was created.", "info")
+            return redirect(
+                url_for(
+                    "owner.prices",
+                    q=search_term or None,
+                    view="all" if show_all else None,
+                    page=page if show_all else None,
+                )
+            )
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception(
+                "Price update failed | owner_id=%s product_id=%s",
+                owner_id,
+                product.product_id,
+            )
+            raise
+        flash("Price updated and added to your price history.", "success")
+        return redirect(
+            url_for(
+                "owner.prices",
+                q=search_term or None,
+                view="all" if show_all else None,
+                page=page if show_all else None,
+            )
+        )
+
+    modal_product = None
+    edit_product_id = request.args.get("edit_price", type=int)
+    open_update_modal = request.args.get("update_price") == "1"
+    if edit_product_id is not None:
+        modal_product = db.session.scalar(
+            db.select(Product).where(
+                Product.product_id == edit_product_id,
+                Product.owner_id == owner_id,
+                Product.product_status == "active",
+            )
+        )
+        if modal_product is None:
+            abort(404)
+    return _render_prices_page(
+        owner_id,
+        search_term=search_term,
+        show_all=show_all,
+        page=page,
+        modal_open=modal_product is not None or open_update_modal,
+        modal_product=modal_product,
+    )
+
+
+MANAGED_CATALOG_TYPES = {
+    "category": (Category, "category_id", "category_name", "Category"),
+    "unit": (MeasurementUnit, "unit_id", "unit_name", "Measurement unit"),
+    "classification": (
+        Classification,
+        "classification_id",
+        "classification_name",
+        "Classification",
+    ),
+}
+
+
+def _managed_catalog_type(catalog_type):
+    try:
+        return MANAGED_CATALOG_TYPES[catalog_type]
+    except KeyError:
+        abort(404)
+
+
+def _managed_catalog_values(catalog_type, item=None):
+    if catalog_type == "category":
+        return {
+            "name": item.category_name if item else "",
+            "description": item.description or "" if item else "",
+            "image_url": item.image_url if item else None,
+            "status": item.status if item else "active",
+        }
+    if catalog_type == "unit":
+        return {
+            "name": item.unit_name if item else "",
+            "abbreviation": item.abbreviation if item else "",
+            "measurement_type": item.measurement_type if item else "",
+            "conversion_value": str(item.conversion_value) if item else "1.0000",
+            "status": item.status if item else "active",
+        }
+    return {
+        "name": item.classification_name if item else "",
+        "description": item.description or "" if item else "",
+        "status": item.status if item else "active",
+    }
+
+
+def _validate_managed_catalog_form(catalog_type, owner_id, item=None):
+    model, id_attribute, name_attribute, label = _managed_catalog_type(catalog_type)
+    form = request.form
+    values = {
+        "name": form.get("name", "").strip(),
+        "status": form.get("status", "active").strip().lower(),
+    }
+    errors = []
+    max_name_length = 50 if catalog_type == "unit" else 150
+    if not values["name"] or len(values["name"]) > max_name_length:
+        errors.append(
+            f"{label} name is required and must be {max_name_length} characters or fewer."
+        )
+    if values["status"] not in {"active", "inactive"}:
+        errors.append("Choose a valid status.")
+
+    if catalog_type == "unit":
+        values["abbreviation"] = form.get("abbreviation", "").strip()
+        values["measurement_type"] = form.get("measurement_type", "").strip()
+        if not values["abbreviation"] or len(values["abbreviation"]) > 20:
+            errors.append(
+                "Abbreviation is required and must be 20 characters or fewer."
+            )
+        if not values["measurement_type"] or len(values["measurement_type"]) > 50:
+            errors.append(
+                "Measurement type is required and must be 50 characters or fewer."
+            )
+        try:
+            conversion_value = Decimal(form.get("conversion_value", "").strip())
+            if (
+                not conversion_value.is_finite()
+                or conversion_value <= 0
+                or conversion_value > Decimal("999999.9999")
+                or conversion_value.as_tuple().exponent < -4
+            ):
+                raise InvalidOperation
+            values["conversion_value"] = conversion_value
+        except (InvalidOperation, ValueError):
+            errors.append(
+                "Conversion value must be positive and have no more than 4 decimal places."
+            )
+    else:
+        values["description"] = form.get("description", "").strip()
+        if len(values["description"]) > 2000:
+            errors.append("Description must be 2,000 characters or fewer.")
+        if catalog_type == "classification":
+            raw_category_ids = form.getlist("category_ids")
+            category_ids = []
+            for raw_category_id in raw_category_ids:
+                try:
+                    category_id = int(raw_category_id)
+                except ValueError:
+                    errors.append("Choose valid categories.")
+                    continue
+                if category_id <= 0:
+                    errors.append("Choose valid categories.")
+                    continue
+                if category_id not in category_ids:
+                    category_ids.append(category_id)
+            if not category_ids:
+                errors.append("Select one or more categories.")
+            elif len(category_ids) != len(raw_category_ids):
+                errors.append("Choose valid categories.")
+            else:
+                owned_category_count = db.session.scalar(
+                    db.select(func.count(Category.category_id)).where(
+                        Category.owner_id == owner_id,
+                        Category.category_id.in_(category_ids),
+                    )
+                ) or 0
+                if owned_category_count != len(category_ids):
+                    errors.append("Choose categories that belong to your store.")
+            values["category_ids"] = category_ids
+        if catalog_type == "category":
+            remove_image = form.get("remove_image", "0")
+            if remove_image not in {"0", "1"}:
+                errors.append("Choose a valid category image action.")
+            image_upload, image_error = _validate_category_image()
+            if image_error:
+                errors.append(image_error)
+            values["image_url"] = (
+                item.image_url
+                if item and remove_image == "0"
+                else None
+            )
+            values["_image_upload"] = image_upload
+
+    if values["name"]:
+        name_column = getattr(model, name_attribute)
+        id_column = getattr(model, id_attribute)
+        duplicate_query = db.select(id_column).where(
+            func.lower(name_column) == values["name"].lower()
+        )
+        if catalog_type == "category":
+            duplicate_query = duplicate_query.where(Category.owner_id == owner_id)
+        if item is not None:
+            item_id = getattr(item, id_attribute)
+            duplicate_query = duplicate_query.where(id_column != item_id)
+        if db.session.scalar(duplicate_query) is not None:
+            errors.append(f"A {label.lower()} with this name already exists.")
+
+    return values, errors
+
+
+def _managed_catalog_item_or_404(catalog_type, item_id, owner_id):
+    model, id_attribute, _, _ = _managed_catalog_type(catalog_type)
+    id_column = getattr(model, id_attribute)
+    query = db.select(model).where(id_column == item_id)
+    if catalog_type == "category":
+        query = query.where(Category.owner_id == owner_id)
+    item = db.session.scalar(query)
+    if item is None:
+        abort(404)
+    return item
+
+
+def _catalog_modal_from_query(owner_id):
+    for catalog_type in MANAGED_CATALOG_TYPES:
+        if request.args.get(f"add_{catalog_type}") == "1":
+            return catalog_type, None
+        item_id = request.args.get(f"edit_{catalog_type}", type=int)
+        if item_id is not None:
+            return (
+                catalog_type,
+                _managed_catalog_item_or_404(catalog_type, item_id, owner_id),
+            )
+    return None, None
+
+
+def _save_managed_catalog_item(catalog_type, owner_id, item, values):
+    if item is None:
+        model, _, _, _ = _managed_catalog_type(catalog_type)
+        item = model(owner_id=owner_id) if catalog_type == "category" else model()
+
+    selected_category_ids = (
+        values.pop("category_ids", [])
+        if catalog_type == "classification"
+        else None
+    )
+    field_map = {
+        "category": {
+            "name": "category_name",
+            "description": "description",
+            "image_url": "image_url",
+            "status": "status",
+        },
+        "unit": {
+            "name": "unit_name",
+            "abbreviation": "abbreviation",
+            "measurement_type": "measurement_type",
+            "conversion_value": "conversion_value",
+            "status": "status",
+        },
+        "classification": {
+            "name": "classification_name",
+            "description": "description",
+            "status": "status",
+        },
+    }
+    for form_field, model_field in field_map[catalog_type].items():
+        setattr(item, model_field, values[form_field])
+    if catalog_type == "classification":
+        other_owner_categories = [
+            category for category in item.categories
+            if category.owner_id != owner_id
+        ]
+        selected_categories = db.session.scalars(
+            db.select(Category).where(
+                Category.owner_id == owner_id,
+                Category.category_id.in_(selected_category_ids),
+            )
+        ).all()
+        item.categories = other_owner_categories + selected_categories
+    db.session.add(item)
+    db.session.commit()
+
+
+@owner_bp.get("/categories")
+@login_required
+def categories():
+    owner_id = _require_approved_owner()
+    category_search = request.args.get("q", "").strip()[:100]
+    modal_catalog_type, modal_item = _catalog_modal_from_query(owner_id)
+    return _render_categories_page(
+        owner_id,
+        category_search=category_search,
+        modal_catalog_type=modal_catalog_type,
+        modal_item=modal_item,
+    )
+
+
+def _render_categories_page(
+    owner_id,
+    category_search="",
+    modal_catalog_type=None,
+    modal_item=None,
+    form_values=None,
+    errors=None,
+    status=200,
+):
+    if modal_catalog_type is None:
+        modal_catalog_type, modal_item = _catalog_modal_from_query(owner_id)
+
+    category_query = db.select(Category).where(Category.owner_id == owner_id)
+    if category_search:
+        escaped_search = (
+            category_search.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        category_query = category_query.where(
+            Category.category_name.ilike(f"%{escaped_search}%", escape="\\")
+        )
+    categories = db.session.scalars(
+        category_query.order_by(Category.category_name)
+    ).all()
+    active_category_count = db.session.scalar(
+        db.select(func.count(Category.category_id)).where(
+            Category.owner_id == owner_id,
+            Category.status == "active",
+        )
+    ) or 0
+    category_listing_counts = dict(
+        db.session.execute(
+            db.select(Product.category_id, func.count(Product.product_id))
+            .where(
+                Product.owner_id == owner_id,
+                Product.product_status == "active",
+                Product.category_id.is_not(None),
+            )
+            .group_by(Product.category_id)
+        ).all()
+    )
+    measurement_units = db.session.scalars(
+        db.select(MeasurementUnit).order_by(
+            MeasurementUnit.status,
+            MeasurementUnit.unit_name,
+        )
+    ).all()
+    classifications = db.session.scalars(
+        db.select(Classification).order_by(
+            Classification.status,
+            Classification.classification_name,
+        )
+    ).all()
+    classification_listing_counts = dict(
+        db.session.execute(
+            db.select(Product.classification_id, func.count(Product.product_id))
+            .where(
+                Product.owner_id == owner_id,
+                Product.product_status == "active",
+                Product.classification_id.is_not(None),
+            )
+            .group_by(Product.classification_id)
+        ).all()
+    )
+    category_return_url = url_for(
+        "owner.categories",
+        q=category_search or None,
+    )
+    classification_category_options = db.session.scalars(
+        db.select(Category)
+        .where(Category.owner_id == owner_id)
+        .order_by(Category.category_name)
+    ).all()
+    catalog_dialogs = {}
+    for catalog_type in MANAGED_CATALOG_TYPES:
+        item = modal_item if modal_catalog_type == catalog_type else None
+        item_id = (
+            getattr(item, MANAGED_CATALOG_TYPES[catalog_type][1])
+            if item is not None
+            else None
+        )
+        if item_id is None:
+            form_action = url_for(
+                "owner.catalog_item_create",
+                catalog_type=catalog_type,
+                q=category_search or None,
+            )
+        else:
+            form_action = url_for(
+                "owner.catalog_item_edit",
+                catalog_type=catalog_type,
+                item_id=item_id,
+                q=category_search or None,
+            )
+        listing_count = 0
+        if catalog_type == "category" and item is not None:
+            listing_count = db.session.scalar(
+                db.select(func.count(Product.product_id)).where(
+                    Product.owner_id == owner_id,
+                    Product.category_id == item.category_id,
+                    Product.product_status == "active",
+                )
+            ) or 0
+        if catalog_type == "classification":
+            if modal_catalog_type == catalog_type and form_values is not None:
+                selected_category_ids = form_values.getlist("category_ids")
+            else:
+                selected_category_ids = [
+                    str(category.category_id)
+                    for category in item.categories
+                    if category.owner_id == owner_id
+                ] if item is not None else []
+            selected_category_names = [
+                category.category_name
+                for category in classification_category_options
+                if str(category.category_id) in selected_category_ids
+            ]
+        else:
+            selected_category_ids = []
+            selected_category_names = []
+        catalog_dialogs[catalog_type] = {
+            "item": item,
+            "values": (
+                form_values
+                if modal_catalog_type == catalog_type and form_values is not None
+                else _managed_catalog_values(catalog_type, item)
+            ),
+            "errors": errors or [] if modal_catalog_type == catalog_type else [],
+            "action": form_action,
+            "auto_open": modal_catalog_type == catalog_type,
+            "listing_count": listing_count,
+            "selected_category_ids": selected_category_ids,
+            "selected_category_names": selected_category_names,
+        }
+    return (
+        render_template(
+            "owner/categories.html",
+            current_year=datetime.now(timezone.utc).year,
+            pending_quotations_count=db.session.scalar(
+                db.select(func.count(Quotation.quotation_id)).where(
+                    Quotation.owner_id == owner_id,
+                    Quotation.status == "to_review",
+                )
+            ) or 0,
+            categories=categories,
+            category_search=category_search,
+            active_category_count=active_category_count,
+            category_listing_counts=category_listing_counts,
+            measurement_units=measurement_units,
+            classifications=classifications,
+            classification_listing_counts=classification_listing_counts,
+            classification_category_options=classification_category_options,
+            category_dialog=catalog_dialogs["category"],
+            unit_dialog=catalog_dialogs["unit"],
+            classification_dialog=catalog_dialogs["classification"],
+            category_return_url=category_return_url,
+            search_term="",
+        ),
+        status,
+    )
+
+
+@owner_bp.route("/catalog/<string:catalog_type>/new", methods=["GET", "POST"])
+@login_required
+def catalog_item_create(catalog_type):
+    owner_id = _require_approved_owner()
+    _managed_catalog_type(catalog_type)
+    if request.method == "POST":
+        values, errors = _validate_managed_catalog_form(catalog_type, owner_id)
+        if errors:
+            return _render_categories_page(
+                owner_id,
+                category_search=request.args.get("q", "").strip()[:100],
+                modal_catalog_type=catalog_type,
+                form_values=request.form,
+                errors=errors,
+                status=400,
+            )
+        image_upload = values.pop("_image_upload", None)
+        image_url = (
+            _save_category_image(image_upload)
+            if catalog_type == "category" and image_upload
+            else None
+        )
+        if catalog_type == "category":
+            values["image_url"] = image_url
+        try:
+            _save_managed_catalog_item(catalog_type, owner_id, None, values)
+        except IntegrityError:
+            db.session.rollback()
+            _cleanup_category_image(image_url, owner_id)
+            current_app.logger.warning(
+                "Duplicate catalog item rejected | owner_id=%s catalog_type=%s",
+                owner_id,
+                catalog_type,
+            )
+            return _render_categories_page(
+                owner_id,
+                category_search=request.args.get("q", "").strip()[:100],
+                modal_catalog_type=catalog_type,
+                form_values=request.form,
+                errors=[
+                    f"A {_managed_catalog_type(catalog_type)[3].lower()} "
+                    "with this name already exists."
+                ],
+                status=400,
+            )
+        except SQLAlchemyError:
+            db.session.rollback()
+            _cleanup_category_image(image_url, owner_id)
+            current_app.logger.exception(
+                "Catalog item creation failed | owner_id=%s catalog_type=%s",
+                owner_id,
+                catalog_type,
+            )
+            raise
+        flash(f"{_managed_catalog_type(catalog_type)[3]} added.", "success")
+        return redirect(url_for("owner.categories"))
+    return redirect(
+        url_for(
+            "owner.categories",
+            **{f"add_{catalog_type}": 1},
+            q=request.args.get("q") or None,
+        )
+    )
+
+
+@owner_bp.route(
+    "/catalog/<string:catalog_type>/<int:item_id>/edit",
+    methods=["GET", "POST"],
+)
+@login_required
+def catalog_item_edit(catalog_type, item_id):
+    owner_id = _require_approved_owner()
+    _managed_catalog_type(catalog_type)
+    item = _managed_catalog_item_or_404(catalog_type, item_id, owner_id)
+    if request.method == "POST":
+        values, errors = _validate_managed_catalog_form(
+            catalog_type,
+            owner_id,
+            item,
+        )
+        if errors:
+            return _render_categories_page(
+                owner_id,
+                category_search=request.args.get("q", "").strip()[:100],
+                modal_catalog_type=catalog_type,
+                modal_item=item,
+                form_values=request.form,
+                errors=errors,
+                status=400,
+            )
+        image_upload = values.pop("_image_upload", None)
+        previous_image_url = item.image_url if catalog_type == "category" else None
+        image_url = (
+            _save_category_image(image_upload)
+            if catalog_type == "category" and image_upload
+            else values.get("image_url")
+        )
+        if catalog_type == "category":
+            values["image_url"] = image_url
+        try:
+            _save_managed_catalog_item(catalog_type, owner_id, item, values)
+        except IntegrityError:
+            db.session.rollback()
+            if image_upload:
+                _cleanup_category_image(image_url, owner_id, item_id)
+            current_app.logger.warning(
+                "Duplicate catalog item rejected | owner_id=%s catalog_type=%s item_id=%s",
+                owner_id,
+                catalog_type,
+                item_id,
+            )
+            return _render_categories_page(
+                owner_id,
+                category_search=request.args.get("q", "").strip()[:100],
+                modal_catalog_type=catalog_type,
+                modal_item=item,
+                form_values=request.form,
+                errors=[
+                    f"A {_managed_catalog_type(catalog_type)[3].lower()} "
+                    "with this name already exists."
+                ],
+                status=400,
+            )
+        except SQLAlchemyError:
+            db.session.rollback()
+            if image_upload:
+                _cleanup_category_image(image_url, owner_id, item_id)
+            current_app.logger.exception(
+                "Catalog item update failed | owner_id=%s catalog_type=%s item_id=%s",
+                owner_id,
+                catalog_type,
+                item_id,
+            )
+            raise
+        if (
+            catalog_type == "category"
+            and previous_image_url
+            and previous_image_url != image_url
+        ):
+            _cleanup_category_image(previous_image_url, owner_id, item_id)
+        flash(f"{_managed_catalog_type(catalog_type)[3]} updated.", "success")
+        return redirect(url_for("owner.categories"))
+    return redirect(
+        url_for(
+            "owner.categories",
+            **{f"edit_{catalog_type}": item_id},
+            q=request.args.get("q") or None,
+        )
+    )

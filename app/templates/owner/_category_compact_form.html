@@ -1,0 +1,184 @@
+{% if errors %}
+  <div class="owner-category-errors" role="alert">
+    <strong>Please review the following:</strong>
+    <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+
+<form
+  class="owner-category-compact-form"
+  method="post"
+  action="{{ category_form_action|default(request.path) }}"
+  enctype="multipart/form-data"
+>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+  <input
+    id="removeCategoryImage"
+    type="hidden"
+    name="remove_image"
+    value="{{ form_values.get('remove_image', '0') }}"
+  />
+  <h1 id="categoryDialogTitle">
+    {{ "Edit" if item else "Add" }} Category
+  </h1>
+
+  <label>
+    <span>Product</span>
+    <input
+      name="name"
+      maxlength="150"
+      required
+      value="{{ form_values.get('name', '') }}"
+      placeholder="e.g. Cement"
+      autocomplete="off"
+    />
+  </label>
+
+  <label>
+    <span>Description</span>
+    <textarea
+      name="description"
+      rows="2"
+      maxlength="2000"
+      placeholder="Briefly describe this category"
+    >{{ form_values.get('description', '') }}</textarea>
+  </label>
+
+  <div class="owner-category-image-field {{ 'is-create' if not item else 'is-edit' }}">
+    <span>Quantity to add</span>
+    <div class="owner-category-image-preview">
+      {% if item and item.image_url and form_values.get('remove_image', '0') != '1' %}
+        <img
+          id="categoryImagePreview"
+          src="{{ url_for('static', filename=item.image_url) }}"
+          data-original-src="{{ url_for('static', filename=item.image_url) }}"
+          alt="Category image preview"
+        />
+        <label id="categoryImagePlaceholder" for="categoryImageInput" hidden>
+          <i data-lucide="cloud-upload"></i>
+          <strong>Upload Image</strong>
+          <small>JPG or PNG, max 2 MB.<br />Recommended size: 512x512 px.</small>
+        </label>
+      {% else %}
+        <img id="categoryImagePreview" alt="Category image preview" hidden />
+        <label id="categoryImagePlaceholder" for="categoryImageInput">
+          <i data-lucide="cloud-upload"></i>
+          <strong>Upload Image</strong>
+          <small>JPG or PNG, max 2 MB.<br />Recommended size: 512x512 px.</small>
+        </label>
+      {% endif %}
+    </div>
+    <input
+      id="categoryImageInput"
+      class="owner-category-image-input"
+      type="file"
+      name="image"
+      accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+    />
+    {% if item %}
+      <div class="owner-category-image-actions">
+        <label for="categoryImageInput">{{ "Change Image" if item.image_url else "Upload Image" }}</label>
+        <small>JPG or PNG, max 2 MB.<br />Recommended size: 512x512 px.</small>
+        {% if item.image_url %}
+        <button type="button" id="toggleCategoryImageRemoval">
+          {{ "Undo remove" if form_values.get('remove_image', '0') == '1' else "Remove image" }}
+        </button>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="owner-category-status-field">
+    <span>Status</span>
+    <input
+      id="categoryStatusValue"
+      type="hidden"
+      name="status"
+      value="{{ form_values.get('status', 'active') }}"
+    />
+    <label class="owner-category-status-toggle" for="categoryStatusToggle">
+      <input
+        id="categoryStatusToggle"
+        type="checkbox"
+        {% if form_values.get('status', 'active') == 'active' %}checked{% endif %}
+      />
+      <span class="owner-category-status-switch" aria-hidden="true"></span>
+      <span id="categoryStatusLabel">
+        {{ "Active" if form_values.get('status', 'active') == 'active' else "Inactive" }}
+      </span>
+    </label>
+  </div>
+
+  <label>
+    <span>Product/Listings count</span>
+    {% if item %}
+      <input type="text" value="{{ '{:,}'.format(category_listing_count) }}" readonly />
+    {% else %}
+      <input type="text" placeholder="e.g. 1,200" readonly />
+    {% endif %}
+  </label>
+
+  <div class="owner-category-compact-form-footer">
+    {% if category_form_modal %}
+      <a href="{{ category_return_url }}" data-close-category-dialog>Cancel</a>
+    {% else %}
+      <a href="{{ url_for('owner.categories') }}">Cancel</a>
+    {% endif %}
+    <button type="submit">{{ "Save changes" if item else "Add Category" }}</button>
+  </div>
+</form>
+
+<script>
+  (() => {
+    const imageInput = document.getElementById('categoryImageInput');
+    const imagePreview = document.getElementById('categoryImagePreview');
+    const imagePlaceholder = document.getElementById('categoryImagePlaceholder');
+    const removeImageInput = document.getElementById('removeCategoryImage');
+    const removalButton = document.getElementById('toggleCategoryImageRemoval');
+    const statusValue = document.getElementById('categoryStatusValue');
+    const statusToggle = document.getElementById('categoryStatusToggle');
+    const statusLabel = document.getElementById('categoryStatusLabel');
+    let temporaryImageUrl = '';
+
+    imageInput.addEventListener('change', () => {
+      const imageFile = imageInput.files[0];
+      if (!imageFile) return;
+      if (temporaryImageUrl) URL.revokeObjectURL(temporaryImageUrl);
+      temporaryImageUrl = URL.createObjectURL(imageFile);
+      imagePreview.src = temporaryImageUrl;
+      imagePreview.hidden = false;
+      imagePlaceholder.hidden = true;
+      removeImageInput.value = '0';
+      if (removalButton) removalButton.textContent = 'Remove image';
+    });
+
+    statusToggle.addEventListener('change', () => {
+      statusValue.value = statusToggle.checked ? 'active' : 'inactive';
+      statusLabel.textContent = statusToggle.checked ? 'Active' : 'Inactive';
+    });
+
+    if (removalButton) {
+      removalButton.addEventListener('click', () => {
+        const removing = removeImageInput.value !== '1';
+        removeImageInput.value = removing ? '1' : '0';
+        removalButton.textContent = removing ? 'Undo remove' : 'Remove image';
+        if (temporaryImageUrl) {
+          imageInput.value = '';
+          URL.revokeObjectURL(temporaryImageUrl);
+          temporaryImageUrl = '';
+        }
+        if (removing) {
+          imagePreview.hidden = true;
+          imagePlaceholder.hidden = false;
+        } else {
+          const originalImage = imagePreview.getAttribute('data-original-src');
+          if (originalImage) {
+            imagePreview.src = originalImage;
+            imagePreview.hidden = false;
+            imagePlaceholder.hidden = true;
+          }
+        }
+      });
+    }
+  })();
+</script>

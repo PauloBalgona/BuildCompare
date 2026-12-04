@@ -1,0 +1,125 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}{{ "Edit" if item else "Add" }} {{ catalog_label }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_categories.css') }}" />
+{% endblock %}
+
+{% block content %}
+{% if catalog_type == "category" %}
+  <div class="owner-category-compact-form-page">
+    {% include "owner/_category_compact_form.html" %}
+  </div>
+{% else %}
+  <div class="owner-categories-page owner-catalog-form-page">
+    <div class="owner-categories-heading">
+      <div>
+        <p class="owner-eyebrow">
+          <a href="{{ url_for('owner.categories') }}">Workspace</a> /
+          <a href="{{ url_for('owner.categories') }}">Category Management</a> /
+          {{ "Edit" if item else "Add" }} {{ catalog_label }}
+        </p>
+        <h1>{{ "Edit" if item else "Add" }} {{ catalog_label }}</h1>
+        <p class="owner-page-description">
+          {% if catalog_type == "unit" %}
+            This measurement unit is shared across stores.
+          {% else %}
+            This classification is shared across stores.
+          {% endif %}
+        </p>
+      </div>
+      <a class="owner-category-back" href="{{ url_for('owner.categories') }}">Back to categories</a>
+    </div>
+
+    {% if errors %}
+      <div class="owner-category-errors" role="alert">
+        <strong>Please review the following:</strong>
+        <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <form class="owner-catalog-form" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="owner-catalog-form-heading">
+        <h2>{{ catalog_label }} details</h2>
+        <p>Changes apply to the shared catalog used by every store.</p>
+      </div>
+
+      <div class="owner-catalog-form-grid">
+        <label class="owner-catalog-form-wide">
+          <span>{{ "Unit name" if catalog_type == "unit" else catalog_label ~ " name" }} <b aria-hidden="true">*</b></span>
+          <input
+            name="name"
+            maxlength="{{ 50 if catalog_type == 'unit' else 150 }}"
+            required
+            value="{{ form_values.get('name', '') }}"
+            autocomplete="off"
+          />
+        </label>
+
+        {% if catalog_type == "unit" %}
+          <label>
+            <span>Abbreviation <b aria-hidden="true">*</b></span>
+            <input
+              name="abbreviation"
+              maxlength="20"
+              required
+              value="{{ form_values.get('abbreviation', '') }}"
+              placeholder="e.g. kg"
+            />
+          </label>
+          <label>
+            <span>Measurement type <b aria-hidden="true">*</b></span>
+            <input
+              name="measurement_type"
+              maxlength="50"
+              required
+              value="{{ form_values.get('measurement_type', '') }}"
+              placeholder="e.g. weight"
+            />
+          </label>
+          <label>
+            <span>Conversion value <b aria-hidden="true">*</b></span>
+            <input
+              name="conversion_value"
+              type="number"
+              min="0.0001"
+              max="999999.9999"
+              step="0.0001"
+              required
+              value="{{ form_values.get('conversion_value', '1.0000') }}"
+            />
+          </label>
+        {% else %}
+          <label class="owner-catalog-form-wide">
+            <span>Description <small>(optional)</small></span>
+            <textarea
+              name="description"
+              rows="4"
+              maxlength="2000"
+              placeholder="Add helpful details for store staff..."
+            >{{ form_values.get('description', '') }}</textarea>
+          </label>
+        {% endif %}
+
+        <label>
+          <span>Status</span>
+          <select name="status">
+            <option value="active" {% if form_values.get('status', 'active') == 'active' %}selected{% endif %}>Active</option>
+            <option value="inactive" {% if form_values.get('status') == 'inactive' %}selected{% endif %}>Inactive</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="owner-catalog-form-footer">
+        <span>* Required fields</span>
+        <div>
+          <a href="{{ url_for('owner.categories') }}">Cancel</a>
+          <button type="submit">{{ "Save changes" if item else "Add " ~ catalog_label|lower }}</button>
+        </div>
+      </div>
+    </form>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,383 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Prices{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_prices.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-prices-page">
+  <div class="owner-prices-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Prices</p>
+      <h1>Prices</h1>
+      <p class="owner-page-description">Review retail prices and track every update.</p>
+    </div>
+    <a
+      class="owner-prices-update-button"
+      href="{{ url_for('owner.prices', update_price=1, q=search_term or none, view='all' if show_all else none, page=page if show_all else none) }}"
+      data-open-price-dialog
+    >
+      <i data-lucide="tag"></i><span>Update price</span>
+    </a>
+  </div>
+
+  <section class="owner-price-stat-grid" aria-label="Price overview">
+    <article class="owner-price-stat-card">
+      <span class="owner-price-stat-icon is-violet"><i data-lucide="package-check"></i></span>
+      <div>
+        <p>Priced products</p>
+        <strong>{{ priced_product_count }}</strong>
+        <small>Active products in your store</small>
+      </div>
+    </article>
+    <article class="owner-price-stat-card">
+      <span class="owner-price-stat-icon is-blue"><i data-lucide="calendar-clock"></i></span>
+      <div>
+        <p>Updated this month</p>
+        <strong>{{ updated_this_month }}</strong>
+        <small>{{ updated_month_caption }}</small>
+      </div>
+    </article>
+    <article class="owner-price-stat-card">
+      <span class="owner-price-stat-icon is-green"><i data-lucide="chart-no-axes-combined"></i></span>
+      <div>
+        <p>Average price change</p>
+        {% if average_price_change > 0 %}
+          <strong class="is-increase">+{{ "{:,.2f}".format(average_price_change) }}%</strong>
+        {% elif average_price_change < 0 %}
+          <strong class="is-decrease">{{ "{:,.2f}".format(average_price_change) }}%</strong>
+        {% else %}
+          <strong>—</strong>
+        {% endif %}
+        <small>
+          {% if updated_this_month %}Average change for updates this month{% else %}No updates recorded this month{% endif %}
+        </small>
+      </div>
+    </article>
+    <article class="owner-price-stat-card">
+      <span class="owner-price-stat-icon is-amber"><i data-lucide="history"></i></span>
+      <div>
+        <p>Price records</p>
+        <strong>{{ price_record_count }}</strong>
+        <small>Saved price changes</small>
+      </div>
+    </article>
+  </section>
+
+  <section class="owner-prices-card" aria-labelledby="ownerRetailPricesTitle">
+    <div class="owner-prices-card-heading">
+      <div>
+        <h2 id="ownerRetailPricesTitle">Retail prices</h2>
+        <p>
+          {% if show_all %}
+            Showing {{ filtered_product_count }} matching active products
+          {% else %}
+            A quick look at your latest product prices
+          {% endif %}
+        </p>
+      </div>
+      {% if not show_all %}
+        <a href="{{ url_for('owner.prices', q=search_term or none, view='all') }}">View all</a>
+      {% else %}
+        <a href="{{ url_for('owner.prices', q=search_term or none) }}">Show recent</a>
+      {% endif %}
+    </div>
+
+    {% if price_rows %}
+      <div class="owner-prices-table-scroll">
+        <table class="owner-prices-table">
+          <thead>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col">SKU</th>
+              <th scope="col">Retail price</th>
+              <th scope="col">Last updated</th>
+              <th scope="col"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in price_rows %}
+              {% set product = row.product %}
+              <tr>
+                <td class="owner-price-product">
+                  {% if product.image_url %}
+                    <img
+                      src="{{ url_for('static', filename=product.image_url) }}"
+                      alt=""
+                      loading="lazy"
+                    />
+                  {% else %}
+                    <span class="owner-price-product-placeholder"><i data-lucide="package"></i></span>
+                  {% endif %}
+                  <span>
+                    <strong>{{ product.product_name }}</strong>
+                    <small>
+                      {{ product.specification }}
+                      {% if product.measurement_unit %}&middot; {{ product.measurement_unit.abbreviation }}{% endif %}
+                    </small>
+                  </span>
+                </td>
+                <td>{{ product.sku }}</td>
+                <td class="owner-price-amount">
+                  ₱{{ "{:,.2f}".format(product.retail_price) }}
+                  {% if product.measurement_unit %}
+                    <small>/ {{ product.measurement_unit.abbreviation }}</small>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if row.updated_at %}
+                    <time datetime="{{ row.updated_at.isoformat() }}">
+                      {{ row.updated_at.strftime("%d %b %Y, %I:%M %p").lstrip("0") }}
+                    </time>
+                  {% else %}
+                    <span class="owner-price-muted">Not recorded</span>
+                  {% endif %}
+                </td>
+                <td class="owner-price-row-action">
+                  <a href="{{ url_for(
+                    'owner.prices',
+                    edit_price=product.product_id,
+                    q=search_term or none,
+                    view='all' if show_all else none,
+                    page=page if show_all else none
+                  ) }}">Edit price</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="owner-prices-empty">
+        <i data-lucide="tag"></i>
+        <strong>{{ "No matching products" if search_term else "No active products yet" }}</strong>
+        <p>
+          {% if search_term %}
+            Try a different product name or SKU.
+          {% else %}
+            Add an active product to start managing retail prices.
+          {% endif %}
+        </p>
+        {% if not search_term %}
+          <a href="{{ url_for('owner.product_create') }}">Add a product</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  {% if show_all and filtered_product_count > 0 %}
+    <div class="owner-prices-pagination">
+      <p>
+        Showing {{ ((page - 1) * 10) + 1 }}–{{ ((page - 1) * 10) + price_rows|length }}
+        of {{ filtered_product_count }} products
+      </p>
+      <nav aria-label="Price list pages">
+        {% if page > 1 %}
+          <a href="{{ url_for('owner.prices', q=search_term or none, view='all', page=page - 1) }}" aria-label="Previous page">
+            <i data-lucide="chevron-left"></i>
+          </a>
+        {% endif %}
+        {% for page_number in page_numbers %}
+          <a
+            href="{{ url_for('owner.prices', q=search_term or none, view='all', page=page_number) }}"
+            class="{{ 'is-current' if page_number == page else '' }}"
+            {% if page_number == page %}aria-current="page"{% endif %}
+          >{{ page_number }}</a>
+        {% endfor %}
+        {% if page < total_pages %}
+          <a href="{{ url_for('owner.prices', q=search_term or none, view='all', page=page + 1) }}" aria-label="Next page">
+            <i data-lucide="chevron-right"></i>
+          </a>
+        {% endif %}
+      </nav>
+    </div>
+  {% endif %}
+
+  <section class="owner-prices-card owner-price-history-card" aria-labelledby="ownerPriceHistoryTitle">
+    <div class="owner-prices-card-heading">
+      <div>
+        <h2 id="ownerPriceHistoryTitle">Price update history</h2>
+        <p>A record of recent changes made to your product prices</p>
+      </div>
+    </div>
+    {% if price_history %}
+      <div class="owner-prices-table-scroll">
+        <table class="owner-prices-table owner-price-history-table">
+          <thead>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col">Previous price</th>
+              <th scope="col">New price</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Updated by</th>
+              <th scope="col">Date &amp; time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for record in price_history %}
+              <tr>
+                <td><strong>{{ record.product_name }}</strong></td>
+                <td>₱{{ "{:,.2f}".format(record.old_price) }}</td>
+                <td class="owner-price-amount">₱{{ "{:,.2f}".format(record.new_price) }}</td>
+                <td>{{ record.reason }}</td>
+                <td>{{ record.changed_by }}</td>
+                <td>
+                  {% if record.changed_at %}
+                    <time datetime="{{ record.changed_at.isoformat() }}">
+                      {{ record.changed_at.strftime("%d %b %Y, %I:%M %p").lstrip("0") }}
+                    </time>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="owner-prices-history-empty">
+        <i data-lucide="clock-3"></i>
+        <span>No price updates have been recorded yet.</span>
+      </div>
+    {% endif %}
+  </section>
+
+  <dialog
+    id="ownerPriceDialog"
+    class="owner-price-dialog"
+    aria-labelledby="ownerPriceDialogTitle"
+    data-auto-open="{{ 'true' if modal_open else 'false' }}"
+    data-return-url="{{ price_return_url }}"
+  >
+    <form method="post" action="{{ price_form_action }}" class="owner-price-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="owner-price-dialog-heading">
+        <div>
+          <h2 id="ownerPriceDialogTitle">Update retail price</h2>
+          <p>Every change is saved to price history.</p>
+        </div>
+        <a href="{{ price_return_url }}" class="owner-price-dialog-close" aria-label="Close dialog">
+          <i data-lucide="x"></i>
+        </a>
+      </div>
+      {% if price_form_errors %}
+        <div class="owner-price-form-errors" role="alert">
+          <strong>Please review the following:</strong>
+          <ul>
+            {% for error in price_form_errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+      <label class="owner-price-field">
+        <span>Product <b aria-hidden="true">*</b></span>
+        <select id="ownerPriceProduct" name="product_id" required>
+          <option value="">Select a product</option>
+          {% for product in products_for_picker %}
+            <option
+              value="{{ product.product_id }}"
+              data-current-price="{{ product.retail_price }}"
+              data-measurement-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
+              {% if price_form_values.product_id|string == product.product_id|string %}selected{% endif %}
+            >
+              {{ product.product_name }} &middot; {{ product.specification }}
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if not products_for_picker %}
+        <p class="owner-price-no-products">
+          There are no active products to update.
+          <a href="{{ url_for('owner.product_create') }}">Add a product</a> first.
+        </p>
+      {% endif %}
+      <div class="owner-price-field">
+        <span>Current price</span>
+        <output
+          id="ownerPriceCurrentPrice"
+          class="owner-price-current-price"
+          aria-live="polite"
+        >
+          {% if modal_product %}
+            ₱{{ "{:,.2f}".format(modal_product.retail_price) }}
+            {% if modal_product.measurement_unit %}
+              / {{ modal_product.measurement_unit.abbreviation }}
+            {% endif %}
+          {% else %}
+            Select a product to see its current price.
+          {% endif %}
+        </output>
+      </div>
+      <label class="owner-price-field">
+        <span>New retail price <b aria-hidden="true">*</b></span>
+        <span class="owner-price-input-wrap">
+          <span aria-hidden="true">₱</span>
+          <input
+            type="number"
+            name="retail_price"
+            min="0"
+            max="9999999999.99"
+            step="0.01"
+            value="{{ price_form_values.retail_price }}"
+            placeholder="0.00"
+            required
+          />
+        </span>
+      </label>
+      <label class="owner-price-field">
+        <span>Reason for change <small>(optional)</small></span>
+        <textarea
+          name="reason"
+          maxlength="255"
+          rows="3"
+          placeholder="e.g. Supplier cost adjustment"
+        >{{ price_form_values.reason }}</textarea>
+      </label>
+      <div class="owner-price-form-actions">
+        <button type="submit" {% if not products_for_picker %}disabled{% endif %}>
+          Save price change
+        </button>
+      </div>
+      <p class="owner-price-impact-note">
+        <i data-lucide="info"></i>
+        <span>Applies to new orders and quotations only</span>
+      </p>
+    </form>
+  </dialog>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    (() => {
+      const dialog = document.getElementById("ownerPriceDialog");
+      if (!dialog) return;
+      if (dialog.dataset.autoOpen === "true") dialog.showModal();
+      const productSelect = document.getElementById("ownerPriceProduct");
+      const currentPrice = document.getElementById("ownerPriceCurrentPrice");
+      const openPriceButton = document.querySelector("[data-open-price-dialog]");
+      const updateCurrentPrice = () => {
+        const option = productSelect.selectedOptions[0];
+        const rawPrice = option?.dataset.currentPrice;
+        if (!rawPrice) {
+          currentPrice.textContent = "Select a product to see its current price.";
+          return;
+        }
+        const amount = Number(rawPrice).toLocaleString("en-PH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+        const unit = option.dataset.measurementUnit;
+        currentPrice.textContent = `₱${amount}${unit ? ` / ${unit}` : ""}`;
+      };
+      productSelect.addEventListener("change", updateCurrentPrice);
+      openPriceButton.addEventListener("click", (event) => {
+        event.preventDefault();
+        dialog.showModal();
+      });
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) window.location.assign(dialog.dataset.returnUrl);
+      });
+    })();
+  </script>
+{% endblock %}
