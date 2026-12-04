@@ -90,7 +90,7 @@
           <span><strong>{{ "%02d"|format(low_stock_count) }} products running low</strong><small>Review your inventory</small></span>
           <i data-lucide="arrow-up-right"></i>
         </a>
-        <a class="owner-attention-item" id="quotations" href="#quotations">
+        <a class="owner-attention-item" href="{{ url_for('owner.quotations') }}">
           <span><strong>{{ "%02d"|format(pending_quotations_count) }} quotation requests</strong><small>Review pending requests</small></span>
           <i data-lucide="arrow-up-right"></i>
         </a>

@@ -1,0 +1,384 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}{{ "New quotation" if is_new_quotation else "Edit quotation" if quotation.status == "draft" else "Prepare quotation" }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_quotation_prepare.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-quotation-prepare-page">
+  <div class="owner-quotation-prepare-heading">
+    <div>
+      <nav class="owner-quotation-breadcrumb" aria-label="Breadcrumb">
+        <a href="{{ url_for('owner.quotations') }}">Quotations</a>
+        <span aria-hidden="true">/</span>
+        <span>{{ "New quotation" if is_new_quotation else quotation.quotation_number }}</span>
+        <span aria-hidden="true">/</span>
+        <span>{{ "Create quotation" if is_new_quotation else "Edit draft" if quotation.status == "draft" else "Prepare response" }}</span>
+      </nav>
+      <div class="owner-quotation-title-line">
+        <div>
+          <h1>{{ "New quotation" if is_new_quotation else "Edit quotation" if quotation.status == "draft" else "Prepare quotation" }}</h1>
+          <p>
+            {% if is_new_quotation %}
+              Create a formal material quotation for your customer.
+            {% elif quotation.status == "draft" %}
+              {{ quotation.quotation_number }} · Update this draft before sending.
+            {% else %}
+              {{ quotation.quotation_number }} · Prepare quotation.
+            {% endif %}
+          </p>
+        </div>
+        {% if not is_new_quotation %}
+          <span class="owner-quotation-preparing-badge">
+            {{ "Draft - Not sent" if quotation.status == "draft" else "Preparing" }}
+          </span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if errors %}
+    <div class="owner-quotation-form-errors" role="alert">
+      <strong>Please review the following:</strong>
+      <ul>
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form
+    id="ownerQuotationPrepareForm"
+    class="owner-quotation-prepare-form"
+    method="post"
+    action="{{ url_for('owner.quotation_prepare') if is_new_quotation else url_for('owner.quotation_prepare', quotation_id=quotation.quotation_id) }}"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="owner-quotation-prepare-main">
+      <section class="owner-quotation-form-card" aria-labelledby="ownerQuotationDetailsTitle">
+        <div class="owner-quotation-card-heading">
+          <h2 id="ownerQuotationDetailsTitle">Quotation details</h2>
+          <span>* Required fields</span>
+        </div>
+        <div class="owner-quotation-details-grid">
+          <label class="owner-quotation-field owner-quotation-customer-field">
+            <span>Customer <b aria-hidden="true">*</b></span>
+            <span class="owner-quotation-customer-control">
+              <select name="customer_id" id="ownerQuotationCustomer">
+                <option value="">Select a customer</option>
+                {% for customer in customers %}
+                  <option
+                    value="{{ customer.id }}"
+                    data-name="{{ customer.full_name }}"
+                    data-phone="{{ customer.phone or '' }}"
+                    data-email="{{ customer.email }}"
+                    {% if form_values.customer_id|string == customer.id|string %}selected{% endif %}
+                  >{{ customer.full_name }}</option>
+                {% endfor %}
+              </select>
+              <button type="button" class="owner-quotation-text-action" data-add-customer>+ Add new customer</button>
+            </span>
+          </label>
+          <label class="owner-quotation-field owner-quotation-project-field">
+            <span>Project name <b aria-hidden="true">*</b></span>
+            <input name="project_name" value="{{ form_values.project_name }}" maxlength="150" required />
+          </label>
+          <label class="owner-quotation-field">
+            <span>Customer name <b aria-hidden="true">*</b></span>
+            <input id="ownerQuotationCustomerName" name="customer_name" value="{{ form_values.customer_name }}" maxlength="150" required />
+          </label>
+          <label class="owner-quotation-field">
+            <span>Contact number <b aria-hidden="true">*</b></span>
+            <input id="ownerQuotationContact" name="contact_number" value="{{ form_values.contact_number }}" maxlength="50" required />
+          </label>
+          <label class="owner-quotation-field">
+            <span>Email address</span>
+            <input id="ownerQuotationEmail" type="email" name="email_address" value="{{ form_values.email_address }}" maxlength="150" />
+          </label>
+          <fieldset class="owner-quotation-field owner-quotation-fulfillment">
+            <legend>Fulfillment method <b aria-hidden="true">*</b></legend>
+            <div class="owner-quotation-segmented">
+              <label>
+                <input type="radio" name="fulfillment_method" value="delivery" {% if form_values.fulfillment_method == "delivery" %}checked{% endif %} required />
+                <span>Delivery</span>
+              </label>
+              <label>
+                <input type="radio" name="fulfillment_method" value="pickup" {% if form_values.fulfillment_method == "pickup" %}checked{% endif %} />
+                <span>Pickup</span>
+              </label>
+            </div>
+          </fieldset>
+          <label class="owner-quotation-field owner-quotation-validity-field">
+            <span>Quotation validity date <b aria-hidden="true">*</b></span>
+            <input type="date" name="valid_until" id="ownerQuotationValidity" value="{{ form_values.valid_until }}" required />
+          </label>
+          <label class="owner-quotation-field owner-quotation-address-field" data-delivery-address-field>
+            <span>Delivery address <b aria-hidden="true">*</b></span>
+            <textarea id="ownerQuotationAddress" name="delivery_address" maxlength="1000" rows="2">{{ form_values.delivery_address }}</textarea>
+          </label>
+          <label class="owner-quotation-field owner-quotation-message-field">
+            <span>Message to customer</span>
+            <textarea name="message_to_customer" maxlength="2000" rows="2">{{ form_values.message_to_customer }}</textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="owner-quotation-form-card owner-quotation-materials-card" aria-labelledby="ownerQuotationMaterialsTitle">
+        <div class="owner-quotation-card-heading">
+          <h2 id="ownerQuotationMaterialsTitle">Materials</h2>
+          <span><span data-material-count>{{ item_values|length }}</span> material lines</span>
+        </div>
+        {% if not products %}
+          <p class="owner-quotation-no-products">
+            No active products are available to quote.
+            <a href="{{ url_for('owner.products') }}">Add a product</a> first.
+          </p>
+        {% endif %}
+        <div class="owner-quotation-materials-scroll">
+          <table class="owner-quotation-materials-table">
+            <thead>
+              <tr>
+                <th scope="col">Product name</th>
+                <th scope="col">Specification</th>
+                <th scope="col">Quantity</th>
+                <th scope="col">Unit</th>
+                <th scope="col">Unit price (₱)</th>
+                <th scope="col">Line total</th>
+                <th scope="col"><span class="sr-only">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody id="ownerQuotationMaterials">
+              {% for item in item_values %}
+                <tr data-material-row>
+                  <td>
+                    <input type="hidden" name="item_id[]" value="{{ item.item_id }}" />
+                    <select name="product_id[]" data-material-product required aria-label="Product name">
+                      <option value="">Select a product</option>
+                      {% for product in products %}
+                        <option
+                          value="{{ product.product_id }}"
+                          data-name="{{ product.product_name }}"
+                          data-specification="{{ product.specification }}"
+                          data-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
+                          data-price="{{ "%.2f"|format(product.retail_price) }}"
+                          {% if item.product_id|string == product.product_id|string %}selected{% endif %}
+                        >{{ product.product_name }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td><input class="owner-quotation-specification" value="{{ item.specification }}" readonly aria-label="Specification" /></td>
+                  <td><input name="quantity[]" type="number" min="1" step="1" value="{{ item.quantity }}" required aria-label="Quantity" data-material-quantity /></td>
+                  <td>
+                    <select name="unit[]" data-material-unit required aria-label="Unit">
+                      {% if item.unit and item.unit not in unit_options %}
+                        <option value="{{ item.unit }}" selected>{{ item.unit }}</option>
+                      {% endif %}
+                      {% for unit in unit_options %}
+                        <option value="{{ unit }}" {% if item.unit == unit %}selected{% endif %}>{{ unit }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td><input name="unit_price[]" type="number" min="0" max="9999999999.99" step="0.01" value="{{ item.unit_price }}" required aria-label="Unit price" data-material-price /></td>
+                  <td class="owner-quotation-line-total" data-line-total>₱0.00</td>
+                  <td><button class="owner-quotation-remove-material" type="button" aria-label="Remove material" data-remove-material><i data-lucide="x"></i></button></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="owner-quotation-materials-footer">
+          <button type="button" class="owner-quotation-add-material" data-add-material><i data-lucide="plus"></i> Add material</button>
+          <span>Amounts are shown in Philippine Peso (₱).</span>
+        </div>
+      </section>
+    </div>
+
+    <aside class="owner-quotation-prepare-aside" aria-label="Quotation totals and delivery">
+      <section class="owner-quotation-summary-card" aria-labelledby="ownerQuotationSummaryTitle">
+        <div class="owner-quotation-card-heading">
+          <h2 id="ownerQuotationSummaryTitle">Quotation summary</h2>
+        </div>
+        <p class="owner-quotation-summary-caption"><span data-summary-item-count>{{ item_values|length }}</span> material lines · Philippine Peso (PHP)</p>
+        <dl class="owner-quotation-totals">
+          <div><dt>Subtotal</dt><dd id="ownerQuotationSubtotal">₱0.00</dd></div>
+          <div>
+            <dt><label for="ownerQuotationDeliveryFee">Delivery fee</label></dt>
+            <dd><span class="owner-quotation-currency-input">₱<input type="number" id="ownerQuotationDeliveryFee" name="delivery_fee" min="0" max="9999999999.99" step="0.01" value="{{ form_values.delivery_fee }}" /></span></dd>
+          </div>
+          <div>
+            <dt><label for="ownerQuotationDiscount">Discount</label></dt>
+            <dd><span class="owner-quotation-currency-input">₱<input type="number" id="ownerQuotationDiscount" name="discount" min="0" max="9999999999.99" step="0.01" value="{{ form_values.discount }}" /></span></dd>
+          </div>
+        </dl>
+        <div class="owner-quotation-grand-total">
+          <span>Quotation total</span>
+          <strong id="ownerQuotationTotal">₱0.00</strong>
+        </div>
+        <p class="owner-quotation-validity-note">
+          Valid until <strong data-validity-label>{{ validity_display }}</strong><br />
+          Review all details before sending.
+        </p>
+      </section>
+
+      <section class="owner-quotation-delivery-card" aria-labelledby="ownerQuotationDeliveryTitle">
+        <div class="owner-quotation-card-heading">
+          <h2 id="ownerQuotationDeliveryTitle">Delivery details</h2>
+          <span class="owner-quotation-method-badge" data-method-label>{{ form_values.fulfillment_method|title }}</span>
+        </div>
+        <strong data-delivery-customer>{{ form_values.customer_name or "Customer name" }}</strong>
+        <span data-delivery-contact>{{ form_values.contact_number or "Contact number" }}</span>
+        <p data-delivery-address>{{ form_values.delivery_address or "Delivery address will appear here." }}</p>
+        <small>Delivery fee included in quotation total.</small>
+      </section>
+    </aside>
+
+    <div class="owner-quotation-form-actions">
+      <a href="{{ url_for('owner.quotations') }}" class="owner-quotation-cancel-button">Cancel</a>
+      <button type="submit" class="owner-quotation-save-button" name="action" value="save_draft">Save Draft</button>
+      <button type="submit" class="owner-quotation-send-button" name="action" value="send">{{ "Update & Send" if not is_new_quotation and quotation.status == "draft" else "Send Quotation" }}</button>
+    </div>
+  </form>
+</div>
+
+<template id="ownerQuotationMaterialTemplate">
+  <tr data-material-row>
+    <td>
+      <input type="hidden" name="item_id[]" value="" />
+      <select name="product_id[]" data-material-product required aria-label="Product name">
+        <option value="">Select a product</option>
+        {% for product in products %}
+          <option
+            value="{{ product.product_id }}"
+            data-name="{{ product.product_name }}"
+            data-specification="{{ product.specification }}"
+            data-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
+            data-price="{{ "%.2f"|format(product.retail_price) }}"
+          >{{ product.product_name }}</option>
+        {% endfor %}
+      </select>
+    </td>
+    <td><input class="owner-quotation-specification" value="" readonly aria-label="Specification" /></td>
+    <td><input name="quantity[]" type="number" min="1" step="1" value="1" required aria-label="Quantity" data-material-quantity /></td>
+    <td>
+      <select name="unit[]" data-material-unit required aria-label="Unit">
+        {% for unit in unit_options %}<option value="{{ unit }}">{{ unit }}</option>{% endfor %}
+      </select>
+    </td>
+    <td><input name="unit_price[]" type="number" min="0" max="9999999999.99" step="0.01" value="" required aria-label="Unit price" data-material-price /></td>
+    <td class="owner-quotation-line-total" data-line-total>₱0.00</td>
+    <td><button class="owner-quotation-remove-material" type="button" aria-label="Remove material" data-remove-material><i data-lucide="x"></i></button></td>
+  </tr>
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (() => {
+    const form = document.getElementById("ownerQuotationPrepareForm");
+    const materials = document.getElementById("ownerQuotationMaterials");
+    const materialTemplate = document.getElementById("ownerQuotationMaterialTemplate");
+    const currency = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
+    const moneyValue = (selector) => Number(document.querySelector(selector).value || 0);
+
+    const updateSummary = () => {
+      let subtotal = 0;
+      const rows = [...materials.querySelectorAll("[data-material-row]")];
+      rows.forEach((row) => {
+        const quantity = Number(row.querySelector("[data-material-quantity]").value || 0);
+        const price = Number(row.querySelector("[data-material-price]").value || 0);
+        const lineTotal = Math.max(0, quantity * price);
+        subtotal += lineTotal;
+        row.querySelector("[data-line-total]").textContent = currency.format(lineTotal);
+      });
+      const deliveryFee = moneyValue("#ownerQuotationDeliveryFee");
+      const discount = moneyValue("#ownerQuotationDiscount");
+      document.getElementById("ownerQuotationSubtotal").textContent = currency.format(subtotal);
+      document.getElementById("ownerQuotationTotal").textContent = currency.format(Math.max(0, subtotal + deliveryFee - discount));
+      document.querySelector("[data-material-count]").textContent = rows.length;
+      document.querySelector("[data-summary-item-count]").textContent = rows.length;
+    };
+
+    const updateDeliveryCard = () => {
+      const customerName = document.getElementById("ownerQuotationCustomerName").value.trim();
+      const contact = document.getElementById("ownerQuotationContact").value.trim();
+      const address = document.getElementById("ownerQuotationAddress").value.trim();
+      const method = form.querySelector('input[name="fulfillment_method"]:checked')?.value || "delivery";
+      document.querySelector("[data-delivery-customer]").textContent = customerName || "Customer name";
+      document.querySelector("[data-delivery-contact]").textContent = contact || "Contact number";
+      document.querySelector("[data-delivery-address]").textContent = address || (method === "pickup" ? "Customer pickup" : "Delivery address will appear here.");
+      document.querySelector("[data-method-label]").textContent = method === "pickup" ? "Pickup" : "Delivery";
+      document.querySelector("[data-delivery-address-field]").hidden = method === "pickup";
+      document.getElementById("ownerQuotationAddress").required = method === "delivery";
+    };
+
+    materials.addEventListener("input", updateSummary);
+    materials.addEventListener("change", (event) => {
+      const productSelect = event.target.closest("[data-material-product]");
+      if (productSelect) {
+        const option = productSelect.selectedOptions[0];
+        const row = productSelect.closest("[data-material-row]");
+        row.querySelector(".owner-quotation-specification").value = option.dataset.specification || "";
+        const unitSelect = row.querySelector("[data-material-unit]");
+        const unit = option.dataset.unit || "";
+        if (unit && ![...unitSelect.options].some((unitOption) => unitOption.value === unit)) {
+          unitSelect.add(new Option(unit, unit));
+        }
+        if (unit) unitSelect.value = unit;
+        row.querySelector("[data-material-price]").value = option.dataset.price || "";
+      }
+      updateSummary();
+    });
+    materials.addEventListener("click", (event) => {
+      const removeButton = event.target.closest("[data-remove-material]");
+      if (removeButton) {
+        removeButton.closest("[data-material-row]").remove();
+        updateSummary();
+      }
+    });
+    document.querySelector("[data-add-material]").addEventListener("click", () => {
+      materials.append(materialTemplate.content.cloneNode(true));
+      if (window.lucide) lucide.createIcons();
+      updateSummary();
+    });
+    document.querySelector("[data-add-customer]").addEventListener("click", () => {
+      document.getElementById("ownerQuotationCustomer").value = "";
+      document.getElementById("ownerQuotationCustomerName").value = "";
+      document.getElementById("ownerQuotationContact").value = "";
+      document.getElementById("ownerQuotationEmail").value = "";
+      document.getElementById("ownerQuotationAddress").value = "";
+      updateDeliveryCard();
+    });
+    document.getElementById("ownerQuotationCustomer").addEventListener("change", (event) => {
+      const option = event.target.selectedOptions[0];
+      if (!option.value) {
+        document.getElementById("ownerQuotationCustomerName").value = "";
+        document.getElementById("ownerQuotationContact").value = "";
+        document.getElementById("ownerQuotationEmail").value = "";
+        document.getElementById("ownerQuotationAddress").value = "";
+        updateDeliveryCard();
+        return;
+      }
+      document.getElementById("ownerQuotationCustomerName").value = option.dataset.name || "";
+      document.getElementById("ownerQuotationContact").value = option.dataset.phone || "";
+      document.getElementById("ownerQuotationEmail").value = option.dataset.email || "";
+      updateDeliveryCard();
+    });
+    form.addEventListener("input", (event) => {
+      if (event.target.matches("#ownerQuotationDeliveryFee, #ownerQuotationDiscount")) updateSummary();
+      if (event.target.matches("#ownerQuotationValidity")) {
+        const validityDate = event.target.value ? new Date(`${event.target.value}T00:00:00`) : null;
+        document.querySelector("[data-validity-label]").textContent = validityDate
+          ? validityDate.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+          : "Not set";
+      }
+      if (event.target.matches("#ownerQuotationCustomerName, #ownerQuotationContact, #ownerQuotationAddress")) updateDeliveryCard();
+    });
+    form.addEventListener("change", (event) => {
+      if (event.target.name === "fulfillment_method") updateDeliveryCard();
+    });
+    updateSummary();
+    updateDeliveryCard();
+  })();
+</script>
+{% endblock %}
