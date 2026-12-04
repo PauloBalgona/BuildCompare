@@ -54,6 +54,7 @@ def test_owner_dashboard_renders_database_empty_states(app, client):
         b'class="owner-nav-item is-active" aria-current="page">\n'
         b'          <i data-lucide="package"></i><span>Products</span>'
     ) in response.data
+    assert b'href="/owner/products"' in response.data
     assert (
         b'<form method="POST" action="/auth/logout" class="owner-logout-form">'
         in response.data

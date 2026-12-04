@@ -1,0 +1,472 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}{{ "Edit product" if product else "Add product" }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_products.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-products-page">
+  <div class="owner-products-heading">
+    <div>
+      <p class="owner-eyebrow">
+        <a href="{{ url_for('owner.products') }}">Workspace</a> /
+        <a href="{{ url_for('owner.products') }}">Products</a> /
+        {{ "Edit product" if product else "Add product" }}
+      </p>
+      <h1>{{ "Edit product" if product else "Add product" }}</h1>
+      <p class="owner-page-description">
+        {{ "Update your product details, pricing, and inventory." if product else "Create a new product and make it available in your store catalog." }}
+      </p>
+    </div>
+    <a class="owner-products-back" href="{{ url_for('owner.products') }}">Back to products</a>
+  </div>
+
+  {% if errors %}
+    <div class="owner-product-errors" role="alert">
+      <strong>Please review the following:</strong>
+      <ul>
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="owner-product-form-layout">
+    <aside class="owner-product-preview-column">
+      <section class="owner-product-image-card">
+        {% set original_image_visible = product and product.image_url and form_values.get('remove_image', '0') != '1' %}
+        <div>
+          <h2>Product image</h2>
+          <p>{{ "Current product photo" if original_image_visible else "Upload a product photo." }}</p>
+        </div>
+        <div class="owner-product-upload-preview">
+          {% if product and product.image_url %}
+            <img
+              id="productImagePreview"
+              src="{{ url_for('static', filename=product.image_url) }}"
+              alt="Product image preview"
+              {% if not original_image_visible %}hidden{% endif %}
+            />
+            <i data-lucide="image" {% if original_image_visible %}hidden{% endif %}></i>
+          {% else %}
+            <img id="productImagePreview" alt="Product image preview" hidden />
+            <i data-lucide="cloud-upload"></i>
+          {% endif %}
+        </div>
+        <input
+          id="productImageInput"
+          class="owner-product-image-input"
+          type="file"
+          name="image"
+          accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+        />
+        <input
+          id="removeProductImage"
+          type="hidden"
+          name="remove_image"
+          value="{{ form_values.get('remove_image', '0') }}"
+        />
+        <div class="owner-product-image-actions">
+          <label id="productImageChooseLabel" for="productImageInput" class="owner-product-image-choose">
+            {{ "Replace image" if original_image_visible else "Choose image" }}
+          </label>
+          <button
+            type="button"
+            id="cancelProductImage"
+            {% if original_image_visible %}class="is-danger"{% endif %}
+          >
+            {% if original_image_visible %}
+              Remove
+            {% elif product and product.image_url and form_values.get('remove_image', '0') == '1' %}
+              Undo remove
+            {% else %}
+              Cancel
+            {% endif %}
+          </button>
+        </div>
+        <p class="owner-product-image-help">JPG or PNG &middot; Up to 5 MB &middot; 1:1 recommended</p>
+      </section>
+
+      <section class="owner-product-preview-card" aria-label="Product preview">
+        <div>
+          <h2>Product preview</h2>
+          <p>How this item appears in your catalog.</p>
+        </div>
+        <div class="owner-product-preview-image">
+          {% if product and product.image_url %}
+            <img
+              id="productCardImage"
+              src="{{ url_for('static', filename=product.image_url) }}"
+              alt=""
+            />
+            <i data-lucide="package" hidden></i>
+          {% else %}
+            <img id="productCardImage" alt="" hidden />
+            <i data-lucide="package"></i>
+          {% endif %}
+        </div>
+        <strong id="productPreviewName">
+          {{ form_values.get('product_name') or "Product name" }}
+        </strong>
+        <span id="productPreviewSpecification">
+          {{ form_values.get('specification') or "Product specification" }}
+        </span>
+        <div class="owner-product-preview-price">
+          <strong id="productPreviewPrice">₱{{ form_values.get('retail_price', '0.00') }}</strong>
+          <span id="productPreviewUnit">
+            {% for unit in measurement_units %}
+              {% if form_values.get('measurement_unit_id', '')|string == unit.unit_id|string %}
+                / {{ unit.abbreviation }}
+              {% endif %}
+            {% endfor %}
+          </span>
+          <span id="productPreviewAvailability" class="is-{{ availability|lower|replace(' ', '-') }}">
+            {{ availability }}
+          </span>
+        </div>
+        <small id="productPreviewQuantity">
+          {{ form_values.get('stock_quantity', '0') }} available
+        </small>
+      </section>
+    </aside>
+
+    <form class="owner-product-form" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="owner-product-section-heading">
+        <div>
+          <h2>Product details</h2>
+          <p>Add clear information so customers can compare the right materials.</p>
+        </div>
+        {% if product %}
+          <span class="owner-product-updated">Last updated {{ product_updated_at }}</span>
+        {% else %}
+          <span class="owner-product-status-pill is-{{ form_values.get('product_status', 'active') }}">
+            {{ form_values.get('product_status', 'active')|title }}
+          </span>
+        {% endif %}
+      </div>
+
+      <div class="owner-product-form-grid">
+        <label>
+          <span>Product name <b aria-hidden="true">*</b></span>
+          <input
+            id="productNameInput"
+            name="product_name"
+            maxlength="150"
+            required
+            value="{{ form_values.get('product_name', '') }}"
+            autocomplete="off"
+          />
+        </label>
+        <label>
+          <span>Brand <small>(optional)</small></span>
+          <input
+            name="brand"
+            maxlength="100"
+            value="{{ form_values.get('brand', '') }}"
+            placeholder="e.g. Republic"
+            autocomplete="off"
+          />
+        </label>
+        <label>
+          <span>Category{% if categories %} <b aria-hidden="true">*</b>{% else %} <small>(optional until configured)</small>{% endif %}</span>
+          <select
+            name="category_id"
+            {% if categories %}required{% endif %}
+          >
+            <option value="">Uncategorized</option>
+            {% for category in categories %}
+              <option
+                value="{{ category.category_id }}"
+                {% if form_values.get('category_id', '')|string == category.category_id|string %}
+                  selected
+                {% endif %}
+              >
+                {{ category.category_name }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Classification <small>(optional)</small></span>
+          <select name="classification_id">
+            <option value="">Select classification</option>
+            {% for classification in classifications %}
+              <option
+                value="{{ classification.classification_id }}"
+                {% if form_values.get('classification_id', '')|string == classification.classification_id|string %}
+                  selected
+                {% endif %}
+              >
+                {{ classification.classification_name }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Specification / variant <b aria-hidden="true">*</b></span>
+          <input
+            id="productSpecificationInput"
+            name="specification"
+            maxlength="150"
+            required
+            value="{{ form_values.get('specification', '') }}"
+            placeholder="e.g. 40 kg bag"
+          />
+        </label>
+        <label>
+          <span>Measurement unit{% if measurement_units %} <b aria-hidden="true">*</b>{% else %} <small>(optional until configured)</small>{% endif %}</span>
+          <select
+            id="productUnitInput"
+            name="measurement_unit_id"
+            {% if measurement_units %}required{% endif %}
+          >
+            <option value="">Select unit</option>
+            {% for unit in measurement_units %}
+              <option
+                value="{{ unit.unit_id }}"
+                data-abbreviation="{{ unit.abbreviation }}"
+                {% if form_values.get('measurement_unit_id', '')|string == unit.unit_id|string %}
+                  selected
+                {% endif %}
+              >
+                {{ unit.unit_name }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="owner-product-form-wide">
+          <span>Description</span>
+          <textarea
+            name="description"
+            rows="3"
+            maxlength="4000"
+            placeholder="Describe the product, its uses, and any important material details..."
+          >{{ form_values.get('description', '') }}</textarea>
+        </label>
+      </div>
+
+      <div class="owner-product-section-heading owner-product-pricing-heading">
+        <div>
+          <h2>Pricing &amp; inventory</h2>
+        </div>
+        <span>Prices are shown in Philippine Peso (₱).</span>
+      </div>
+      <div class="owner-product-form-grid">
+        <label>
+          <span>Retail price <b aria-hidden="true">*</b></span>
+          <input
+            id="productPriceInput"
+            name="retail_price"
+            type="number"
+            min="0"
+            max="9999999999.99"
+            step="0.01"
+            required
+            value="{{ form_values.get('retail_price', '0.00') }}"
+          />
+        </label>
+        <label>
+          <span>Stock quantity <b aria-hidden="true">*</b></span>
+          <input
+            id="productStockInput"
+            name="stock_quantity"
+            type="number"
+            min="0"
+            step="1"
+            required
+            value="{{ form_values.get('stock_quantity', '0') }}"
+          />
+        </label>
+        <label>
+          <span>Low-stock threshold</span>
+          <input
+            id="productThresholdInput"
+            name="low_stock_threshold"
+            type="number"
+            min="0"
+            step="1"
+            value="{{ form_values.get('low_stock_threshold', '10') }}"
+          />
+        </label>
+        <label>
+          <span>Availability</span>
+          <span id="productAvailabilityField" class="owner-product-availability">
+            <i data-lucide="check"></i>
+            <span id="productAvailabilityText">{{ availability }}</span>
+            <small>Calculated from stock.</small>
+          </span>
+        </label>
+        <label>
+          <span>SKU <small>(optional)</small></span>
+          <input
+            name="sku"
+            maxlength="50"
+            value="{{ form_values.get('sku', '') }}"
+            placeholder="Auto-generated when saved"
+            autocomplete="off"
+          />
+        </label>
+        <label>
+          <span>Product status</span>
+          <select id="productStatusInput" name="product_status">
+            <option
+              value="active"
+              {% if form_values.get('product_status') == 'active' %}selected{% endif %}
+            >Active</option>
+            <option
+              value="draft"
+              {% if form_values.get('product_status') == 'draft' %}selected{% endif %}
+            >Draft</option>
+            <option
+              value="inactive"
+              {% if form_values.get('product_status') == 'inactive' %}selected{% endif %}
+            >Inactive</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="owner-product-form-footer">
+        <span>* Required fields</span>
+        <div class="owner-product-form-actions">
+          <a href="{{ url_for('owner.products') }}">Cancel</a>
+          <button type="submit">{{ "Save changes" if product else "Add product" }}</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    (() => {
+      const form = document.querySelector('.owner-product-form');
+      const imageInput = document.getElementById('productImageInput');
+      const imagePreview = document.getElementById('productImagePreview');
+      const cardImage = document.getElementById('productCardImage');
+      const removeImageInput = document.getElementById('removeProductImage');
+      const imageChooseLabel = document.getElementById('productImageChooseLabel');
+      const imageActionButton = document.getElementById('cancelProductImage');
+      const imagePlaceholder = imagePreview.nextElementSibling;
+      const cardPlaceholder = cardImage.nextElementSibling;
+      const originalImage = imagePreview.getAttribute('src') || '';
+      let originalImageRemoved = removeImageInput.value === '1';
+      let temporaryImageUrl = '';
+
+      function showProductImage(source) {
+        imagePreview.src = source;
+        imagePreview.hidden = false;
+        imagePlaceholder.hidden = true;
+        cardImage.src = source;
+        cardImage.hidden = false;
+        cardPlaceholder.hidden = true;
+      }
+
+      function hideProductImage() {
+        imagePreview.hidden = true;
+        imagePlaceholder.hidden = false;
+        cardImage.hidden = true;
+        cardPlaceholder.hidden = false;
+      }
+
+      function updateImageActions() {
+        const hasOriginalImage = Boolean(originalImage);
+        imageChooseLabel.textContent =
+          hasOriginalImage && !originalImageRemoved ? 'Replace image' : 'Choose image';
+        if (temporaryImageUrl) {
+          imageActionButton.textContent = 'Cancel';
+          imageActionButton.classList.remove('is-danger');
+        } else if (hasOriginalImage) {
+          imageActionButton.textContent = originalImageRemoved ? 'Undo remove' : 'Remove';
+          imageActionButton.classList.toggle('is-danger', !originalImageRemoved);
+        } else {
+          imageActionButton.textContent = 'Cancel';
+          imageActionButton.classList.remove('is-danger');
+        }
+      }
+
+      function setAvailability() {
+        const quantity = Math.max(0, Number(form.elements.stock_quantity.value) || 0);
+        const thresholdValue = form.elements.low_stock_threshold.value;
+        const threshold = thresholdValue === ''
+          ? 10
+          : Math.max(0, Number(thresholdValue) || 0);
+        const label = quantity === 0
+          ? 'Out of stock'
+          : quantity <= threshold
+            ? 'Low stock'
+            : 'In stock';
+        const state = label.toLowerCase().replace(/ /g, '-');
+        const availability = document.getElementById('productPreviewAvailability');
+        const availabilityField = document.getElementById('productAvailabilityField');
+        availability.textContent = label;
+        availability.className = `is-${state}`;
+        availabilityField.classList.toggle('is-low-stock', state === 'low-stock');
+        availabilityField.classList.toggle('is-out-of-stock', state === 'out-of-stock');
+        document.getElementById('productAvailabilityText').textContent = label;
+        document.getElementById('productPreviewQuantity').textContent =
+          `${quantity} available`;
+      }
+
+      document.getElementById('productNameInput').addEventListener('input', (event) => {
+        document.getElementById('productPreviewName').textContent =
+          event.target.value || 'Product name';
+      });
+      document.getElementById('productSpecificationInput').addEventListener('input', (event) => {
+        document.getElementById('productPreviewSpecification').textContent =
+          event.target.value || 'Product specification';
+      });
+      document.getElementById('productPriceInput').addEventListener('input', (event) => {
+        const amount = Number(event.target.value);
+        document.getElementById('productPreviewPrice').textContent =
+          `₱${Number.isFinite(amount) ? amount.toLocaleString('en-PH', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          }) : '0.00'}`;
+      });
+      document.getElementById('productUnitInput').addEventListener('change', (event) => {
+        const abbreviation = event.target.selectedOptions[0].dataset.abbreviation || '';
+        document.getElementById('productPreviewUnit').textContent =
+          abbreviation ? `/ ${abbreviation}` : '';
+      });
+      document.getElementById('productStatusInput').addEventListener('change', (event) => {
+        const status = event.target.value;
+        const statusPill = document.querySelector('.owner-product-status-pill');
+        statusPill.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+        statusPill.className = `owner-product-status-pill is-${status}`;
+      });
+      form.elements.stock_quantity.addEventListener('input', setAvailability);
+      form.elements.low_stock_threshold.addEventListener('input', setAvailability);
+
+      imageInput.addEventListener('change', () => {
+        const imageFile = imageInput.files[0];
+        if (!imageFile) return;
+        if (temporaryImageUrl) URL.revokeObjectURL(temporaryImageUrl);
+        temporaryImageUrl = URL.createObjectURL(imageFile);
+        removeImageInput.value = '0';
+        showProductImage(temporaryImageUrl);
+        updateImageActions();
+      });
+      imageActionButton.addEventListener('click', () => {
+        if (temporaryImageUrl) {
+          imageInput.value = '';
+          URL.revokeObjectURL(temporaryImageUrl);
+          temporaryImageUrl = '';
+        } else if (originalImage) {
+          originalImageRemoved = !originalImageRemoved;
+        }
+        removeImageInput.value = originalImageRemoved ? '1' : '0';
+        if (originalImage && !originalImageRemoved) {
+          showProductImage(originalImage);
+        } else {
+          hideProductImage();
+        }
+        updateImageActions();
+      });
+
+      updateImageActions();
+    })();
+  </script>
+{% endblock %}

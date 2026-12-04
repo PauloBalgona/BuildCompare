@@ -1,10 +1,28 @@
+import os
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from math import ceil
+from uuid import uuid4
 
-from flask import Blueprint, abort, render_template, request
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask_login import current_user, login_required
-from sqlalchemy import func, or_
+from PIL import Image, UnidentifiedImageError
+from sqlalchemy import func, or_, union
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import selectinload
+from werkzeug.utils import secure_filename
 
 from app.extensions import db
+from app.models.catalog import Classification, MeasurementUnit
 from app.models.category import Category
 from app.models.commerce import (
     Delivery,
@@ -18,6 +36,14 @@ from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 
 owner_bp = Blueprint("owner", __name__, url_prefix="/owner")
+PRODUCT_PAGE_SIZE = 7
+PRODUCT_STATUSES = ("active", "draft", "inactive")
+MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
+PRODUCT_IMAGE_FORMATS = {
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".png": "PNG",
+}
 
 
 @owner_bp.after_request
@@ -29,6 +55,372 @@ def prevent_owner_page_caching(response):
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
     return response
+
+
+def _require_approved_owner():
+    if (
+        not current_user.is_authenticated
+        or current_user.role != UserRole.OWNER.value
+        or current_user.account_status != AccountStatus.APPROVED.value
+        or not current_user.is_active
+    ):
+        abort(403)
+    return current_user.id
+
+
+def _owned_product_or_404(product_id, owner_id):
+    product = db.session.scalar(
+        db.select(Product).where(
+            Product.product_id == product_id,
+            Product.owner_id == owner_id,
+        )
+    )
+    if product is None:
+        abort(404)
+    return product
+
+
+def _product_form_values(product=None):
+    if product is None:
+        return {
+            "sku": "",
+            "product_name": "",
+            "brand": "",
+            "category_id": "",
+            "classification_id": "",
+            "specification": "",
+            "measurement_unit_id": "",
+            "description": "",
+            "retail_price": "0.00",
+            "stock_quantity": "0",
+            "low_stock_threshold": "10",
+            "product_status": "active",
+        }
+    return {
+        "sku": product.sku,
+        "product_name": product.product_name,
+        "brand": product.brand or "",
+        "category_id": str(product.category_id or ""),
+        "classification_id": str(product.classification_id or ""),
+        "specification": product.specification,
+        "measurement_unit_id": str(product.measurement_unit_id or ""),
+        "description": product.description or "",
+        "retail_price": str(product.retail_price),
+        "stock_quantity": str(product.stock_quantity),
+        "low_stock_threshold": str(product.low_stock_threshold),
+        "product_status": product.product_status,
+    }
+
+
+def _validate_product_form(owner_id, product=None):
+    form = request.form
+    values = {
+        "sku": form.get("sku", "").strip().upper(),
+        "product_name": form.get("product_name", "").strip(),
+        "brand": form.get("brand", "").strip(),
+        "category_id": None,
+        "classification_id": None,
+        "specification": form.get("specification", "").strip(),
+        "measurement_unit_id": None,
+        "description": form.get("description", "").strip(),
+        "retail_price": None,
+        "stock_quantity": None,
+        "low_stock_threshold": None,
+        "product_status": form.get("product_status", "active").strip().lower(),
+    }
+    errors = []
+
+    if len(values["sku"]) > 50:
+        errors.append("SKU must be 50 characters or fewer.")
+    if not values["product_name"] or len(values["product_name"]) > 150:
+        errors.append("Product name is required and must be 150 characters or fewer.")
+    if len(values["brand"]) > 100:
+        errors.append("Brand must be 100 characters or fewer.")
+    if len(values["description"]) > 4000:
+        errors.append("Description must be 4,000 characters or fewer.")
+    if not values["specification"] or len(values["specification"]) > 150:
+        errors.append("Specification is required and must be 150 characters or fewer.")
+    if values["product_status"] not in PRODUCT_STATUSES:
+        errors.append("Choose a valid product status.")
+
+    category_value = form.get("category_id", "").strip()
+    if category_value:
+        try:
+            category_id = int(category_value)
+        except ValueError:
+            errors.append("Choose a valid category.")
+        else:
+            category_exists = db.session.scalar(
+                db.select(Category.category_id).where(
+                    Category.category_id == category_id,
+                    Category.owner_id == owner_id,
+                    Category.status == "active",
+                )
+            )
+            if category_exists is None:
+                errors.append("Choose an active category belonging to your store.")
+            else:
+                values["category_id"] = category_id
+    elif db.session.scalar(
+        db.select(Category.category_id)
+        .where(Category.owner_id == owner_id, Category.status == "active")
+        .limit(1)
+    ) is not None:
+        errors.append("Choose a category for this product.")
+
+    classification_value = form.get("classification_id", "").strip()
+    if classification_value:
+        try:
+            classification_id = int(classification_value)
+        except ValueError:
+            errors.append("Choose a valid classification.")
+        else:
+            classification_exists = db.session.scalar(
+                db.select(Classification.classification_id).where(
+                    Classification.classification_id == classification_id,
+                    Classification.status == "active",
+                )
+            )
+            if classification_exists is None:
+                errors.append("Choose an active classification.")
+            else:
+                values["classification_id"] = classification_id
+
+    unit_value = form.get("measurement_unit_id", "").strip()
+    if unit_value:
+        try:
+            unit_id = int(unit_value)
+        except ValueError:
+            errors.append("Choose a valid measurement unit.")
+        else:
+            unit_exists = db.session.scalar(
+                db.select(MeasurementUnit.unit_id).where(
+                    MeasurementUnit.unit_id == unit_id,
+                    MeasurementUnit.status == "active",
+                )
+            )
+            if unit_exists is None:
+                errors.append("Choose an active measurement unit.")
+            else:
+                values["measurement_unit_id"] = unit_id
+    elif db.session.scalar(
+        db.select(MeasurementUnit.unit_id)
+        .where(MeasurementUnit.status == "active")
+        .limit(1)
+    ) is not None:
+        errors.append("Choose a measurement unit.")
+
+    try:
+        price = Decimal(form.get("retail_price", "").strip())
+        if not price.is_finite() or price < 0 or price > Decimal("9999999999.99"):
+            raise InvalidOperation
+        rounded_price = price.quantize(Decimal("0.01"))
+        if rounded_price != price:
+            raise InvalidOperation
+        values["retail_price"] = rounded_price
+    except (InvalidOperation, ValueError):
+        errors.append(
+            "Enter a non-negative price with at most 2 decimal places and 10 whole digits."
+        )
+
+    for field, label in (
+        ("stock_quantity", "Stock quantity"),
+        ("low_stock_threshold", "Low-stock threshold"),
+    ):
+        raw_quantity = form.get(field, "").strip()
+        if field == "low_stock_threshold" and not raw_quantity:
+            values[field] = 10
+            continue
+        try:
+            quantity = int(raw_quantity)
+            if quantity < 0:
+                raise ValueError
+            values[field] = quantity
+        except ValueError:
+            errors.append(f"{label} must be a non-negative whole number.")
+
+    if values["sku"]:
+        duplicate_query = db.select(Product.product_id).where(
+            Product.owner_id == owner_id,
+            Product.sku == values["sku"],
+        )
+        if product is not None:
+            duplicate_query = duplicate_query.where(
+                Product.product_id != product.product_id
+            )
+        if db.session.scalar(duplicate_query) is not None:
+            errors.append("That SKU is already used by another product in your store.")
+
+    return values, errors
+
+
+def _validate_product_image():
+    image = request.files.get("image")
+    if image is None or not image.filename:
+        return None, None
+
+    filename = secure_filename(image.filename)
+    extension = os.path.splitext(filename)[1].lower()
+    expected_format = PRODUCT_IMAGE_FORMATS.get(extension)
+    if expected_format is None:
+        return None, "Product image must be a JPG or PNG file."
+
+    image.stream.seek(0, os.SEEK_END)
+    file_size = image.stream.tell()
+    image.stream.seek(0)
+    if file_size <= 0 or file_size > MAX_PRODUCT_IMAGE_SIZE:
+        return None, "Product image must be larger than 0 bytes and no more than 5 MB."
+
+    try:
+        with Image.open(image.stream) as opened_image:
+            if opened_image.format != expected_format:
+                return None, "Product image content does not match its file extension."
+            width, height = opened_image.size
+            if width < 1 or height < 1 or width * height > 25_000_000:
+                return None, "Product image dimensions are too large."
+            opened_image.verify()
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError):
+        return None, "Product image is invalid or could not be read."
+    finally:
+        image.stream.seek(0)
+
+    return image, None
+
+
+def _save_product_image(image):
+    filename = secure_filename(image.filename)
+    extension = os.path.splitext(filename)[1].lower()
+    stored_name = f"{uuid4().hex}{extension}"
+    upload_folder = current_app.config.get(
+        "PRODUCT_UPLOAD_FOLDER",
+        os.path.join(current_app.static_folder, "uploads", "products"),
+    )
+    os.makedirs(upload_folder, exist_ok=True)
+    image.save(os.path.join(upload_folder, stored_name))
+    return f"uploads/products/{stored_name}"
+
+
+def _delete_product_image(image_url):
+    if not image_url or not image_url.startswith("uploads/products/"):
+        return
+    upload_folder = current_app.config.get(
+        "PRODUCT_UPLOAD_FOLDER",
+        os.path.join(current_app.static_folder, "uploads", "products"),
+    )
+    image_path = os.path.join(upload_folder, os.path.basename(image_url))
+    try:
+        os.remove(image_path)
+    except FileNotFoundError:
+        pass
+
+
+def _cleanup_product_image(image_url, owner_id, product_id=None):
+    if not image_url:
+        return
+    try:
+        _delete_product_image(image_url)
+    except OSError:
+        current_app.logger.exception(
+            "Could not remove product image | owner_id=%s product_id=%s",
+            owner_id,
+            product_id,
+        )
+
+
+def _generate_product_sku(owner_id):
+    return f"BC-{owner_id}-{uuid4().hex.upper()}"
+
+
+def _product_search_filter(owner_id, search_term):
+    escaped_search = (
+        search_term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    )
+    pattern = f"{escaped_search}%"
+    dialect = db.session.get_bind().dialect.name
+    fields = (
+        Product.product_name,
+        Product.sku,
+        Product.brand,
+        Product.specification,
+    )
+    search_queries = []
+    for field in fields:
+        if dialect == "sqlite":
+            predicate = field.collate("NOCASE").like(pattern, escape="\\")
+        elif dialect == "postgresql":
+            predicate = func.lower(field).like(pattern.lower(), escape="\\")
+        else:
+            predicate = field.like(pattern, escape="\\")
+        search_queries.append(
+            db.select(Product.product_id).where(
+                Product.owner_id == owner_id,
+                predicate,
+            )
+        )
+
+    matching_products = union(*search_queries).subquery()
+    return Product.product_id.in_(db.select(matching_products.c.product_id))
+
+
+def _render_product_form(product=None, values=None, errors=None, status=200):
+    owner_id = current_user.id
+    categories = db.session.scalars(
+        db.select(Category)
+        .where(Category.owner_id == owner_id, Category.status == "active")
+        .order_by(Category.category_name)
+    ).all()
+    measurement_units = db.session.scalars(
+        db.select(MeasurementUnit)
+        .where(MeasurementUnit.status == "active")
+        .order_by(MeasurementUnit.unit_name)
+    ).all()
+    classifications = db.session.scalars(
+        db.select(Classification)
+        .where(Classification.status == "active")
+        .order_by(Classification.classification_name)
+    ).all()
+    form_values = values or _product_form_values(product)
+    try:
+        stock_quantity = max(0, int(form_values.get("stock_quantity", 0)))
+        low_stock_threshold = max(0, int(form_values.get("low_stock_threshold", 10)))
+    except (TypeError, ValueError):
+        stock_quantity, low_stock_threshold = 0, 10
+    if stock_quantity == 0:
+        availability = "Out of stock"
+    elif stock_quantity <= low_stock_threshold:
+        availability = "Low stock"
+    else:
+        availability = "In stock"
+    product_updated_at = None
+    if product is not None and product.updated_at is not None:
+        updated_at = product.updated_at
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+        product_updated_at = updated_at.astimezone(
+            timezone(timedelta(hours=8))
+        ).strftime("%d %b %Y, %I:%M %p")
+    return (
+        render_template(
+            "owner/product_form.html",
+            current_year=datetime.now(timezone.utc).year,
+            pending_quotations_count=db.session.scalar(
+                db.select(func.count(Quotation.quotation_id)).where(
+                    Quotation.owner_id == owner_id,
+                    Quotation.status == "to_review",
+                )
+            ) or 0,
+            product=product,
+            form_values=form_values,
+            errors=errors or [],
+            categories=categories,
+            classifications=classifications,
+            measurement_units=measurement_units,
+            availability=availability,
+            product_updated_at=product_updated_at,
+            search_term="",
+        ),
+        status,
+    )
 
 
 def _sum_sales(owner_id, start, end):
@@ -89,14 +481,7 @@ def _sales_by_day(owner_id, start, end):
 @owner_bp.get("/dashboard")
 @login_required
 def dashboard():
-    if (
-        current_user.role != UserRole.OWNER.value
-        or current_user.account_status != AccountStatus.APPROVED.value
-        or not current_user.is_active
-    ):
-        abort(403)
-
-    owner_id = current_user.id
+    owner_id = _require_approved_owner()
     now = datetime.now(timezone.utc)
     start_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     start_of_tomorrow = start_of_today + timedelta(days=1)
@@ -202,3 +587,227 @@ def dashboard():
         recent_orders=recent_orders,
         search_term=search_term,
     )
+
+
+@owner_bp.get("/products")
+@login_required
+def products():
+    owner_id = _require_approved_owner()
+    search_term = request.args.get("q", "").strip()[:100]
+    status_filter = request.args.get("status", "active").strip().lower()
+    if status_filter not in (*PRODUCT_STATUSES, "all"):
+        abort(400)
+
+    category_value = request.args.get("category", "all").strip()
+    category_id = None
+    if category_value != "all":
+        try:
+            category_id = int(category_value)
+        except ValueError:
+            abort(400)
+        category_exists = db.session.scalar(
+            db.select(Category.category_id).where(
+                Category.category_id == category_id,
+                Category.owner_id == owner_id,
+                Category.status == "active",
+            )
+        )
+        if category_exists is None:
+            abort(404)
+
+    base_filters = [Product.owner_id == owner_id]
+    if status_filter != "all":
+        base_filters.append(Product.product_status == status_filter)
+    if search_term:
+        base_filters.append(_product_search_filter(owner_id, search_term))
+
+    product_count = db.session.scalar(
+        db.select(func.count(Product.product_id)).where(*base_filters)
+    ) or 0
+    category_count_rows = db.session.execute(
+        db.select(Product.category_id, func.count(Product.product_id))
+        .where(*base_filters, Product.category_id.is_not(None))
+        .group_by(Product.category_id)
+    ).all()
+    category_counts = {
+        category_id_value: count
+        for category_id_value, count in category_count_rows
+    }
+    categories = db.session.scalars(
+        db.select(Category)
+        .where(Category.owner_id == owner_id, Category.status == "active")
+        .order_by(Category.category_name)
+    ).all()
+    category_tabs = [
+        (category, category_counts.get(category.category_id, 0))
+        for category in categories
+        if category_counts.get(category.category_id, 0)
+    ][:4]
+
+    list_filters = list(base_filters)
+    if category_id is not None:
+        list_filters.append(Product.category_id == category_id)
+    filtered_count = db.session.scalar(
+        db.select(func.count(Product.product_id)).where(*list_filters)
+    ) or 0
+    requested_page = max(1, request.args.get("page", 1, type=int) or 1)
+    total_pages = max(1, ceil(filtered_count / PRODUCT_PAGE_SIZE))
+    page = min(requested_page, total_pages)
+    product_rows = db.session.scalars(
+        db.select(Product)
+        .options(selectinload(Product.category), selectinload(Product.measurement_unit))
+        .where(*list_filters)
+        .order_by(Product.updated_at.desc(), Product.product_id.desc())
+        .limit(PRODUCT_PAGE_SIZE)
+        .offset((page - 1) * PRODUCT_PAGE_SIZE)
+    ).all()
+
+    return render_template(
+        "owner/products.html",
+        current_year=datetime.now(timezone.utc).year,
+        products=product_rows,
+        categories=categories,
+        category_tabs=category_tabs,
+        category_counts=category_counts,
+        product_count=product_count,
+        filtered_count=filtered_count,
+        page=page,
+        total_pages=total_pages,
+        page_numbers=list(range(max(1, page - 1), min(total_pages, page + 1) + 1)),
+        page_size=PRODUCT_PAGE_SIZE,
+        first_result=(page - 1) * PRODUCT_PAGE_SIZE + 1 if filtered_count else 0,
+        last_result=min(page * PRODUCT_PAGE_SIZE, filtered_count),
+        selected_category=category_id,
+        status_filter=status_filter,
+        search_term=search_term,
+        pending_quotations_count=db.session.scalar(
+            db.select(func.count(Quotation.quotation_id)).where(
+                Quotation.owner_id == owner_id,
+                Quotation.status == "to_review",
+            )
+        ) or 0,
+    )
+
+
+@owner_bp.route("/products/new", methods=["GET", "POST"])
+@login_required
+def product_create():
+    owner_id = _require_approved_owner()
+    if request.method == "POST":
+        values, errors = _validate_product_form(owner_id)
+        image_upload, image_error = _validate_product_image()
+        if image_error:
+            errors.append(image_error)
+        if errors:
+            return _render_product_form(values=request.form, errors=errors, status=400)
+
+        values["sku"] = values["sku"] or _generate_product_sku(owner_id)
+        image_url = _save_product_image(image_upload) if image_upload else None
+        product = Product(owner_id=owner_id, image_url=image_url, **values)
+        db.session.add(product)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            _cleanup_product_image(image_url, owner_id)
+            current_app.logger.exception(
+                "Product creation failed due to a database constraint | owner_id=%s",
+                owner_id,
+            )
+            return _render_product_form(
+                values=request.form,
+                errors=["The product could not be saved. Check its SKU and try again."],
+                status=400,
+            )
+        except SQLAlchemyError:
+            db.session.rollback()
+            _cleanup_product_image(image_url, owner_id)
+            current_app.logger.exception(
+                "Product creation failed due to a database error | owner_id=%s",
+                owner_id,
+            )
+            raise
+
+        flash("Product added to your catalog.", "success")
+        return redirect(url_for("owner.products"))
+
+    return _render_product_form()
+
+
+@owner_bp.route("/products/<int:product_id>/edit", methods=["GET", "POST"])
+@login_required
+def product_edit(product_id):
+    owner_id = _require_approved_owner()
+    product = _owned_product_or_404(product_id, owner_id)
+    if request.method == "POST":
+        values, errors = _validate_product_form(owner_id, product)
+        remove_image_value = request.form.get("remove_image", "0")
+        if remove_image_value not in {"0", "1"}:
+            errors.append("Choose a valid product image action.")
+        remove_image = remove_image_value == "1"
+        image_upload, image_error = _validate_product_image()
+        if image_error:
+            errors.append(image_error)
+        if errors:
+            return _render_product_form(
+                product=product,
+                values=request.form,
+                errors=errors,
+                status=400,
+            )
+
+        values["sku"] = values["sku"] or _generate_product_sku(owner_id)
+        previous_image_url = product.image_url
+        image_url = (
+            _save_product_image(image_upload)
+            if image_upload
+            else None if remove_image else previous_image_url
+        )
+        for field, value in values.items():
+            setattr(product, field, value)
+        product.image_url = image_url
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            if image_upload:
+                _cleanup_product_image(image_url, owner_id, product_id)
+            current_app.logger.exception(
+                "Product update failed due to a database constraint | owner_id=%s product_id=%s",
+                owner_id,
+                product_id,
+            )
+            return _render_product_form(
+                product=product,
+                values=request.form,
+                errors=["The product could not be saved. Check its SKU and try again."],
+                status=400,
+            )
+        except SQLAlchemyError:
+            db.session.rollback()
+            if image_upload:
+                _cleanup_product_image(image_url, owner_id, product_id)
+            current_app.logger.exception(
+                "Product update failed due to a database error | owner_id=%s product_id=%s",
+                owner_id,
+                product_id,
+            )
+            raise
+
+        if previous_image_url and previous_image_url != image_url:
+            _cleanup_product_image(previous_image_url, owner_id, product_id)
+        flash("Product updated.", "success")
+        return redirect(url_for("owner.products"))
+
+    return _render_product_form(product=product)
+
+
+@owner_bp.post("/products/<int:product_id>/delete")
+@login_required
+def product_delete(product_id):
+    owner_id = _require_approved_owner()
+    product = _owned_product_or_404(product_id, owner_id)
+    product.product_status = "inactive"
+    db.session.commit()
+    flash("Product removed from the active catalog. Its order history was kept.", "success")
+    return redirect(url_for("owner.products"))

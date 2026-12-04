@@ -86,7 +86,7 @@
         </div>
       </div>
       <div class="owner-attention-list">
-        <a class="owner-attention-item" href="#inventory">
+        <a class="owner-attention-item" href="{{ url_for('owner.products') }}">
           <span><strong>{{ "%02d"|format(low_stock_count) }} products running low</strong><small>Review your inventory</small></span>
           <i data-lucide="arrow-up-right"></i>
         </a>
@@ -193,7 +193,7 @@
           <div><strong>{{ product_count }}</strong><span>Active products</span></div>
           <div id="categories"><strong>{{ category_count }}</strong><span>Categories</span></div>
         </div>
-        <a class="owner-text-link" href="#inventory">Review inventory <i data-lucide="arrow-right"></i></a>
+        <a class="owner-text-link" href="{{ url_for('owner.products') }}">Review inventory <i data-lucide="arrow-right"></i></a>
       </section>
 
       <section class="owner-panel owner-team-panel" id="team">

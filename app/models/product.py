@@ -8,6 +8,33 @@ class Product(db.Model):
     __tablename__ = "products"
     __table_args__ = (
         db.UniqueConstraint("owner_id", "sku", name="uq_product_owner_sku"),
+        db.Index(
+            "ix_products_owner_search_sku",
+            "owner_id",
+            db.text("sku COLLATE NOCASE"),
+        ).ddl_if(dialect="sqlite"),
+        db.Index(
+            "ix_products_owner_search_product_name",
+            "owner_id",
+            db.text("product_name COLLATE NOCASE"),
+        ).ddl_if(dialect="sqlite"),
+        db.Index(
+            "ix_products_owner_search_brand",
+            "owner_id",
+            db.text("brand COLLATE NOCASE"),
+        ).ddl_if(dialect="sqlite"),
+        db.Index(
+            "ix_products_owner_status_updated",
+            "owner_id",
+            "product_status",
+            "updated_at",
+            "product_id",
+        ),
+        db.Index(
+            "ix_products_owner_search_specification",
+            "owner_id",
+            db.text("specification COLLATE NOCASE"),
+        ).ddl_if(dialect="sqlite"),
         db.CheckConstraint("retail_price >= 0", name="ck_product_price_nonnegative"),
         db.CheckConstraint("stock_quantity >= 0", name="ck_product_stock_nonnegative"),
         db.CheckConstraint(
