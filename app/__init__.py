@@ -5,6 +5,7 @@ from flask_wtf.csrf import CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.routes.admin import admin_bp
+from app.routes.owner import owner_bp
 from app.utils.user_live import get_admin_user_live_state
 
 from .extensions import db, limiter, login_manager, migrate
@@ -13,7 +14,7 @@ from .extensions import db, limiter, login_manager, migrate
 def create_app(config_overrides=None):
     app = Flask(__name__)
     app.config.from_object("config.Config")
-    if config_overrides:
+    if config_overrides is not None:
         app.config.update(config_overrides)
     secret_key = app.config.get("SECRET_KEY")
     if not secret_key or len(secret_key) < 32:
@@ -27,6 +28,7 @@ def create_app(config_overrides=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=trusted_proxy_count)
 
     app.register_blueprint(admin_bp)
+    app.register_blueprint(owner_bp)
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)

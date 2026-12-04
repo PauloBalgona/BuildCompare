@@ -130,7 +130,7 @@ def _role_redirect_url(role: str) -> str:
     role_value = (role or "").lower()
     mapping = {
         UserRole.ADMIN.value: "admin.dashboard",
-        UserRole.OWNER.value: "main.landing",
+        UserRole.OWNER.value: "owner.dashboard",
         UserRole.STAFF.value: "main.landing",
         UserRole.DELIVERY.value: "main.landing",
         UserRole.CUSTOMER.value: "main.landing",
@@ -671,4 +671,5 @@ def record_last_login(sender, user):
 @auth_bp.post("/logout")
 def logout():
     logout_user()
+    session.pop("_auth_version", None)
     return redirect(url_for("main.landing"))

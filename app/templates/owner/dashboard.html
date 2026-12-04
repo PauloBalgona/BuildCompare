@@ -1,0 +1,213 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Owner Dashboard{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_dashboard.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-dashboard" id="overview">
+  <div class="owner-page-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Overview</p>
+      <h1>Dashboard</h1>
+      <p class="owner-page-description">A clear view of your store, from sales to stock.</p>
+    </div>
+    <a class="owner-button owner-button-primary" href="#sales">View reports</a>
+  </div>
+
+  {% if search_term %}
+    <p class="owner-search-notice">
+      Showing recent orders matching <strong>{{ search_term }}</strong>.
+      <a href="{{ url_for('owner.dashboard') }}">Clear search</a>
+    </p>
+  {% endif %}
+
+  <section class="owner-metrics" aria-label="Store summary">
+    <article class="owner-metric-card">
+      <div class="owner-metric-label"><i data-lucide="wallet"></i><span>Sales today</span></div>
+      <strong>₱{{ "{:,.2f}".format(sales_today) }}</strong>
+      <small>Completed walk-in sales and paid order payments</small>
+    </article>
+    <article class="owner-metric-card">
+      <div class="owner-metric-label"><i data-lucide="shopping-bag"></i><span>Orders to process</span></div>
+      <strong>{{ open_orders_count }}</strong>
+      <small>Orders awaiting fulfillment</small>
+    </article>
+    <article class="owner-metric-card">
+      <div class="owner-metric-label"><i data-lucide="file-text"></i><span>Quotation requests</span></div>
+      <strong>{{ "%02d"|format(pending_quotations_count) }}</strong>
+      <small>Waiting for your response</small>
+    </article>
+    <article class="owner-metric-card owner-metric-warning">
+      <div class="owner-metric-label"><i data-lucide="package-x"></i><span>Low-stock products</span></div>
+      <strong>{{ "%02d"|format(low_stock_count) }}</strong>
+      <small>At or below your stock threshold</small>
+    </article>
+  </section>
+
+  <div class="owner-primary-grid">
+    <section class="owner-panel owner-sales-panel" id="sales">
+      <div class="owner-panel-heading">
+        <div>
+          <h2>Sales overview</h2>
+          <p>Completed walk-in sales and paid order payments &middot; Last 7 days</p>
+        </div>
+        <span class="owner-range-badge">Last 7 days</span>
+      </div>
+      <div class="owner-chart" role="img" aria-label="Daily sales for the last seven days">
+        <div class="owner-chart-axis" aria-hidden="true">
+          <span>₱{{ "{:,.0f}".format(chart_max) }}</span>
+          <span>₱{{ "{:,.0f}".format(chart_max / 2) }}</span>
+          <span>₱0</span>
+        </div>
+        <div class="owner-chart-columns">
+          {% for day in chart_days %}
+            <div class="owner-chart-column" title="{{ day.date }}: ₱{{ "{:,.2f}".format(day.amount) }}">
+              <div class="owner-chart-bar-wrap">
+                <span class="owner-chart-bar{% if day.height %} has-value{% endif %}" style="height: {{ day.height }}%"></span>
+              </div>
+              <span class="owner-chart-day">{{ day.label }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% if not chart_max %}
+        <p class="owner-empty-inline">No sales have been recorded in this period.</p>
+      {% endif %}
+    </section>
+
+    <section class="owner-panel owner-attention-panel">
+      <div class="owner-panel-heading">
+        <div>
+          <h2>Needs attention</h2>
+          <p>Items that may need your next step</p>
+        </div>
+      </div>
+      <div class="owner-attention-list">
+        <a class="owner-attention-item" href="{{ url_for('owner.products') }}">
+          <span><strong>{{ "%02d"|format(low_stock_count) }} products running low</strong><small>Review your inventory</small></span>
+          <i data-lucide="arrow-up-right"></i>
+        </a>
+        <a class="owner-attention-item" id="quotations" href="#quotations">
+          <span><strong>{{ "%02d"|format(pending_quotations_count) }} quotation requests</strong><small>Review pending requests</small></span>
+          <i data-lucide="arrow-up-right"></i>
+        </a>
+        <a class="owner-attention-item" id="deliveries" href="#deliveries">
+          <span><strong>{{ "%02d"|format(unassigned_deliveries_count) }} deliveries to assign</strong><small>Review unassigned deliveries</small></span>
+          <i data-lucide="arrow-up-right"></i>
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <div class="owner-secondary-grid">
+    <section class="owner-panel owner-orders-panel" id="orders">
+      <div class="owner-panel-heading">
+        <div>
+          <h2>Recent orders</h2>
+          <p>{% if search_term %}Search results from your orders{% else %}Your latest customer orders{% endif %}</p>
+        </div>
+        <span class="owner-table-count">{{ recent_orders|length }} shown</span>
+      </div>
+
+      {% if recent_orders %}
+        <div class="owner-table-scroll">
+          <table class="owner-orders-table">
+            <thead>
+              <tr>
+                <th scope="col">Order / Customer</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Payment</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for order in recent_orders %}
+                <tr>
+                  <td>
+                    <strong>{{ order.order_id }}</strong>
+                    <small>{{ order.customer_name }}</small>
+                  </td>
+                  <td>₱{{ "{:,.2f}".format(order.amount) }}</td>
+                  <td>{{ order.payment_method|replace("_", " ")|title }}</td>
+                  <td><span class="owner-status owner-status-{{ order.order_status|replace("_", "-") }}">{{ order.order_status|replace("_", " ")|title }}</span></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="owner-empty-state">
+          <i data-lucide="inbox"></i>
+          <strong>{% if search_term %}No matching orders{% else %}No orders yet{% endif %}</strong>
+          <p>{% if search_term %}Try another order number or customer name.{% else %}Orders recorded for your store will appear here.{% endif %}</p>
+        </div>
+      {% endif %}
+    </section>
+
+    <div class="owner-side-panels">
+      <section class="owner-panel owner-store-panel" id="store-details">
+        <div class="owner-panel-heading">
+          <div>
+            <h2>Your store</h2>
+            <p>Business profile</p>
+          </div>
+          {% if store and store.is_open %}
+            <span class="owner-store-status"><span></span>Open</span>
+          {% elif store %}
+            <span class="owner-store-status is-closed"><span></span>Closed</span>
+          {% else %}
+            <span class="owner-store-status is-unset">Profile needed</span>
+          {% endif %}
+        </div>
+        <strong class="owner-store-name">{{ store.store_name if store else current_user.store_name or "Store name not set" }}</strong>
+        {% if store %}
+          <p class="owner-store-location">{{ store.street_address }}, {{ store.city_municipality }}, {{ store.province }}</p>
+          <div class="owner-hours">
+            <i data-lucide="clock"></i>
+            <span>
+              {% if store.opening_time and store.closing_time %}
+                {{ store.opening_time.strftime("%I:%M %p") }} &ndash; {{ store.closing_time.strftime("%I:%M %p") }}
+              {% else %}
+                Business hours not configured
+              {% endif %}
+            </span>
+          </div>
+        {% else %}
+          <p class="owner-store-location">{{ current_user.store_location or "Store location not set" }}</p>
+          <div class="owner-hours"><i data-lucide="clock"></i><span>Business hours not configured</span></div>
+        {% endif %}
+        <a class="owner-button owner-button-secondary owner-store-action" href="#store-details">Manage store information</a>
+      </section>
+
+      <section class="owner-panel owner-inventory-panel" id="inventory">
+        <div class="owner-panel-heading">
+          <div>
+            <h2>Store inventory</h2>
+            <p>Current records in your catalog</p>
+          </div>
+        </div>
+        <div class="owner-inventory-stats">
+          <div><strong>{{ product_count }}</strong><span>Active products</span></div>
+          <div id="categories"><strong>{{ category_count }}</strong><span>Categories</span></div>
+        </div>
+        <a class="owner-text-link" href="{{ url_for('owner.products') }}">Review inventory <i data-lucide="arrow-right"></i></a>
+      </section>
+
+      <section class="owner-panel owner-team-panel" id="team">
+        <div class="owner-panel-heading">
+          <div>
+            <h2>Team &amp; access</h2>
+            <p>Active staff linked to your store</p>
+          </div>
+          <i data-lucide="users"></i>
+        </div>
+        <strong class="owner-team-count">{{ team_member_count }}</strong>
+        <span class="owner-team-caption">Active team members</span>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

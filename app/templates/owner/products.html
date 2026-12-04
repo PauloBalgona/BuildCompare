@@ -1,0 +1,355 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Products{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_products.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-products-page">
+  <div class="owner-products-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Products</p>
+      <h1>Products</h1>
+      <p class="owner-page-description">Manage the materials your customers build with.</p>
+    </div>
+    <a class="owner-products-add" href="{{ url_for('owner.product_create') }}">
+      <i data-lucide="plus"></i><span>Add product</span>
+    </a>
+  </div>
+
+  <nav class="owner-product-tabs" aria-label="Product categories">
+    <a
+      class="owner-product-tab{{ ' is-active' if selected_category is none else '' }}"
+      href="{{ url_for(
+        'owner.products',
+        q=search_term or none,
+        status=status_filter,
+        category='all'
+      ) }}"
+      {% if selected_category is none %}aria-current="page"{% endif %}
+    >
+      All products <span>{{ product_count }}</span>
+    </a>
+    {% for category, count in category_tabs %}
+      <a
+        class="owner-product-tab{{
+          ' is-active' if selected_category == category.category_id else ''
+        }}"
+        href="{{ url_for(
+          'owner.products',
+          q=search_term or none,
+          status=status_filter,
+          category=category.category_id
+        ) }}"
+        {% if selected_category == category.category_id %}aria-current="page"{% endif %}
+      >
+        {{ category.category_name }} <span>{{ count }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  <form class="owner-product-filters" method="get" action="{{ url_for('owner.products') }}">
+    <label class="owner-product-search">
+      <i data-lucide="search"></i>
+      <input
+        type="search"
+        name="q"
+        value="{{ search_term }}"
+        maxlength="100"
+        placeholder="Search product name, SKU or brand"
+        aria-label="Search product name, SKU or brand"
+      />
+    </label>
+    <label class="owner-product-select">
+      <span class="sr-only">Category</span>
+      <select name="category" aria-label="Filter by category">
+        <option value="all">All categories</option>
+        {% for category in categories %}
+          <option
+            value="{{ category.category_id }}"
+            {% if selected_category == category.category_id %}selected{% endif %}
+          >
+            {{ category.category_name }}
+          </option>
+        {% endfor %}
+      </select>
+      <i data-lucide="chevron-down"></i>
+    </label>
+    <label class="owner-product-select owner-product-status-filter">
+      <span class="sr-only">Product status</span>
+      <select name="status" aria-label="Filter by product status">
+        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>
+          Active products
+        </option>
+        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>
+          All statuses
+        </option>
+        <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>
+          Draft
+        </option>
+        <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>
+          Inactive
+        </option>
+      </select>
+      <i data-lucide="sliders-horizontal"></i>
+    </label>
+    <button class="owner-product-apply" type="submit">Apply</button>
+  </form>
+
+  <section class="owner-product-catalog" aria-labelledby="ownerProductCatalogTitle">
+    <div class="owner-product-catalog-heading">
+      <h2 id="ownerProductCatalogTitle">Product catalog</h2>
+      <a href="{{ url_for('owner.products', status=status_filter) }}">View all</a>
+    </div>
+
+    {% if products %}
+      <div class="owner-product-table-scroll">
+        <table class="owner-product-table">
+          <thead>
+            <tr>
+              <th scope="col">Product / specification</th>
+              <th scope="col">Category</th>
+              <th scope="col">Retail price</th>
+              <th scope="col">Status</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for product in products %}
+              <tr>
+                <td class="owner-product-name">
+                  <strong>{{ product.product_name }}</strong>
+                  <span>
+                    {{ product.specification }}
+                    {% if product.brand %}&middot; {{ product.brand }}{% endif %}
+                    &middot; SKU {{ product.sku }}
+                  </span>
+                </td>
+                <td>
+                  {{ product.category.category_name if product.category else "Uncategorized" }}
+                </td>
+                <td>
+                  ₱{{ "{:,.2f}".format(product.retail_price) }}
+                  {% if product.measurement_unit %}
+                    / {{ product.measurement_unit.abbreviation }}
+                  {% endif %}
+                </td>
+                <td>
+                  {% if product.product_status != "active" %}
+                    <span class="owner-stock-status is-{{ product.product_status }}">
+                      {{ product.product_status|title }}
+                    </span>
+                  {% elif product.stock_quantity == 0 %}
+                    <span class="owner-stock-status is-out">Out of stock</span>
+                  {% elif product.stock_quantity <= product.low_stock_threshold %}
+                    <span class="owner-stock-status is-low">Low stock</span>
+                  {% else %}
+                    <span class="owner-stock-status is-stocked">In stock</span>
+                  {% endif %}
+                </td>
+                <td class="owner-product-actions">
+                  <a href="{{ url_for(
+                    'owner.product_edit',
+                    product_id=product.product_id
+                  ) }}">Edit</a>
+                  {% if product.product_status != "inactive" %}
+                    <form
+                      id="deleteProductForm{{ product.product_id }}"
+                      class="owner-product-delete-form"
+                      method="post"
+                      action="{{ url_for('owner.product_delete', product_id=product.product_id) }}"
+                    >
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <button
+                        type="submit"
+                        class="owner-product-delete-trigger"
+                        data-delete-url="{{ url_for('owner.product_delete', product_id=product.product_id) }}"
+                        data-product-name="{{ product.product_name }}"
+                        data-specification="{{ product.specification }}"
+                        data-brand="{{ product.brand or '' }}"
+                        data-sku="{{ product.sku }}"
+                        data-price="{{ '{:,.2f}'.format(product.retail_price) }}"
+                        data-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
+                        data-image="{{ url_for('static', filename=product.image_url) if product.image_url else '' }}"
+                        aria-haspopup="dialog"
+                        aria-controls="ownerProductDeleteDialog"
+                      >Delete</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="owner-products-empty">
+        <i data-lucide="package-search"></i>
+        <strong>
+          {% if search_term or selected_category is not none or status_filter != 'active' %}
+            No matching products
+          {% else %}
+            No products yet
+          {% endif %}
+        </strong>
+        <p>
+          {% if
+            search_term or selected_category is not none or status_filter != 'active'
+          %}
+            Change the search or filters to see more products.
+          {% else %}
+            Add your first product to start building your store catalog.
+          {% endif %}
+        </p>
+        {% if not search_term and selected_category is none %}
+          <a class="owner-products-add" href="{{ url_for('owner.product_create') }}">Add product</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  <div class="owner-products-pagination">
+    <p>Showing {{ first_result }}–{{ last_result }} of {{ filtered_count }} products</p>
+    <nav aria-label="Product pages">
+      {% if page > 1 %}
+        <a href="{{ url_for(
+          'owner.products',
+          q=search_term or none,
+          category=selected_category or 'all',
+          status=status_filter,
+          page=page - 1
+        ) }}">Previous</a>
+      {% else %}
+        <span class="is-disabled">Previous</span>
+      {% endif %}
+      {% for page_number in page_numbers %}
+        <a
+          href="{{ url_for(
+            'owner.products',
+            q=search_term or none,
+            category=selected_category or 'all',
+            status=status_filter,
+            page=page_number
+          ) }}"
+          class="{{ 'is-current' if page_number == page else '' }}"
+          {% if page_number == page %}aria-current="page"{% endif %}
+        >{{ page_number }}</a>
+      {% endfor %}
+      {% if page < total_pages %}
+        <a href="{{ url_for(
+          'owner.products',
+          q=search_term or none,
+          category=selected_category or 'all',
+          status=status_filter,
+          page=page + 1
+        ) }}">Next</a>
+      {% else %}
+        <span class="is-disabled">Next</span>
+      {% endif %}
+    </nav>
+  </div>
+</div>
+
+<dialog
+  id="ownerProductDeleteDialog"
+  class="owner-product-delete-dialog"
+  aria-labelledby="ownerProductDeleteTitle"
+  aria-describedby="ownerProductDeleteDescription"
+>
+  <div class="owner-product-delete-content">
+    <div class="owner-product-delete-header">
+      <span class="owner-product-delete-icon" aria-hidden="true">
+        <i data-lucide="trash-2"></i>
+      </span>
+      <button
+        type="button"
+        class="owner-product-delete-close"
+        data-close-product-delete
+        aria-label="Close delete confirmation"
+      >
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+    <h2 id="ownerProductDeleteTitle">
+      Delete <span id="deleteProductName"></span> · <span id="deleteProductSpecification"></span>?
+    </h2>
+    <p id="ownerProductDeleteDescription">
+      This product will be removed from your active catalog. Existing order history will be kept.
+    </p>
+    <div class="owner-product-delete-summary">
+      <div class="owner-product-delete-image">
+        <img id="deleteProductImage" alt="" hidden />
+        <i id="deleteProductImagePlaceholder" data-lucide="package"></i>
+      </div>
+      <div class="owner-product-delete-details">
+        <strong id="deleteProductSummaryName"></strong>
+        <span id="deleteProductSummaryDetails"></span>
+        <small>SKU: <span id="deleteProductSku"></span></small>
+      </div>
+      <div class="owner-product-delete-price">
+        <strong id="deleteProductPrice"></strong>
+        <span id="deleteProductUnit"></span>
+      </div>
+    </div>
+    <div class="owner-product-delete-footer">
+      <button type="button" class="owner-product-delete-cancel" data-close-product-delete autofocus>
+        Cancel
+      </button>
+      <form id="ownerProductDeleteForm" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <button type="submit" class="owner-product-delete-confirm">Delete product</button>
+      </form>
+    </div>
+  </div>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    (() => {
+      const dialog = document.getElementById('ownerProductDeleteDialog');
+      const deleteForm = document.getElementById('ownerProductDeleteForm');
+      const productImage = document.getElementById('deleteProductImage');
+      const imagePlaceholder = document.getElementById('deleteProductImagePlaceholder');
+
+      document.querySelectorAll('.owner-product-delete-form').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+          if (typeof dialog.showModal !== 'function') return;
+          event.preventDefault();
+          const trigger = form.querySelector('.owner-product-delete-trigger');
+          const product = trigger.dataset;
+          deleteForm.action = product.deleteUrl;
+          document.getElementById('deleteProductName').textContent = product.productName;
+          document.getElementById('deleteProductSpecification').textContent =
+            product.specification;
+          document.getElementById('deleteProductSummaryName').textContent =
+            product.productName;
+          document.getElementById('deleteProductSummaryDetails').textContent =
+            [product.brand, product.specification].filter(Boolean).join(' · ');
+          document.getElementById('deleteProductSku').textContent = product.sku;
+          document.getElementById('deleteProductPrice').textContent = `₱${product.price}`;
+          document.getElementById('deleteProductUnit').textContent =
+            product.unit ? `/ ${product.unit}` : '';
+
+          if (product.image) {
+            productImage.src = product.image;
+            productImage.hidden = false;
+            imagePlaceholder.hidden = true;
+          } else {
+            productImage.removeAttribute('src');
+            productImage.hidden = true;
+            imagePlaceholder.hidden = false;
+          }
+
+          dialog.showModal();
+        });
+      });
+
+      document.querySelectorAll('[data-close-product-delete]').forEach((button) => {
+        button.addEventListener('click', () => dialog.close());
+      });
+    })();
+  </script>
+{% endblock %}

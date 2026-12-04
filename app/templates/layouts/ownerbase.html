@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{% endblock %} | BuildCompare</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/ownerbase.css') }}" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="owner-body">
+  <div id="ownerSidebarBackdrop" class="owner-backdrop is-hidden" onclick="toggleOwnerSidebar(false)"></div>
+  <div class="owner-shell">
+    {% set owner_products_page = request.endpoint in ['owner.products', 'owner.product_create', 'owner.product_edit'] %}
+    {% set active_owner_section = 'products' if owner_products_page else request.args.get('section', 'overview') %}
+    <aside id="ownerSidebar" class="owner-sidebar">
+      <div class="owner-sidebar-mobile-head">
+        <button type="button" class="owner-icon-btn" onclick="toggleOwnerSidebar(false)" aria-label="Close sidebar">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="owner-brand">
+        <a href="{{ url_for('owner.dashboard') }}" class="owner-brand-link">
+          <img
+            src="{{ url_for('static', filename='images/bc-logo.png') }}"
+            alt="BuildCompare"
+            class="owner-brand-logo"
+          />
+          <span>BuildCompare</span>
+        </a>
+        <span class="owner-brand-subtitle">Hardware · Store owner</span>
+      </div>
+
+      <div class="owner-nav-meta">Your workspace</div>
+
+      <nav class="owner-nav" aria-label="Owner workspace">
+        <a href="{{ url_for('owner.dashboard', section='overview') }}#overview" class="owner-nav-item {{ 'is-active' if active_owner_section == 'overview' else '' }}" {% if active_owner_section == 'overview' %}aria-current="page"{% endif %}>
+          <i data-lucide="layout-dashboard"></i><span>Overview</span>
+        </a>
+        <a href="{{ url_for('owner.products') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'products' else '' }}" {% if active_owner_section == 'products' %}aria-current="page"{% endif %}>
+          <i data-lucide="package"></i><span>Products</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='category') }}#categories" class="owner-nav-item {{ 'is-active' if active_owner_section == 'category' else '' }}" {% if active_owner_section == 'category' %}aria-current="page"{% endif %}>
+          <i data-lucide="list"></i><span>Category</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='prices') }}#inventory" class="owner-nav-item {{ 'is-active' if active_owner_section == 'prices' else '' }}" {% if active_owner_section == 'prices' %}aria-current="page"{% endif %}>
+          <i data-lucide="tag"></i><span>Prices</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='inventory') }}#inventory" class="owner-nav-item {{ 'is-active' if active_owner_section == 'inventory' else '' }}" {% if active_owner_section == 'inventory' %}aria-current="page"{% endif %}>
+          <i data-lucide="archive"></i><span>Inventory</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='quotations') }}#quotations" class="owner-nav-item {{ 'is-active' if active_owner_section == 'quotations' else '' }}" {% if active_owner_section == 'quotations' %}aria-current="page"{% endif %}>
+          <i data-lucide="file-text"></i><span>Quotations</span>
+          {% if pending_quotations_count %}<span class="owner-nav-badge">{{ "%02d"|format(pending_quotations_count) }}</span>{% endif %}
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='orders') }}#orders" class="owner-nav-item {{ 'is-active' if active_owner_section == 'orders' else '' }}" {% if active_owner_section == 'orders' %}aria-current="page"{% endif %}>
+          <i data-lucide="clipboard-check"></i><span>Orders</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='walk-in-sales') }}#sales" class="owner-nav-item {{ 'is-active' if active_owner_section == 'walk-in-sales' else '' }}" {% if active_owner_section == 'walk-in-sales' %}aria-current="page"{% endif %}>
+          <i data-lucide="shopping-cart"></i><span>Walk-in sales</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='payments') }}#sales" class="owner-nav-item {{ 'is-active' if active_owner_section == 'payments' else '' }}" {% if active_owner_section == 'payments' %}aria-current="page"{% endif %}>
+          <i data-lucide="credit-card"></i><span>Payments</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='deliveries') }}#deliveries" class="owner-nav-item {{ 'is-active' if active_owner_section == 'deliveries' else '' }}" {% if active_owner_section == 'deliveries' %}aria-current="page"{% endif %}>
+          <i data-lucide="truck"></i><span>Deliveries</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='reports') }}#sales" class="owner-nav-item {{ 'is-active' if active_owner_section == 'reports' else '' }}" {% if active_owner_section == 'reports' %}aria-current="page"{% endif %}>
+          <i data-lucide="bar-chart-3"></i><span>Reports</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='store-details') }}#store-details" class="owner-nav-item {{ 'is-active' if active_owner_section == 'store-details' else '' }}" {% if active_owner_section == 'store-details' %}aria-current="page"{% endif %}>
+          <i data-lucide="store"></i><span>Store details</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='team') }}#team" class="owner-nav-item {{ 'is-active' if active_owner_section == 'team' else '' }}" {% if active_owner_section == 'team' %}aria-current="page"{% endif %}>
+          <i data-lucide="users"></i><span>Team &amp; access</span>
+        </a>
+        <a href="{{ url_for('owner.dashboard', section='account-settings') }}#store-details" class="owner-nav-item {{ 'is-active' if active_owner_section == 'account-settings' else '' }}" {% if active_owner_section == 'account-settings' %}aria-current="page"{% endif %}>
+          <i data-lucide="user-round"></i><span>Account settings</span>
+        </a>
+      </nav>
+
+      <div class="owner-sidebar-footer">
+        <div class="owner-help-card">
+          <strong>Need a hand?</strong>
+          <span>Visit the owner help center</span>
+        </div>
+        <div class="owner-access">
+          <span>Owner access</span>
+          <form method="POST" action="{{ url_for('auth.logout') }}" class="owner-logout-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="owner-logout-link">Log out</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <div class="owner-main-wrapper">
+      <header class="owner-topbar">
+        <div class="owner-topbar-left">
+          <button type="button" class="owner-icon-btn owner-mobile-toggle" onclick="toggleOwnerSidebar(true)" aria-label="Open sidebar">
+            <i data-lucide="menu"></i>
+          </button>
+          <form action="{{ url_for('owner.products') if owner_products_page else url_for('owner.dashboard') }}" method="get" class="owner-search-form" role="search">
+            <i data-lucide="search"></i>
+            <input
+              type="search"
+              name="q"
+              value="{{ search_term|default('') }}"
+              placeholder="{{ 'Search products, SKU or brand' if owner_products_page else 'Search recent orders' }}"
+              aria-label="{{ 'Search products, SKU or brand' if owner_products_page else 'Search recent orders' }}"
+            />
+          </form>
+        </div>
+
+        <div class="owner-topbar-right">
+          {% if store %}
+            <span class="owner-location"><i data-lucide="map-pin"></i>{{ store.city_municipality }}, {{ store.province }}</span>
+          {% elif current_user.store_location %}
+            <span class="owner-location"><i data-lucide="map-pin"></i>{{ current_user.store_location }}</span>
+          {% endif %}
+          <span class="owner-workspace-label">Owner workspace</span>
+          <div class="owner-profile">
+            <span class="owner-avatar">{{ current_user.first_name[:1]|upper }}{{ current_user.last_name[:1]|upper }}</span>
+            <span class="owner-profile-meta">
+              <strong>{{ current_user.full_name }}</strong>
+              <small>Store owner</small>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="owner-flash-container">
+            {% for category, message in messages %}
+              <div class="owner-flash owner-flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <main class="owner-content">
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="owner-footer">
+        <span>&copy; {{ current_year }} BuildCompare &middot; Owner portal</span>
+        <span>Dashboard data is scoped to your store.</span>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    if (window.lucide) lucide.createIcons();
+
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) window.location.reload();
+    });
+
+    function toggleOwnerSidebar(forceOpen) {
+      const sidebar = document.getElementById('ownerSidebar');
+      const backdrop = document.getElementById('ownerSidebarBackdrop');
+      const shouldOpen = forceOpen === undefined ? !sidebar.classList.contains('is-open') : forceOpen;
+      sidebar.classList.toggle('is-open', shouldOpen);
+      backdrop.classList.toggle('is-hidden', !shouldOpen);
+    }
+  </script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
