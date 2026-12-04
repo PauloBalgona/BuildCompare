@@ -1,0 +1,234 @@
+.owner-quotation-view-page {
+  gap: 12px;
+}
+
+.owner-quotation-view-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: start;
+  gap: 12px;
+}
+
+.owner-quotation-document-card {
+  min-width: 0;
+  border: 1px solid #e6e9f1;
+  border-radius: 8px;
+  background: #fff;
+  padding: 18px;
+  box-shadow: 0 2px 8px rgb(34 49 78 / 3%);
+}
+
+.owner-quotation-title-line {
+  align-items: center;
+}
+
+.owner-quotation-view-status {
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  border-radius: 5px;
+  background: #e9f8ef;
+  padding: 0 10px;
+  color: #24844a;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.owner-quotation-view-status.is-declined,
+.owner-quotation-view-status.is-expired {
+  background: #fff0ef;
+  color: #b94a45;
+}
+
+.owner-quotation-view-status.is-preparing,
+.owner-quotation-view-status.is-to_review {
+  background: #fff3e4;
+  color: #a96816;
+}
+
+.owner-quotation-document-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #e8ebf2;
+  padding-bottom: 16px;
+}
+
+.owner-quotation-store-heading,
+.owner-quotation-document-number {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+
+.owner-quotation-store-heading strong {
+  color: #263754;
+  font-size: 17px;
+}
+
+.owner-quotation-store-heading span,
+.owner-quotation-document-number span {
+  color: #7d899e;
+  font-size: 9px;
+}
+
+.owner-quotation-document-number {
+  justify-items: end;
+  text-align: right;
+}
+
+.owner-quotation-document-number strong {
+  color: #5140ee;
+  font-size: 12px;
+}
+
+.owner-quotation-document-number b {
+  color: #283854;
+  font-size: 11px;
+}
+
+.owner-quotation-document-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 22px;
+  padding: 16px 0;
+}
+
+.owner-quotation-document-details > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.owner-quotation-document-details span,
+.owner-quotation-document-message > span {
+  color: #7c899e;
+  font-size: 8px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+
+.owner-quotation-document-details strong {
+  color: #2c3b57;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.owner-quotation-document-details small {
+  color: #66738a;
+  font-size: 9px;
+}
+
+.owner-quotation-view-table-scroll {
+  overflow-x: auto;
+  border: 1px solid #e7eaf1;
+  border-radius: 7px;
+}
+
+.owner-quotation-view-table {
+  width: 100%;
+  min-width: 550px;
+  border-collapse: collapse;
+}
+
+.owner-quotation-view-table th,
+.owner-quotation-view-table td {
+  border-bottom: 1px solid #edf0f5;
+  padding: 9px 8px;
+  color: #34425e;
+  font-size: 9px;
+  text-align: left;
+}
+
+.owner-quotation-view-table th {
+  background: #f8f9fc;
+  color: #7d899e;
+  font-size: 7px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+
+.owner-quotation-view-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.owner-quotation-view-table td:nth-last-child(-n + 2) {
+  text-align: right;
+}
+
+.owner-quotation-view-empty-items {
+  color: #8994a8 !important;
+  text-align: center !important;
+}
+
+.owner-quotation-document-message {
+  display: grid;
+  gap: 6px;
+  padding-top: 15px;
+}
+
+.owner-quotation-document-message p {
+  margin: 0;
+  color: #34425e;
+  font-size: 9px;
+  white-space: pre-line;
+}
+
+.owner-quotation-document-prepared {
+  margin-top: 15px;
+  color: #8a95a8;
+  font-size: 8px;
+}
+
+.owner-quotation-view-aside {
+  display: grid;
+  gap: 12px;
+}
+
+.owner-quotation-view-aside .owner-quotation-totals > div {
+  font-size: 9px;
+}
+
+.owner-quotation-view-aside .owner-quotation-validity-note {
+  margin-bottom: 0;
+}
+
+.owner-quotation-view-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #7c899e;
+  font-size: 9px;
+}
+
+@media (max-width: 900px) {
+  .owner-quotation-view-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .owner-quotation-document-card {
+    padding: 12px;
+  }
+
+  .owner-quotation-document-header {
+    flex-direction: column;
+  }
+
+  .owner-quotation-document-number {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .owner-quotation-document-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-quotation-view-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

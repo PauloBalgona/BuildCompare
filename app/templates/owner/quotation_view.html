@@ -1,0 +1,162 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Quotation {{ quotation.quotation_number }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_quotation_prepare.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_quotation_view.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-quotation-prepare-page owner-quotation-view-page">
+  <div class="owner-quotation-prepare-heading">
+    <nav class="owner-quotation-breadcrumb" aria-label="Breadcrumb">
+      <a href="{{ url_for('owner.quotations') }}">Quotations</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ quotation.quotation_number }}</span>
+      <span aria-hidden="true">/</span>
+      <span>View</span>
+    </nav>
+    <div class="owner-quotation-title-line">
+      <h1>Quotation</h1>
+      <span class="owner-quotation-view-status is-{{ quotation.status }}">{{ status_label }}</span>
+    </div>
+  </div>
+
+  <div class="owner-quotation-view-layout">
+    <article class="owner-quotation-document-card">
+      <header class="owner-quotation-document-header">
+        <div class="owner-quotation-store-heading">
+          <strong>{{ store_name }}</strong>
+          <span>{{ store_business_type }}</span>
+          <span>{{ store_address }}</span>
+          <span>{{ store_phone }} · {{ store_email }}</span>
+        </div>
+        <div class="owner-quotation-document-number">
+          <strong>QUOTATION</strong>
+          <b>{{ quotation.quotation_number }}</b>
+          <span>Issued {{ issued_at_label }}</span>
+          <span>Valid until {{ valid_until_label }}</span>
+        </div>
+      </header>
+
+      <section class="owner-quotation-document-details" aria-label="Quotation details">
+        <div>
+          <span>Prepared for</span>
+          <strong>{{ quotation.customer_name }}</strong>
+          <small>{{ quotation.contact_number or "—" }}</small>
+          <small>{{ quotation.email_address or "—" }}</small>
+        </div>
+        <div>
+          <span>Project</span>
+          <strong>{{ quotation.project_name or "—" }}</strong>
+        </div>
+        <div>
+          <span>Fulfillment</span>
+          <strong>{{ quotation.fulfillment_method|title }}</strong>
+        </div>
+        {% if quotation.fulfillment_method == "delivery" %}
+          <div class="owner-quotation-document-address">
+            <span>Delivery address</span>
+            <strong>{{ quotation.delivery_address or "—" }}</strong>
+          </div>
+        {% endif %}
+      </section>
+
+      <div class="owner-quotation-view-table-scroll">
+        <table class="owner-quotation-view-table">
+          <thead>
+            <tr>
+              <th scope="col">Product name</th>
+              <th scope="col">Specification</th>
+              <th scope="col">Qty</th>
+              <th scope="col">Unit</th>
+              <th scope="col">Unit price</th>
+              <th scope="col">Line total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+              <tr>
+                <td>{{ item.product_name }}</td>
+                <td>{{ item.specification or "—" }}</td>
+                <td>{{ item.quantity }}</td>
+                <td>{{ item.unit }}</td>
+                <td>₱{{ "{:,.2f}".format(item.unit_price) }}</td>
+                <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="6" class="owner-quotation-view-empty-items">No materials included.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if quotation.message_to_customer %}
+        <section class="owner-quotation-document-message">
+          <span>Message to customer</span>
+          <p>{{ quotation.message_to_customer }}</p>
+        </section>
+      {% endif %}
+
+      <footer class="owner-quotation-document-prepared">
+        Prepared by {{ prepared_by_name }} · {{ store_name }}
+      </footer>
+    </article>
+
+    <aside class="owner-quotation-view-aside" aria-label="Quotation summary and fulfillment">
+      <section class="owner-quotation-summary-card" aria-labelledby="ownerQuotationViewSummaryTitle">
+        <div class="owner-quotation-card-heading">
+          <h2 id="ownerQuotationViewSummaryTitle">Quotation summary</h2>
+        </div>
+        <p class="owner-quotation-summary-caption">{{ items|length }} material lines · Philippine Peso (PHP)</p>
+        <dl class="owner-quotation-totals">
+          <div><dt>Subtotal</dt><dd>₱{{ "{:,.2f}".format(quotation.subtotal) }}</dd></div>
+          <div><dt>Delivery fee</dt><dd>₱{{ "{:,.2f}".format(quotation.delivery_fee) }}</dd></div>
+          <div><dt>Discount</dt><dd>- ₱{{ "{:,.2f}".format(quotation.discount) }}</dd></div>
+        </dl>
+        <div class="owner-quotation-grand-total">
+          <span>Quotation total</span>
+          <strong>₱{{ "{:,.2f}".format(quotation.quotation_total) }}</strong>
+        </div>
+        <p class="owner-quotation-validity-note">
+          Valid until {{ valid_until_label }}<br />
+          Review all details before sending.
+        </p>
+      </section>
+
+      <section class="owner-quotation-delivery-card" aria-labelledby="ownerQuotationViewDeliveryTitle">
+        <div class="owner-quotation-card-heading">
+          <h2 id="ownerQuotationViewDeliveryTitle">Delivery details</h2>
+          <span class="owner-quotation-method-badge">{{ quotation.fulfillment_method|title }}</span>
+        </div>
+        <strong>{{ quotation.customer_name }}</strong>
+        <span>{{ quotation.contact_number or "—" }}</span>
+        <p>{{ quotation.delivery_address or "Customer pickup" }}</p>
+        <small>Delivery fee included in quotation total.</small>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="owner-quotation-view-footer">
+    <span>
+      {% if quotation.status == "sent" %}
+        Sent · Emailed to customer
+      {% elif quotation.status == "accepted" %}
+        Accepted by customer
+      {% elif quotation.status == "preparing" %}
+        Preparing customer order
+      {% elif quotation.status == "declined" %}
+        Declined by customer
+      {% elif quotation.status == "expired" %}
+        Quotation expired
+      {% else %}
+        {{ status_label }}
+      {% endif %}
+    </span>
+    <a href="{{ url_for('owner.quotations') }}" class="owner-quotation-cancel-button">Back to quotation</a>
+  </footer>
+</div>
+{% endblock %}

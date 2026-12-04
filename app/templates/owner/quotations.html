@@ -1,0 +1,154 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Quotations{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_quotations.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-quotations-page">
+  <div class="owner-quotations-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Quotations</p>
+      <h1>Quotations</h1>
+      <p class="owner-page-description">Turn customer material lists into clear, accurate quotations.</p>
+    </div>
+    <a
+      class="owner-quotation-primary-button"
+      href="{{ url_for('owner.quotation_prepare') }}"
+    >
+      <i data-lucide="plus"></i><span>New quotation</span>
+    </a>
+  </div>
+
+  <nav class="owner-quotation-tabs" aria-label="Quotation status filters">
+    {% set tabs = [
+      ("all", "All requests"),
+      ("to_review", "To review"),
+      ("draft", "Drafts"),
+      ("sent", "Sent"),
+      ("accepted", "Accepted")
+    ] %}
+    {% for tab_value, tab_label in tabs %}
+      <a
+        href="{{ url_for('owner.quotations', status=tab_value, q=search_term or none) }}"
+        class="owner-quotation-tab {{ 'is-active' if status_filter == tab_value else '' }}"
+        {% if status_filter == tab_value %}aria-current="page"{% endif %}
+      >
+        <span>{{ tab_label }}</span><span class="owner-quotation-tab-count">{{ tab_counts[tab_value] }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  <section class="owner-quotations-card" aria-labelledby="ownerQuotationRequestsTitle">
+    <div class="owner-quotations-card-heading">
+      <div>
+        <h2 id="ownerQuotationRequestsTitle">Quotation requests</h2>
+        <p>
+          {% if show_all %}
+            Showing {{ filtered_quotation_count }} matching requests
+          {% else %}
+            Latest requests from your customers
+          {% endif %}
+        </p>
+      </div>
+      {% if not show_all %}
+        <a href="{{ url_for('owner.quotations', status=status_filter, q=search_term or none, view='all') }}">View all</a>
+      {% else %}
+        <a href="{{ url_for('owner.quotations', status=status_filter, q=search_term or none) }}">Show recent</a>
+      {% endif %}
+    </div>
+
+    {% if quotation_rows %}
+      <div class="owner-quotations-table-scroll">
+        <table class="owner-quotations-table">
+          <thead>
+            <tr>
+              <th scope="col">Request / Customer</th>
+              <th scope="col">Received</th>
+              <th scope="col">Items</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in quotation_rows %}
+              {% set quotation = row.quotation %}
+              <tr>
+                <td class="owner-quotation-request">
+                  <strong>{{ quotation.quotation_number }}</strong>
+                  <span>{{ quotation.customer_name }}</span>
+                </td>
+                <td>
+                  {% if quotation.created_at %}
+                    <time datetime="{{ quotation.created_at.isoformat() }}">{{ row.received_label }}</time>
+                  {% else %}
+                    <span class="owner-quotation-muted">—</span>
+                  {% endif %}
+                </td>
+                <td>{{ row.item_count }}</td>
+                <td>
+                  <span class="owner-quotation-status is-{{ quotation.status }}">{{ row.status_label }}</span>
+                </td>
+                <td class="owner-quotation-row-action">
+                  {% if row.action in ["Prepare", "Edit"] %}
+                    <a href="{{ url_for('owner.quotation_prepare', quotation_id=quotation.quotation_id) }}">{{ row.action }}</a>
+                  {% elif row.action == "View" %}
+                    <a href="{{ url_for('owner.quotation_view', quotation_id=quotation.quotation_id) }}">View</a>
+                  {% else %}
+                    <button
+                      type="button"
+                      disabled
+                      title="Quotation detail screen will be added in a later workflow step."
+                    >{{ row.action }}</button>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if show_all and total_pages > 1 %}
+        <nav class="owner-quotation-pagination" aria-label="Quotation pages">
+          <span>Page {{ page }} of {{ total_pages }}</span>
+          <div>
+            {% if page > 1 %}
+              <a href="{{ url_for('owner.quotations', status=status_filter, q=search_term or none, view='all', page=page - 1) }}" aria-label="Previous page">
+                <i data-lucide="chevron-left"></i>
+              </a>
+            {% endif %}
+            {% for page_number in page_numbers %}
+              <a
+                href="{{ url_for('owner.quotations', status=status_filter, q=search_term or none, view='all', page=page_number) }}"
+                class="{{ 'is-current' if page_number == page else '' }}"
+                {% if page_number == page %}aria-current="page"{% endif %}
+              >{{ page_number }}</a>
+            {% endfor %}
+            {% if page < total_pages %}
+              <a href="{{ url_for('owner.quotations', status=status_filter, q=search_term or none, view='all', page=page + 1) }}" aria-label="Next page">
+                <i data-lucide="chevron-right"></i>
+              </a>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="owner-quotations-empty">
+        <span><i data-lucide="file-text"></i></span>
+        <strong>No quotation requests found</strong>
+        <p>{% if search_term %}Try a different search term.{% else %}Requests for your store will appear here.{% endif %}</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="owner-quotation-guide" aria-labelledby="ownerQuotationGuideTitle">
+    <h2 id="ownerQuotationGuideTitle">From request to response</h2>
+    <ol>
+      <li><span>01</span><p>Review requested materials and available stock</p></li>
+      <li><span>02</span><p>Enter unit prices and confirm the quotation total</p></li>
+      <li><span>03</span><p>Send your response and track the customer's decision</p></li>
+    </ol>
+  </section>
+</div>
+{% endblock %}

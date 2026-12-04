@@ -1,0 +1,27 @@
+Hello {{ quotation.customer_name }},
+
+Your quotation for {{ quotation.project_name }} is ready.
+Quotation number: {{ quotation.quotation_number }}
+Valid until: {{ valid_until.strftime("%d %b %Y") }}
+
+Materials:
+{% for item in items %}
+- {{ item.product_name }}{% if item.specification %} ({{ item.specification }}){% endif %}: {{ item.quantity }} {{ item.unit }} x PHP {{ "{:,.2f}".format(item.unit_price) }} = PHP {{ "{:,.2f}".format(item.line_total) }}
+{% endfor %}
+
+Subtotal: PHP {{ "{:,.2f}".format(subtotal) }}
+Delivery fee: PHP {{ "{:,.2f}".format(delivery_fee) }}
+Discount: PHP {{ "{:,.2f}".format(discount) }}
+Quotation total: PHP {{ "{:,.2f}".format(quotation_total) }}
+Fulfillment: {{ quotation.fulfillment_method|title }}
+{% if quotation.fulfillment_method == "delivery" and quotation.delivery_address %}
+Delivery address: {{ quotation.delivery_address }}
+{% endif %}
+{% if quotation.message_to_customer %}
+
+Message from the store:
+{{ quotation.message_to_customer }}
+{% endif %}
+
+Thank you,
+{{ store_name }}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;background:#f4f6fb;padding:24px;font-family:Arial,sans-serif;color:#263653;">
+    <main style="max-width:680px;margin:0 auto;border:1px solid #e5e9f1;border-radius:10px;background:#fff;padding:28px;">
+      <p style="margin:0 0 8px;color:#5140ee;font-size:12px;font-weight:700;">{{ store_name }}</p>
+      <h1 style="margin:0;font-size:23px;">Your quotation is ready</h1>
+      <p style="margin:8px 0 22px;color:#697790;font-size:13px;">
+        Quotation {{ quotation.quotation_number }} for {{ quotation.project_name }}.
+      </p>
+
+      <p style="margin:0 0 5px;font-size:14px;">Hello {{ quotation.customer_name }},</p>
+      <p style="margin:0 0 20px;color:#52617a;font-size:13px;line-height:1.6;">
+        Please review the materials and pricing below. This quotation is valid until
+        <strong>{{ valid_until.strftime("%d %b %Y") }}</strong>.
+      </p>
+
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead>
+          <tr style="background:#f7f8fc;text-align:left;color:#78849a;">
+            <th style="padding:10px;border-bottom:1px solid #e8ebf2;">Material</th>
+            <th style="padding:10px;border-bottom:1px solid #e8ebf2;text-align:right;">Qty</th>
+            <th style="padding:10px;border-bottom:1px solid #e8ebf2;text-align:right;">Unit price</th>
+            <th style="padding:10px;border-bottom:1px solid #e8ebf2;text-align:right;">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+            <tr>
+              <td style="padding:10px;border-bottom:1px solid #eef0f5;">
+                <strong>{{ item.product_name }}</strong>
+                {% if item.specification %}<br /><span style="color:#7b879c;">{{ item.specification }}</span>{% endif %}
+              </td>
+              <td style="padding:10px;border-bottom:1px solid #eef0f5;text-align:right;">{{ item.quantity }} {{ item.unit }}</td>
+              <td style="padding:10px;border-bottom:1px solid #eef0f5;text-align:right;">₱{{ "{:,.2f}".format(item.unit_price) }}</td>
+              <td style="padding:10px;border-bottom:1px solid #eef0f5;text-align:right;">₱{{ "{:,.2f}".format(item.line_total) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <table style="width:100%;margin-top:16px;border-collapse:collapse;font-size:13px;">
+        <tr><td style="padding:5px 0;color:#697790;">Subtotal</td><td style="padding:5px 0;text-align:right;">₱{{ "{:,.2f}".format(subtotal) }}</td></tr>
+        <tr><td style="padding:5px 0;color:#697790;">Delivery fee</td><td style="padding:5px 0;text-align:right;">₱{{ "{:,.2f}".format(delivery_fee) }}</td></tr>
+        <tr><td style="padding:5px 0;color:#697790;">Discount</td><td style="padding:5px 0;text-align:right;">−₱{{ "{:,.2f}".format(discount) }}</td></tr>
+        <tr><td style="padding:11px 0;border-top:1px solid #e8ebf2;color:#5140ee;font-weight:700;">Quotation total</td><td style="padding:11px 0;border-top:1px solid #e8ebf2;text-align:right;color:#5140ee;font-size:18px;font-weight:700;">₱{{ "{:,.2f}".format(quotation_total) }}</td></tr>
+      </table>
+
+      <div style="margin-top:18px;border-radius:7px;background:#f7f8fc;padding:14px;font-size:12px;line-height:1.6;">
+        <strong>{{ quotation.fulfillment_method|title }}</strong>
+        {% if quotation.fulfillment_method == "delivery" and quotation.delivery_address %}
+          <br />{{ quotation.delivery_address }}
+        {% endif %}
+        {% if quotation.message_to_customer %}
+          <p style="margin:10px 0 0;color:#52617a;">{{ quotation.message_to_customer }}</p>
+        {% endif %}
+      </div>
+
+      <p style="margin:22px 0 0;color:#8691a5;font-size:11px;line-height:1.5;">
+        If you have questions about this quotation, reply to this email or contact {{ store_name }}.
+      </p>
+    </main>
+  </body>
+</html>
