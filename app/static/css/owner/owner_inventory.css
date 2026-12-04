@@ -1,0 +1,696 @@
+.owner-inventory-page {
+  width: min(100%, 1480px);
+  margin: 0 auto;
+}
+
+.owner-inventory-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 17px;
+}
+
+.owner-inventory-heading h1 {
+  margin: 0;
+  color: #273653;
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.15;
+}
+
+.owner-inventory-heading .owner-page-description {
+  margin: 5px 0 0;
+  color: #8590a3;
+  font-size: 11px;
+}
+
+.owner-inventory-add-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 4px;
+  background: var(--owner-accent);
+  padding: 0 13px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.owner-inventory-add-button:hover {
+  background: #4030db;
+}
+
+.owner-inventory-add-button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.owner-inventory-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 13px;
+}
+
+.owner-inventory-stat-card {
+  display: flex;
+  min-width: 0;
+  min-height: 80px;
+  align-items: flex-start;
+  gap: 9px;
+  border: 1px solid var(--owner-border);
+  border-radius: 5px;
+  background: #fff;
+  padding: 11px 12px;
+}
+
+.owner-inventory-stat-icon {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+.owner-inventory-stat-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.owner-inventory-stat-icon.is-violet {
+  background: #eeedff;
+  color: #5b4be5;
+}
+
+.owner-inventory-stat-icon.is-blue {
+  background: #e9f2ff;
+  color: #3871bd;
+}
+
+.owner-inventory-stat-icon.is-amber {
+  background: #fff4e2;
+  color: #ad7521;
+}
+
+.owner-inventory-stat-icon.is-red {
+  background: #fff0ef;
+  color: #c65a52;
+}
+
+.owner-inventory-stat-card p {
+  margin: 0 0 3px;
+  color: #71809a;
+  font-size: 8px;
+}
+
+.owner-inventory-stat-card strong {
+  display: block;
+  color: #293754;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.owner-inventory-stat-card small {
+  display: block;
+  margin-top: 5px;
+  color: #929caf;
+  font-size: 7px;
+  line-height: 1.3;
+}
+
+.owner-inventory-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+  scrollbar-width: thin;
+}
+
+.owner-inventory-tabs a {
+  display: inline-flex;
+  min-height: 27px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  border-radius: 3px;
+  background: #fff;
+  padding: 0 10px;
+  color: #71809a;
+  font-size: 8px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.owner-inventory-tabs a span {
+  color: #929caf;
+  font-size: 7px;
+}
+
+.owner-inventory-tabs a.is-active {
+  background: #eeedff;
+  color: #4e3de9;
+}
+
+.owner-inventory-tabs a.is-active span {
+  color: #4e3de9;
+}
+
+.owner-inventory-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--owner-border);
+  border-radius: 5px;
+  background: #fff;
+}
+
+.owner-inventory-card + .owner-inventory-card,
+.owner-inventory-pagination + .owner-inventory-card {
+  margin-top: 13px;
+}
+
+.owner-inventory-card-heading {
+  display: flex;
+  min-height: 39px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+}
+
+.owner-inventory-card-heading h2 {
+  margin: 0;
+  color: #293754;
+  font-size: 10px;
+}
+
+.owner-inventory-card-heading p {
+  margin: 3px 0 0;
+  color: #8993a5;
+  font-size: 7px;
+}
+
+.owner-inventory-card-heading > a {
+  color: var(--owner-accent);
+  font-size: 7px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.owner-inventory-table-scroll {
+  max-height: 390px;
+  overflow: auto;
+}
+
+.owner-inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.owner-inventory-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f7f8fb;
+  color: #8590a2;
+  font-size: 7px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+.owner-inventory-table th,
+.owner-inventory-table td {
+  padding: 8px 11px;
+  border-bottom: 1px solid #edf0f5;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.owner-inventory-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.owner-inventory-table td {
+  color: #596780;
+}
+
+.owner-inventory-product {
+  display: flex;
+  min-width: 210px;
+  align-items: center;
+  gap: 8px;
+}
+
+.owner-inventory-product img,
+.owner-inventory-product-placeholder {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: #f3f5f9;
+  object-fit: cover;
+}
+
+.owner-inventory-product-placeholder {
+  color: #929caf;
+}
+
+.owner-inventory-product-placeholder svg {
+  width: 13px;
+  height: 13px;
+}
+
+.owner-inventory-product > span:last-child {
+  display: grid;
+  gap: 3px;
+}
+
+.owner-inventory-product strong,
+.owner-inventory-history-table td:first-child strong {
+  color: #35435e;
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.owner-inventory-product small,
+.owner-inventory-table td small,
+.owner-inventory-history-table td:first-child small {
+  color: #919bad;
+  font-size: 7px;
+}
+
+.owner-inventory-status {
+  display: inline-flex;
+  min-height: 16px;
+  align-items: center;
+  border-radius: 10px;
+  padding: 0 7px;
+  font-size: 7px;
+  font-weight: 600;
+}
+
+.owner-inventory-status.is-stocked {
+  background: #e8f7ef;
+  color: #34855b;
+}
+
+.owner-inventory-status.is-low {
+  background: #fff4e2;
+  color: #ad7521;
+}
+
+.owner-inventory-status.is-out {
+  background: #fff0ef;
+  color: #bc514b;
+}
+
+.owner-inventory-history-table {
+  min-width: 640px;
+}
+
+.owner-inventory-history-table td.is-increase {
+  color: #328657;
+  font-weight: 600;
+}
+
+.owner-inventory-history-table td.is-decrease {
+  color: #bf5b51;
+  font-weight: 600;
+}
+
+.owner-inventory-empty {
+  display: grid;
+  min-height: 115px;
+  justify-items: center;
+  align-content: center;
+  padding: 16px;
+  text-align: center;
+}
+
+.owner-inventory-empty > svg,
+.owner-inventory-history-empty > svg {
+  width: 17px;
+  height: 17px;
+  color: #8994a8;
+}
+
+.owner-inventory-empty strong {
+  margin-top: 7px;
+  color: #35435e;
+  font-size: 9px;
+}
+
+.owner-inventory-empty p {
+  margin: 4px 0 7px;
+  color: #8993a5;
+  font-size: 7px;
+}
+
+.owner-inventory-empty a {
+  color: var(--owner-accent);
+  font-size: 7px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.owner-inventory-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 2px 0;
+}
+
+.owner-inventory-pagination p {
+  margin: 0;
+  color: #8993a5;
+  font-size: 7px;
+}
+
+.owner-inventory-pagination nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.owner-inventory-pagination nav a {
+  display: inline-flex;
+  min-width: 21px;
+  min-height: 21px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: #65728a;
+  font-size: 7px;
+  text-decoration: none;
+}
+
+.owner-inventory-pagination nav a.is-current {
+  background: #eeedff;
+  color: #5140dc;
+  font-weight: 600;
+}
+
+.owner-inventory-pagination nav svg {
+  width: 11px;
+  height: 11px;
+}
+
+.owner-inventory-movement-list {
+  display: grid;
+  max-height: 255px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+}
+
+.owner-inventory-movement-list li {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #edf0f5;
+}
+
+.owner-inventory-movement-icon {
+  display: inline-flex;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.owner-inventory-movement-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.owner-inventory-movement-icon.is-increase {
+  background: #e8f7ef;
+  color: #34855b;
+}
+
+.owner-inventory-movement-icon.is-decrease {
+  background: #fff0ef;
+  color: #bc514b;
+}
+
+.owner-inventory-movement-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.owner-inventory-movement-copy strong {
+  overflow: hidden;
+  color: #45536d;
+  font-size: 7px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-inventory-movement-copy small,
+.owner-inventory-movement-list time {
+  overflow: hidden;
+  color: #8993a5;
+  font-size: 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-inventory-history-empty {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #8993a5;
+  font-size: 7px;
+}
+
+.owner-inventory-dialog {
+  width: min(100% - 28px, 420px);
+  max-width: 420px;
+  max-height: min(90vh, 680px);
+  overflow: auto;
+  border: 0;
+  border-radius: 7px;
+  background: #fff;
+  padding: 0;
+  color: #35435e;
+  box-shadow: 0 18px 60px rgb(22 31 52 / 24%);
+}
+
+.owner-inventory-dialog::backdrop {
+  background: rgb(25 34 52 / 48%);
+  backdrop-filter: blur(2px);
+}
+
+.owner-inventory-form {
+  padding: 17px;
+}
+
+.owner-inventory-dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.owner-inventory-dialog-heading h2 {
+  margin: 0;
+  color: #293754;
+  font-size: 15px;
+}
+
+.owner-inventory-dialog-close {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: #f3f5f9;
+  color: #68758c;
+}
+
+.owner-inventory-dialog-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+.owner-inventory-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  margin-top: 9px;
+  color: #4a5872;
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.owner-inventory-field > span b {
+  color: #d34b4b;
+}
+
+.owner-inventory-field > span small {
+  color: #929caf;
+  font-weight: 400;
+}
+
+.owner-inventory-field select,
+.owner-inventory-field > input,
+.owner-inventory-field > textarea {
+  width: 100%;
+  min-height: 33px;
+  border: 1px solid #e0e5ed;
+  border-radius: 4px;
+  background: #fff;
+  padding: 0 9px;
+  color: #40506a;
+  font: inherit;
+  font-size: 8px;
+}
+
+.owner-inventory-field > textarea {
+  min-height: 50px;
+  padding-top: 7px;
+  resize: vertical;
+}
+
+.owner-inventory-current-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.owner-inventory-quantity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.owner-inventory-readonly {
+  display: flex;
+  min-height: 33px;
+  align-items: center;
+  border: 1px solid #e0e5ed;
+  border-radius: 4px;
+  background: #f8f9fc;
+  padding: 0 9px;
+  color: #52617b;
+  font-size: 8px;
+  font-weight: 500;
+}
+
+.owner-inventory-no-products {
+  margin: 7px 0 0;
+  color: #8993a5;
+  font-size: 8px;
+}
+
+.owner-inventory-no-products a {
+  color: var(--owner-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.owner-inventory-form-errors {
+  border: 1px solid #f0caca;
+  border-radius: 5px;
+  background: #fff7f7;
+  padding: 8px 10px;
+  color: #9f3f3f;
+  font-size: 8px;
+}
+
+.owner-inventory-form-errors ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.owner-inventory-form-actions {
+  display: grid;
+  margin-top: 14px;
+}
+
+.owner-inventory-form-actions button {
+  min-height: 33px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--owner-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.owner-inventory-form-actions button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .owner-inventory-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .owner-inventory-heading {
+    align-items: flex-start;
+  }
+
+  .owner-inventory-stat-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .owner-inventory-stat-card {
+    min-height: 74px;
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .owner-inventory-stat-icon {
+    width: 25px;
+    height: 25px;
+  }
+
+  .owner-inventory-stat-card strong {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 400px) {
+  .owner-inventory-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .owner-inventory-add-button {
+    align-self: flex-start;
+  }
+
+  .owner-inventory-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
