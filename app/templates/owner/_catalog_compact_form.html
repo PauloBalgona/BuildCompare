@@ -1,0 +1,166 @@
+{% if modal_form_errors %}
+  <div class="owner-category-errors" role="alert">
+    <strong>Please review the following:</strong>
+    <ul>{% for error in modal_form_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+
+<form
+  class="owner-category-compact-form owner-managed-catalog-form"
+  method="post"
+  action="{{ modal_form_action }}"
+>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+  <h1 id="{{ modal_catalog_type }}DialogTitle">{{ "Edit" if modal_item else "Add" }} {{ "Measurement Unit" if modal_catalog_type == "unit" else "Classification" }}</h1>
+
+  <label>
+    <span>{{ "Unit name" if modal_catalog_type == "unit" else "Classification name" }}</span>
+    <input
+      name="name"
+      maxlength="{{ 50 if modal_catalog_type == 'unit' else 150 }}"
+      required
+      value="{{ modal_form_values.get('name', '') }}"
+      placeholder="{{ 'e.g. Piece' if modal_catalog_type == 'unit' else 'e.g. Structural materials' }}"
+      autocomplete="off"
+    />
+  </label>
+
+  {% if modal_catalog_type == "unit" %}
+    <label>
+      <span>Abbreviation</span>
+      <input
+        name="abbreviation"
+        maxlength="20"
+        required
+        value="{{ modal_form_values.get('abbreviation', '') }}"
+        placeholder="e.g. pcs"
+      />
+    </label>
+    <label>
+      <span>Measurement type</span>
+      <input
+        name="measurement_type"
+        list="measurementTypeOptions"
+        maxlength="50"
+        required
+        value="{{ modal_form_values.get('measurement_type', '') }}"
+        placeholder="Select measurement type"
+      />
+      <datalist id="measurementTypeOptions">
+        <option value="Count"></option>
+        <option value="Mass"></option>
+        <option value="Length"></option>
+        <option value="Area"></option>
+        <option value="Volume"></option>
+      </datalist>
+    </label>
+    <label>
+      <span>Conversion value</span>
+      <input
+        name="conversion_value"
+        type="number"
+        min="0.0001"
+        max="999999.9999"
+        step="0.0001"
+        required
+        value="{{ modal_form_values.get('conversion_value', '1.0000') }}"
+        placeholder="e.g. 1"
+      />
+    </label>
+  {% else %}
+    <label>
+      <span>Description <small>(optional)</small></span>
+      <textarea
+        name="description"
+        rows="3"
+        maxlength="2000"
+        placeholder="Briefly describe this classification"
+      >{{ modal_form_values.get('description', '') }}</textarea>
+    </label>
+    <div class="owner-category-picker-field">
+      <span>Select categories</span>
+      <details class="owner-category-picker">
+        <summary>
+          <span id="classificationCategorySelectionLabel">
+            {{ modal_selected_category_names|join(', ') if modal_selected_category_names else "Select categories" }}
+          </span>
+          <i data-lucide="chevron-down"></i>
+        </summary>
+        <div class="owner-category-picker-options" role="group" aria-label="Select categories">
+          {% for category in classification_category_options %}
+            <label>
+              <input
+                type="checkbox"
+                name="category_ids"
+                value="{{ category.category_id }}"
+                {% if category.category_id|string in modal_selected_category_ids %}checked{% endif %}
+              />
+              <span>{{ category.category_name }}</span>
+            </label>
+          {% else %}
+            <p>No categories available. Add a category first.</p>
+          {% endfor %}
+        </div>
+      </details>
+      <small>Select one or more categories</small>
+    </div>
+  {% endif %}
+
+  <div class="owner-category-status-field">
+    <span>Status</span>
+    <input
+      id="{{ modal_catalog_type }}StatusValue"
+      type="hidden"
+      name="status"
+      value="{{ modal_form_values.get('status', 'active') }}"
+    />
+    <label class="owner-category-status-toggle" for="{{ modal_catalog_type }}StatusToggle">
+      <input
+        id="{{ modal_catalog_type }}StatusToggle"
+        type="checkbox"
+        {% if modal_form_values.get('status', 'active') == 'active' %}checked{% endif %}
+      />
+      <span class="owner-category-status-switch" aria-hidden="true"></span>
+      <span id="{{ modal_catalog_type }}StatusLabel">
+        {{ "Active" if modal_form_values.get('status', 'active') == 'active' else "Inactive" }}
+      </span>
+    </label>
+  </div>
+
+  <div class="owner-category-compact-form-footer">
+    <a href="{{ category_return_url }}" data-close-category-dialog>Cancel</a>
+    <button type="submit">
+      {{ "Save Changes" if modal_item else "Add unit" if modal_catalog_type == "unit" else "Add classification" }}
+    </button>
+  </div>
+</form>
+
+<script>
+  (() => {
+    const statusValue = document.getElementById('{{ modal_catalog_type }}StatusValue');
+    const statusToggle = document.getElementById('{{ modal_catalog_type }}StatusToggle');
+    const statusLabel = document.getElementById('{{ modal_catalog_type }}StatusLabel');
+
+    statusToggle.addEventListener('change', () => {
+      statusValue.value = statusToggle.checked ? 'active' : 'inactive';
+      statusLabel.textContent = statusToggle.checked ? 'Active' : 'Inactive';
+    });
+
+    if ('{{ modal_catalog_type }}' === 'classification') {
+      const selectionLabel = document.getElementById('classificationCategorySelectionLabel');
+      const categoryOptions = document.querySelectorAll(
+        '#classificationDialog input[name="category_ids"]'
+      );
+      const updateCategorySelection = () => {
+        const selectedNames = Array.from(categoryOptions)
+          .filter((option) => option.checked)
+          .map((option) => option.parentElement.querySelector('span').textContent.trim());
+        selectionLabel.textContent = selectedNames.join(', ') || 'Select categories';
+      };
+
+      categoryOptions.forEach((option) => {
+        option.addEventListener('change', updateCategorySelection);
+      });
+    }
+  })();
+</script>

@@ -1,0 +1,274 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Category Management{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_categories.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-categories-page">
+  <div class="owner-categories-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Products</p>
+      <h1>Category Management</h1>
+      <p class="owner-page-description">
+        Keep categories, classifications, and measurement units consistent.
+      </p>
+    </div>
+    <button
+      class="owner-category-primary-action"
+      type="button"
+      data-open-catalog-dialog="category"
+      aria-haspopup="dialog"
+      aria-controls="categoryDialog"
+    >
+      <i data-lucide="plus"></i><span>Add category</span>
+    </button>
+  </div>
+
+  <dialog
+    id="categoryDialog"
+    class="owner-category-dialog {{ 'is-compact' if not category_dialog['item'] else '' }}"
+    aria-labelledby="categoryDialogTitle"
+    data-catalog-dialog="category"
+    data-auto-open="{{ 'true' if category_dialog.auto_open else 'false' }}"
+    data-return-url="{{ category_return_url }}"
+  >
+    {% set item = category_dialog["item"] %}
+    {% set errors = category_dialog["errors"] %}
+    {% set form_values = category_dialog["values"] %}
+    {% set category_listing_count = category_dialog["listing_count"] %}
+    {% set category_form_modal = true %}
+    {% set category_form_action = category_dialog["action"] %}
+    {% include "owner/_category_compact_form.html" %}
+  </dialog>
+
+  <dialog
+    id="unitDialog"
+    class="owner-category-dialog owner-catalog-dialog is-compact"
+    aria-labelledby="unitDialogTitle"
+    data-catalog-dialog="unit"
+    data-auto-open="{{ 'true' if unit_dialog['auto_open'] else 'false' }}"
+    data-return-url="{{ category_return_url }}"
+  >
+    {% set modal_catalog_type = "unit" %}
+    {% set modal_item = unit_dialog["item"] %}
+    {% set modal_form_errors = unit_dialog["errors"] %}
+    {% set modal_form_values = unit_dialog["values"] %}
+    {% set modal_form_action = unit_dialog["action"] %}
+    {% include "owner/_catalog_compact_form.html" %}
+  </dialog>
+
+  <dialog
+    id="classificationDialog"
+    class="owner-category-dialog owner-catalog-dialog is-compact"
+    aria-labelledby="classificationDialogTitle"
+    data-catalog-dialog="classification"
+    data-auto-open="{{ 'true' if classification_dialog['auto_open'] else 'false' }}"
+    data-return-url="{{ category_return_url }}"
+  >
+    {% set modal_catalog_type = "classification" %}
+    {% set modal_item = classification_dialog["item"] %}
+    {% set modal_form_errors = classification_dialog["errors"] %}
+    {% set modal_form_values = classification_dialog["values"] %}
+    {% set modal_form_action = classification_dialog["action"] %}
+    {% set modal_selected_category_ids = classification_dialog["selected_category_ids"] %}
+    {% set modal_selected_category_names = classification_dialog["selected_category_names"] %}
+    {% include "owner/_catalog_compact_form.html" %}
+  </dialog>
+
+  <section class="owner-category-card owner-category-list-card" aria-labelledby="ownerCategoriesTitle">
+    <div class="owner-category-card-heading">
+      <div>
+        <h2 id="ownerCategoriesTitle">Categories</h2>
+        <p>{{ active_category_count }} active categories</p>
+      </div>
+      <form class="owner-category-search" method="get" action="{{ url_for('owner.categories') }}">
+        <i data-lucide="search"></i>
+        <input
+          type="search"
+          name="q"
+          value="{{ category_search }}"
+          maxlength="100"
+          placeholder="Find category"
+          aria-label="Find category"
+        />
+        <button type="submit">Find category</button>
+      </form>
+    </div>
+
+    {% if categories %}
+      <div class="owner-category-table-scroll">
+        <table class="owner-category-table">
+          <thead>
+            <tr>
+              <th scope="col">Category name</th>
+              <th scope="col">Listings</th>
+              <th scope="col">Status</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for category in categories %}
+              <tr>
+                <td><strong>{{ category.category_name }}</strong></td>
+                <td>{{ "{:,}".format(category_listing_counts.get(category.category_id, 0)) }}</td>
+                <td>
+                  <span class="owner-category-status is-{{ category.status }}">
+                    {{ category.status|title }}
+                  </span>
+                </td>
+                <td>
+                  <a
+                    class="owner-category-edit-link"
+                    href="{{ url_for(
+                      'owner.catalog_item_edit',
+                      catalog_type='category',
+                      item_id=category.category_id,
+                      q=category_search or None
+                    ) }}"
+                  >Edit</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="owner-category-empty">
+        <i data-lucide="folder-search"></i>
+        <strong>{{ "No matching categories" if category_search else "No categories yet" }}</strong>
+        <p>
+          {{ "Try another category name." if category_search else "Add a category to organize your products." }}
+        </p>
+      </div>
+    {% endif %}
+  </section>
+
+  <div class="owner-category-secondary-grid">
+    <section class="owner-category-card owner-category-catalog-card" aria-labelledby="ownerUnitsTitle">
+      <div class="owner-category-card-heading">
+        <div>
+          <h2 id="ownerUnitsTitle">Measurement units</h2>
+          <p>Consistent units across every store.</p>
+        </div>
+      </div>
+      {% if measurement_units %}
+        <div class="owner-category-value-list">
+          {% for unit in measurement_units %}
+            <div class="owner-category-value-row">
+              <strong>{{ unit.unit_name }}</strong>
+              <span>{{ unit.abbreviation }}</span>
+              {% if unit.status == "inactive" %}
+                <small class="owner-category-status is-inactive">Inactive</small>
+              {% endif %}
+              <a
+                class="owner-category-edit-link"
+                href="{{ url_for(
+                  'owner.catalog_item_edit',
+                  catalog_type='unit',
+                  item_id=unit.unit_id,
+                  q=category_search or None
+                ) }}"
+              >Edit</a>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="owner-category-inline-empty">No measurement units have been configured.</div>
+      {% endif %}
+      <button
+        type="button"
+        class="owner-category-secondary-action"
+        data-open-catalog-dialog="unit"
+        aria-haspopup="dialog"
+        aria-controls="unitDialog"
+      ><i data-lucide="plus"></i><span>Add unit</span></button>
+    </section>
+
+    <section class="owner-category-card owner-category-catalog-card" aria-labelledby="ownerClassificationsTitle">
+      <div class="owner-category-card-heading">
+        <div>
+          <h2 id="ownerClassificationsTitle">Classifications</h2>
+          <p>Standardize how products are grouped.</p>
+        </div>
+      </div>
+      {% if classifications %}
+        <div class="owner-category-value-list">
+          {% for classification in classifications %}
+            <div class="owner-category-value-row owner-classification-row">
+              <div>
+                <strong>{{ classification.classification_name }}</strong>
+                <small>
+                  {{ "{:,}".format(classification_listing_counts.get(classification.classification_id, 0)) }}
+                  {{ "product" if classification_listing_counts.get(classification.classification_id, 0) == 1 else "products" }}
+                </small>
+              </div>
+              {% if classification.status == "inactive" %}
+                <span class="owner-category-status is-inactive">Inactive</span>
+              {% endif %}
+              <a
+                class="owner-category-edit-link"
+                href="{{ url_for(
+                  'owner.catalog_item_edit',
+                  catalog_type='classification',
+                  item_id=classification.classification_id,
+                  q=category_search or None
+                ) }}"
+              >Edit</a>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="owner-category-inline-empty">No classifications have been configured.</div>
+      {% endif %}
+      <button
+        type="button"
+        class="owner-category-secondary-action"
+        data-open-catalog-dialog="classification"
+        aria-haspopup="dialog"
+        aria-controls="classificationDialog"
+      ><i data-lucide="plus"></i><span>Add classification</span></button>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (() => {
+    const dialogs = Array.from(document.querySelectorAll('[data-catalog-dialog]'));
+    if (!dialogs.length) return;
+
+    document.querySelectorAll('[data-open-catalog-dialog]').forEach((trigger) => {
+      trigger.addEventListener('click', (event) => {
+        const dialogId = `${trigger.dataset.openCatalogDialog}Dialog`;
+        const dialog = document.getElementById(dialogId);
+        if (!dialog) return;
+        if (!dialog.open) dialog.showModal();
+      });
+    });
+
+    dialogs.forEach((dialog) => {
+      const cancelLink = dialog.querySelector('[data-close-category-dialog]');
+      if (cancelLink) {
+        cancelLink.addEventListener('click', (event) => {
+          event.preventDefault();
+          dialog.close();
+        });
+      }
+
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+
+      dialog.addEventListener('close', () => {
+        window.history.replaceState({}, '', dialog.dataset.returnUrl);
+      });
+
+      if (dialog.dataset.autoOpen === 'true') dialog.showModal();
+    });
+  })();
+</script>
+{% endblock %}
