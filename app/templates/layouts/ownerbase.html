@@ -13,7 +13,8 @@
   <div class="owner-shell">
     {% set owner_products_page = request.endpoint in ['owner.products', 'owner.product_create', 'owner.product_edit'] %}
     {% set owner_category_page = request.endpoint in ['owner.categories', 'owner.catalog_item_create', 'owner.catalog_item_edit'] %}
-    {% set active_owner_section = 'products' if owner_products_page else 'category' if owner_category_page else request.args.get('section', 'overview') %}
+    {% set owner_prices_page = request.endpoint == 'owner.prices' %}
+    {% set active_owner_section = 'products' if owner_products_page else 'category' if owner_category_page else 'prices' if owner_prices_page else request.args.get('section', 'overview') %}
     <aside id="ownerSidebar" class="owner-sidebar">
       <div class="owner-sidebar-mobile-head">
         <button type="button" class="owner-icon-btn" onclick="toggleOwnerSidebar(false)" aria-label="Close sidebar">
@@ -45,7 +46,7 @@
         <a href="{{ url_for('owner.categories') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'category' else '' }}" {% if active_owner_section == 'category' %}aria-current="page"{% endif %}>
           <i data-lucide="list"></i><span>Category</span>
         </a>
-        <a href="{{ url_for('owner.dashboard', section='prices') }}#inventory" class="owner-nav-item {{ 'is-active' if active_owner_section == 'prices' else '' }}" {% if active_owner_section == 'prices' %}aria-current="page"{% endif %}>
+        <a href="{{ url_for('owner.prices') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'prices' else '' }}" {% if active_owner_section == 'prices' %}aria-current="page"{% endif %}>
           <i data-lucide="tag"></i><span>Prices</span>
         </a>
         <a href="{{ url_for('owner.dashboard', section='inventory') }}#inventory" class="owner-nav-item {{ 'is-active' if active_owner_section == 'inventory' else '' }}" {% if active_owner_section == 'inventory' %}aria-current="page"{% endif %}>
@@ -102,14 +103,14 @@
           <button type="button" class="owner-icon-btn owner-mobile-toggle" onclick="toggleOwnerSidebar(true)" aria-label="Open sidebar">
             <i data-lucide="menu"></i>
           </button>
-          <form action="{{ url_for('owner.products') if owner_products_page else url_for('owner.dashboard') }}" method="get" class="owner-search-form" role="search">
+          <form action="{{ url_for('owner.products') if owner_products_page else url_for('owner.prices') if owner_prices_page else url_for('owner.dashboard') }}" method="get" class="owner-search-form" role="search">
             <i data-lucide="search"></i>
             <input
               type="search"
               name="q"
               value="{{ search_term|default('') }}"
-              placeholder="{{ 'Search products, SKU or brand' if owner_products_page else 'Search recent orders' }}"
-              aria-label="{{ 'Search products, SKU or brand' if owner_products_page else 'Search recent orders' }}"
+              placeholder="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page else 'Search recent orders' }}"
+              aria-label="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page else 'Search recent orders' }}"
             />
           </form>
         </div>

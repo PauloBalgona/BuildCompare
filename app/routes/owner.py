@@ -16,13 +16,13 @@ from flask import (
 )
 from flask_login import current_user, login_required
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import func, or_, union
+from sqlalchemy import case, func, or_, union
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
-from app.models.catalog import Classification, MeasurementUnit
+from app.models.catalog import Classification, MeasurementUnit, PriceHistory
 from app.models.category import Category
 from app.models.commerce import (
     Delivery,
@@ -37,6 +37,8 @@ from app.models.user import AccountStatus, User, UserRole
 
 owner_bp = Blueprint("owner", __name__, url_prefix="/owner")
 PRODUCT_PAGE_SIZE = 7
+PRICE_PREVIEW_SIZE = 5
+PRICE_PAGE_SIZE = 10
 PRODUCT_STATUSES = ("active", "draft", "inactive")
 MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
 PRODUCT_IMAGE_FORMATS = {
@@ -408,6 +410,30 @@ def _cleanup_category_image(image_url, owner_id, category_id=None):
 
 def _generate_product_sku(owner_id):
     return f"BC-{owner_id}-{uuid4().hex.upper()}"
+
+
+def _record_price_change(product, new_price, changed_by_id, reason):
+    if product.retail_price == new_price:
+        return False
+    db.session.add(
+        PriceHistory(
+            product_id=product.product_id,
+            old_price=product.retail_price,
+            new_price=new_price,
+            reason=reason or None,
+            changed_by_id=changed_by_id,
+        )
+    )
+    product.retail_price = new_price
+    return True
+
+
+def _owner_local_time(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone(timedelta(hours=8)))
 
 
 def _product_search_filter(owner_id, search_term):
@@ -843,7 +869,14 @@ def product_edit(product_id):
             else None if remove_image else previous_image_url
         )
         for field, value in values.items():
-            setattr(product, field, value)
+            if field != "retail_price":
+                setattr(product, field, value)
+        _record_price_change(
+            product,
+            values["retail_price"],
+            current_user.id,
+            "Updated from product details",
+        )
         product.image_url = image_url
         try:
             db.session.commit()
@@ -890,6 +923,353 @@ def product_delete(product_id):
     db.session.commit()
     flash("Product removed from the active catalog. Its order history was kept.", "success")
     return redirect(url_for("owner.products"))
+
+
+def _render_prices_page(
+    owner_id,
+    search_term="",
+    show_all=False,
+    page=1,
+    modal_open=False,
+    modal_product=None,
+    form_values=None,
+    errors=None,
+    status=200,
+):
+    now = datetime.now(timezone.utc)
+    month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    if now.month == 12:
+        next_month_start = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
+    else:
+        next_month_start = datetime(now.year, now.month + 1, 1, tzinfo=timezone.utc)
+    updated_this_month = db.session.scalar(
+        db.select(func.count(PriceHistory.price_history_id))
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            PriceHistory.changed_at >= month_start,
+            PriceHistory.changed_at < next_month_start,
+        )
+    ) or 0
+    percent_change = (
+        (PriceHistory.new_price - PriceHistory.old_price)
+        * 100
+        / PriceHistory.old_price
+    )
+    average_change_value = db.session.scalar(
+        db.select(func.avg(percent_change))
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            PriceHistory.changed_at >= month_start,
+            PriceHistory.changed_at < next_month_start,
+            PriceHistory.old_price > 0,
+        )
+    )
+    average_price_change = (
+        Decimal(str(average_change_value))
+        if average_change_value is not None
+        else Decimal("0")
+    )
+    price_record_count = db.session.scalar(
+        db.select(func.count(PriceHistory.price_history_id))
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(Product.owner_id == owner_id)
+    ) or 0
+    latest_month_update = db.session.scalar(
+        db.select(PriceHistory.changed_at)
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            PriceHistory.changed_at >= month_start,
+            PriceHistory.changed_at < next_month_start,
+        )
+        .order_by(
+            PriceHistory.changed_at.desc(),
+            PriceHistory.price_history_id.desc(),
+        )
+        .limit(1)
+    )
+    latest_month_update = _owner_local_time(latest_month_update)
+    if latest_month_update is None:
+        updated_month_caption = "No price changes this month"
+    elif latest_month_update.date() == _owner_local_time(now).date():
+        updated_month_caption = (
+            f"Last update today at {latest_month_update.strftime('%I:%M %p').lstrip('0')}"
+        )
+    else:
+        updated_month_caption = (
+            f"Last update {latest_month_update.strftime('%d %b, %I:%M %p').lstrip('0')}"
+        )
+
+    product_filters = [
+        Product.owner_id == owner_id,
+        Product.product_status == "active",
+    ]
+    if search_term:
+        escaped_search = (
+            search_term.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        product_pattern = f"%{escaped_search}%"
+        product_filters.append(
+            or_(
+                Product.product_name.ilike(product_pattern, escape="\\"),
+                Product.sku.ilike(product_pattern, escape="\\"),
+            )
+        )
+    filtered_product_count = db.session.scalar(
+        db.select(func.count(Product.product_id)).where(*product_filters)
+    ) or 0
+    active_product_count = db.session.scalar(
+        db.select(func.count(Product.product_id)).where(
+            Product.owner_id == owner_id,
+            Product.product_status == "active",
+        )
+    ) or 0
+    page_size = PRICE_PAGE_SIZE if show_all else PRICE_PREVIEW_SIZE
+    total_pages = max(1, ceil(filtered_product_count / page_size))
+    page = min(max(1, page), total_pages) if show_all else 1
+    latest_price_updates = (
+        db.select(
+            PriceHistory.product_id.label("product_id"),
+            func.max(PriceHistory.changed_at).label("last_price_update"),
+        )
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .where(
+            Product.owner_id == owner_id,
+            Product.product_status == "active",
+        )
+        .group_by(PriceHistory.product_id)
+        .subquery()
+    )
+    product_rows = db.session.execute(
+        db.select(Product, latest_price_updates.c.last_price_update)
+        .options(selectinload(Product.measurement_unit))
+        .outerjoin(
+            latest_price_updates,
+            latest_price_updates.c.product_id == Product.product_id,
+        )
+        .where(*product_filters)
+        .order_by(
+            case(
+                (latest_price_updates.c.last_price_update.is_(None), 1),
+                else_=0,
+            ),
+            latest_price_updates.c.last_price_update.desc(),
+            Product.product_id.desc(),
+        )
+        .limit(page_size)
+        .offset((page - 1) * page_size)
+    ).all()
+    price_rows = [
+        {
+            "product": product,
+            "updated_at": _owner_local_time(last_price_update),
+        }
+        for product, last_price_update in product_rows
+    ]
+    history_records = db.session.scalars(
+        db.select(PriceHistory)
+        .join(Product, PriceHistory.product_id == Product.product_id)
+        .options(
+            selectinload(PriceHistory.product),
+            selectinload(PriceHistory.changed_by),
+        )
+        .where(Product.owner_id == owner_id)
+        .order_by(
+            PriceHistory.changed_at.desc(),
+            PriceHistory.price_history_id.desc(),
+        )
+        .limit(5)
+    ).all()
+    price_history = [
+        {
+            "product_name": record.product.product_name,
+            "changed_by": (
+                record.changed_by.full_name if record.changed_by else "Store owner"
+            ),
+            "old_price": record.old_price,
+            "new_price": record.new_price,
+            "reason": record.reason or "Price update",
+            "changed_at": _owner_local_time(record.changed_at),
+        }
+        for record in history_records
+    ]
+    products_for_picker = db.session.scalars(
+        db.select(Product)
+        .where(
+            Product.owner_id == owner_id,
+            Product.product_status == "active",
+        )
+        .order_by(Product.product_name, Product.product_id)
+    ).all()
+    if form_values is None:
+        form_values = {
+            "product_id": str(modal_product.product_id) if modal_product else "",
+            "retail_price": (
+                str(modal_product.retail_price) if modal_product else ""
+            ),
+            "reason": "",
+        }
+    return (
+        render_template(
+            "owner/prices.html",
+            current_year=now.year,
+            pending_quotations_count=db.session.scalar(
+                db.select(func.count(Quotation.quotation_id)).where(
+                    Quotation.owner_id == owner_id,
+                    Quotation.status == "to_review",
+                )
+            ) or 0,
+            search_term=search_term,
+            priced_product_count=active_product_count,
+            updated_this_month=updated_this_month,
+            updated_month_caption=updated_month_caption,
+            average_price_change=average_price_change,
+            price_record_count=price_record_count,
+            price_rows=price_rows,
+            price_history=price_history,
+            products_for_picker=products_for_picker,
+            filtered_product_count=filtered_product_count,
+            show_all=show_all,
+            page=page,
+            total_pages=total_pages,
+            page_numbers=(
+                list(range(max(1, page - 1), min(total_pages, page + 1) + 1))
+                if show_all
+                else []
+            ),
+            modal_open=modal_open,
+            modal_product=modal_product,
+            price_form_values=form_values,
+            price_form_errors=errors or [],
+            price_return_url=url_for(
+                "owner.prices",
+                q=search_term or None,
+                view="all" if show_all else None,
+                page=page if show_all else None,
+            ),
+            price_form_action=url_for(
+                "owner.prices",
+                q=search_term or None,
+                view="all" if show_all else None,
+                page=page if show_all else None,
+            ),
+        ),
+        status,
+    )
+
+
+@owner_bp.route("/prices", methods=["GET", "POST"])
+@login_required
+def prices():
+    owner_id = _require_approved_owner()
+    search_term = request.args.get("q", "").strip()[:100]
+    show_all = request.args.get("view") == "all"
+    page = request.args.get("page", 1, type=int) or 1
+    if request.method == "POST":
+        form_values = request.form
+        product_value = request.form.get("product_id", "").strip()
+        price_value = request.form.get("retail_price", "").strip()
+        reason = request.form.get("reason", "").strip()
+        errors = []
+        product = None
+        try:
+            product_id = int(product_value)
+        except ValueError:
+            errors.append("Choose a product.")
+        else:
+            product = db.session.scalar(
+                db.select(Product).where(
+                    Product.product_id == product_id,
+                    Product.owner_id == owner_id,
+                    Product.product_status == "active",
+                )
+            )
+            if product is None:
+                errors.append("Choose an active product from your store.")
+        try:
+            new_price = Decimal(price_value)
+            if (
+                not new_price.is_finite()
+                or new_price < 0
+                or new_price > Decimal("9999999999.99")
+                or new_price.quantize(Decimal("0.01")) != new_price
+            ):
+                raise InvalidOperation
+            new_price = new_price.quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError):
+            errors.append("Enter a valid price with no more than 2 decimal places.")
+            new_price = None
+        if len(reason) > 255:
+            errors.append("Reason must be 255 characters or fewer.")
+        if errors:
+            return _render_prices_page(
+                owner_id,
+                search_term=search_term,
+                show_all=show_all,
+                page=page,
+                modal_open=True,
+                modal_product=product,
+                form_values=form_values,
+                errors=errors,
+                status=400,
+            )
+        if product is None or new_price is None:
+            abort(400)
+        if not _record_price_change(product, new_price, current_user.id, reason):
+            flash("Price is unchanged; no history record was created.", "info")
+            return redirect(
+                url_for(
+                    "owner.prices",
+                    q=search_term or None,
+                    view="all" if show_all else None,
+                    page=page if show_all else None,
+                )
+            )
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception(
+                "Price update failed | owner_id=%s product_id=%s",
+                owner_id,
+                product.product_id,
+            )
+            raise
+        flash("Price updated and added to your price history.", "success")
+        return redirect(
+            url_for(
+                "owner.prices",
+                q=search_term or None,
+                view="all" if show_all else None,
+                page=page if show_all else None,
+            )
+        )
+
+    modal_product = None
+    edit_product_id = request.args.get("edit_price", type=int)
+    open_update_modal = request.args.get("update_price") == "1"
+    if edit_product_id is not None:
+        modal_product = db.session.scalar(
+            db.select(Product).where(
+                Product.product_id == edit_product_id,
+                Product.owner_id == owner_id,
+                Product.product_status == "active",
+            )
+        )
+        if modal_product is None:
+            abort(404)
+    return _render_prices_page(
+        owner_id,
+        search_term=search_term,
+        show_all=show_all,
+        page=page,
+        modal_open=modal_product is not None or open_update_modal,
+        modal_product=modal_product,
+    )
 
 
 MANAGED_CATALOG_TYPES = {
