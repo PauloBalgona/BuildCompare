@@ -1,0 +1,289 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Inventory{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_inventory.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-inventory-page">
+  <div class="owner-inventory-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Inventory</p>
+      <h1>Inventory</h1>
+      <p class="owner-page-description">Monitor availability, replenish stock, and review movements.</p>
+    </div>
+    <a
+      class="owner-inventory-add-button"
+      href="{{ url_for('owner.inventory', add_stock=1, q=search_term or none, stock=stock_filter if stock_filter != 'all' else none, view='all' if show_all else none, page=page if show_all else none) }}"
+      data-open-inventory-dialog
+    ><i data-lucide="plus"></i><span>Add stock</span></a>
+  </div>
+
+  <section class="owner-inventory-stat-grid" aria-label="Inventory summary">
+    <article class="owner-inventory-stat-card">
+      <span class="owner-inventory-stat-icon is-violet"><i data-lucide="boxes"></i></span>
+      <div><p>Total products</p><strong>{{ all_product_count }}</strong><small>Active products in your store</small></div>
+    </article>
+    <article class="owner-inventory-stat-card">
+      <span class="owner-inventory-stat-icon is-blue"><i data-lucide="wallet"></i></span>
+      <div><p>Stock value</p><strong>₱{{ "{:,.2f}".format(total_stock_value) }}</strong><small>At current retail price</small></div>
+    </article>
+    <article class="owner-inventory-stat-card">
+      <span class="owner-inventory-stat-icon is-amber"><i data-lucide="triangle-alert"></i></span>
+      <div><p>Low stock</p><strong>{{ "%02d"|format(low_stock_count) }}</strong><small>Products needing attention</small></div>
+    </article>
+    <article class="owner-inventory-stat-card">
+      <span class="owner-inventory-stat-icon is-red"><i data-lucide="package-x"></i></span>
+      <div><p>Out of stock</p><strong>{{ "%02d"|format(out_of_stock_count) }}</strong><small>Products with no available stock</small></div>
+    </article>
+  </section>
+
+  <nav class="owner-inventory-tabs" aria-label="Inventory views">
+    <a href="{{ url_for('owner.inventory', q=search_term or none, view='all' if show_all else none) }}" class="{{ 'is-active' if stock_filter == 'all' else '' }}" {% if stock_filter == 'all' %}aria-current="page"{% endif %}>All stock <span>{{ all_product_count }}</span></a>
+    <a href="{{ url_for('owner.inventory', q=search_term or none, stock='low', view='all' if show_all else none) }}" class="{{ 'is-active' if stock_filter == 'low' else '' }}" {% if stock_filter == 'low' %}aria-current="page"{% endif %}>Low stock <span>{{ low_stock_count }}</span></a>
+    <a href="{{ url_for('owner.inventory', q=search_term or none, stock='out', view='all' if show_all else none) }}" class="{{ 'is-active' if stock_filter == 'out' else '' }}" {% if stock_filter == 'out' %}aria-current="page"{% endif %}>Out of stock <span>{{ out_of_stock_count }}</span></a>
+    <a href="{{ url_for('owner.inventory', q=search_term or none, stock='history', view='all' if show_all else none) }}" class="{{ 'is-active' if stock_filter == 'history' else '' }}" {% if stock_filter == 'history' %}aria-current="page"{% endif %}>Movement history</a>
+  </nav>
+
+  <section class="owner-inventory-card" aria-labelledby="ownerInventoryTableTitle">
+    <div class="owner-inventory-card-heading">
+      <div>
+        <h2 id="ownerInventoryTableTitle">{{ "Stock movement history" if stock_filter == "history" else "Stock availability" }}</h2>
+        <p>
+          {% if stock_filter == "history" %}
+            {{ filtered_count }} recorded movements
+          {% elif stock_filter == "low" %}
+            Products at or below their reorder threshold
+          {% elif stock_filter == "out" %}
+            Products with no stock on hand
+          {% else %}
+            Current quantity and reorder levels for active products
+          {% endif %}
+        </p>
+      </div>
+      {% if not show_all %}
+        <a href="{{ url_for('owner.inventory', q=search_term or none, stock=stock_filter if stock_filter != 'all' else none, view='all') }}">View all</a>
+      {% else %}
+        <a href="{{ url_for('owner.inventory', q=search_term or none, stock=stock_filter if stock_filter != 'all' else none) }}">Show recent</a>
+      {% endif %}
+    </div>
+
+    {% if inventory_rows and stock_filter != "history" %}
+      <div class="owner-inventory-table-scroll">
+        <table class="owner-inventory-table">
+          <thead><tr><th scope="col">Product</th><th scope="col">On hand</th><th scope="col">Reorder at</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            {% for product in inventory_rows %}
+              <tr>
+                <td class="owner-inventory-product">
+                  {% if product.image_url %}
+                    <img src="{{ url_for('static', filename=product.image_url) }}" alt="" loading="lazy" />
+                  {% else %}
+                    <span class="owner-inventory-product-placeholder"><i data-lucide="package"></i></span>
+                  {% endif %}
+                  <span>
+                    <strong>{{ product.product_name }}{% if product.specification %} · {{ product.specification }}{% endif %}</strong>
+                    <small>{{ product.category.category_name if product.category else "Uncategorized" }}{% if product.measurement_unit %} · {{ product.measurement_unit.abbreviation }}{% endif %}</small>
+                  </span>
+                </td>
+                <td>{{ product.stock_quantity }}{% if product.measurement_unit %} <small>{{ product.measurement_unit.abbreviation }}</small>{% endif %}</td>
+                <td>{{ product.low_stock_threshold }}{% if product.measurement_unit %} <small>{{ product.measurement_unit.abbreviation }}</small>{% endif %}</td>
+                <td>
+                  {% if product.stock_quantity == 0 %}
+                    <span class="owner-inventory-status is-out">Out of stock</span>
+                  {% elif product.stock_quantity <= product.low_stock_threshold %}
+                    <span class="owner-inventory-status is-low">Low stock</span>
+                  {% else %}
+                    <span class="owner-inventory-status is-stocked">In stock</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% elif inventory_rows %}
+      <div class="owner-inventory-table-scroll">
+        <table class="owner-inventory-table owner-inventory-history-table">
+          <thead><tr><th scope="col">Product</th><th scope="col">Change</th><th scope="col">Movement reason</th><th scope="col">Reference / notes</th><th scope="col">Date</th></tr></thead>
+          <tbody>
+            {% for movement in inventory_rows %}
+              <tr>
+                <td><strong>{{ movement.product.product_name }}</strong><small>{{ movement.product.sku }}</small></td>
+                <td class="{{ 'is-increase' if movement.quantity_change > 0 else 'is-decrease' }}">{{ "%+d"|format(movement.quantity_change) }}</td>
+                <td>{{ movement.movement_reason }}</td>
+                <td>{{ movement.reference_notes or "—" }}</td>
+                <td><time datetime="{{ movement.created_at.isoformat() }}">{{ movement.created_at.strftime("%d %b %Y, %I:%M %p").lstrip("0") }}</time></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="owner-inventory-empty">
+        <i data-lucide="{{ 'history' if stock_filter == 'history' else 'package-search' }}"></i>
+        <strong>
+          {% if search_term %}No matching inventory records
+          {% elif stock_filter == "history" %}No stock movements yet
+          {% elif stock_filter == "low" %}No low-stock products
+          {% elif stock_filter == "out" %}No out-of-stock products
+          {% else %}No active products yet{% endif %}
+        </strong>
+        <p>
+          {% if search_term %}Try a different product name, SKU, or movement reason.
+          {% elif stock_filter == "history" %}Stock additions and adjustments will appear here.
+          {% elif stock_filter == "all" %}Add an active product to begin tracking stock.
+          {% else %}Products matching this stock status will appear here.{% endif %}
+        </p>
+        {% if stock_filter == "all" and not search_term %}<a href="{{ url_for('owner.product_create') }}">Add a product</a>{% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  {% if show_all and filtered_count > 0 %}
+    <div class="owner-inventory-pagination">
+      <p>Showing {{ ((page - 1) * 10) + 1 }}–{{ ((page - 1) * 10) + inventory_rows|length }} of {{ filtered_count }} {{ "movements" if stock_filter == "history" else "products" }}</p>
+      <nav aria-label="Inventory pages">
+        {% if page > 1 %}<a href="{{ url_for('owner.inventory', q=search_term or none, stock=stock_filter if stock_filter != 'all' else none, view='all', page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>{% endif %}
+        {% for page_number in page_numbers %}
+          <a href="{{ url_for('owner.inventory', q=search_term or none, stock=stock_filter if stock_filter != 'all' else none, view='all', page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+        {% endfor %}
+        {% if page < total_pages %}<a href="{{ url_for('owner.inventory', q=search_term or none, stock=stock_filter if stock_filter != 'all' else none, view='all', page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>{% endif %}
+      </nav>
+    </div>
+  {% endif %}
+
+  <section class="owner-inventory-card owner-inventory-movements" aria-labelledby="ownerRecentMovementsTitle">
+    <div class="owner-inventory-card-heading">
+      <div><h2 id="ownerRecentMovementsTitle">Recent stock movement</h2><p>Latest stock changes recorded for your products</p></div>
+      <a href="{{ url_for('owner.inventory', stock='history') }}">View history</a>
+    </div>
+    {% if movement_rows %}
+      <ul class="owner-inventory-movement-list">
+        {% for row in movement_rows %}
+          {% set movement = row.movement %}
+          <li>
+            <span class="owner-inventory-movement-icon {{ 'is-increase' if movement.quantity_change > 0 else 'is-decrease' }}"><i data-lucide="{{ 'arrow-down-left' if movement.quantity_change > 0 else 'arrow-up-right' }}"></i></span>
+            <span class="owner-inventory-movement-copy">
+              <strong>{{ movement.product.product_name }} · {{ "%+d"|format(movement.quantity_change) }}{% if movement.product.measurement_unit %} {{ movement.product.measurement_unit.abbreviation }}{% endif %}</strong>
+              <small>{{ movement.movement_reason }}{% if movement.reference_notes %} · {{ movement.reference_notes }}{% endif %}</small>
+            </span>
+            {% if row.created_at %}<time datetime="{{ row.created_at.isoformat() }}">{{ row.created_at.strftime("%d %b, %I:%M %p").lstrip("0") }}</time>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="owner-inventory-history-empty"><i data-lucide="clock-3"></i><span>No stock movements have been recorded yet.</span></div>
+    {% endif %}
+  </section>
+
+  <dialog
+    id="ownerInventoryDialog"
+    class="owner-inventory-dialog"
+    aria-labelledby="ownerInventoryDialogTitle"
+    data-auto-open="{{ 'true' if modal_open else 'false' }}"
+    data-return-url="{{ inventory_return_url }}"
+  >
+    <form method="post" action="{{ inventory_form_action }}" class="owner-inventory-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="owner-inventory-dialog-heading">
+        <div><h2 id="ownerInventoryDialogTitle">Add stock</h2></div>
+        <a href="{{ inventory_return_url }}" class="owner-inventory-dialog-close" aria-label="Close dialog"><i data-lucide="x"></i></a>
+      </div>
+      {% if form_errors %}
+        <div class="owner-inventory-form-errors" role="alert"><ul>{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <label class="owner-inventory-field">
+        <span>Product <b aria-hidden="true">*</b></span>
+        <select id="ownerInventoryProduct" name="product_id" required>
+          <option value="">Select a product</option>
+          {% for product in products_for_picker %}
+            <option
+              value="{{ product.product_id }}"
+              data-current-quantity="{{ product.stock_quantity }}"
+              data-reorder-threshold="{{ product.low_stock_threshold }}"
+              data-measurement-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
+              {% if form_values.product_id|string == product.product_id|string %}selected{% endif %}
+            >{{ product.product_name }} · {{ product.specification }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if not products_for_picker %}
+        <p class="owner-inventory-no-products">There are no active products to stock. <a href="{{ url_for('owner.product_create') }}">Add a product</a> first.</p>
+      {% endif %}
+      <div class="owner-inventory-current-grid">
+        <div class="owner-inventory-field">
+          <span>Current quantity</span>
+          <output id="ownerInventoryCurrentQuantity" class="owner-inventory-readonly">
+            {% if modal_product %}
+              {{ modal_product.stock_quantity }}{% if modal_product.measurement_unit %} {{ modal_product.measurement_unit.abbreviation }}{% endif %}
+            {% else %}Select a product{% endif %}
+          </output>
+        </div>
+      </div>
+      <div class="owner-inventory-quantity-grid">
+        <label class="owner-inventory-field">
+          <span>Quantity to add <b aria-hidden="true">*</b></span>
+          <input type="number" name="quantity" min="1" step="1" value="{{ form_values.quantity }}" placeholder="Enter quantity" required />
+        </label>
+        <label class="owner-inventory-field">
+          <span>Reorder threshold</span>
+          <output id="ownerInventoryReorderThreshold" class="owner-inventory-readonly">
+            {% if modal_product %}
+              {{ modal_product.low_stock_threshold }}{% if modal_product.measurement_unit %} {{ modal_product.measurement_unit.abbreviation }}{% endif %}
+            {% else %}—{% endif %}
+          </output>
+        </label>
+      </div>
+      <label class="owner-inventory-field">
+        <span>Movement reason <b aria-hidden="true">*</b></span>
+        <input type="text" name="reason" maxlength="100" value="{{ form_values.reason }}" placeholder="e.g. Supplier delivery" required />
+      </label>
+      <label class="owner-inventory-field">
+        <span>Reference / notes <small>(optional)</small></span>
+        <input type="text" name="reference_notes" maxlength="255" value="{{ form_values.reference_notes }}" placeholder="Delivery receipt or purchase reference" />
+      </label>
+      <div class="owner-inventory-form-actions">
+        <button type="submit" {% if not products_for_picker %}disabled{% endif %}>Record stock movement</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    (() => {
+      const dialog = document.getElementById("ownerInventoryDialog");
+      if (!dialog) return;
+      if (dialog.dataset.autoOpen === "true") dialog.showModal();
+      const productSelect = document.getElementById("ownerInventoryProduct");
+      const currentQuantity = document.getElementById("ownerInventoryCurrentQuantity");
+      const reorderThreshold = document.getElementById("ownerInventoryReorderThreshold");
+      const addStockButton = document.querySelector("[data-open-inventory-dialog]");
+      const updateStockValues = () => {
+        const option = productSelect.selectedOptions[0];
+        const quantity = option?.dataset.currentQuantity;
+        const threshold = option?.dataset.reorderThreshold;
+        if (!quantity || threshold === undefined) {
+          currentQuantity.textContent = "Select a product";
+          reorderThreshold.textContent = "Select a product";
+          return;
+        }
+        const unit = option.dataset.measurementUnit;
+        currentQuantity.textContent = `${quantity}${unit ? ` ${unit}` : ""}`;
+        reorderThreshold.textContent = `${threshold}${unit ? ` ${unit}` : ""}`;
+      };
+      productSelect.addEventListener("change", updateStockValues);
+      addStockButton.addEventListener("click", (event) => {
+        event.preventDefault();
+        dialog.showModal();
+      });
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) window.location.assign(dialog.dataset.returnUrl);
+      });
+    })();
+  </script>
+{% endblock %}
