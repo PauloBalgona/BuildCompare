@@ -19,6 +19,10 @@ class Order(db.Model):
             name="ck_order_payment_status",
         ),
         db.CheckConstraint(
+            "fulfillment_method IS NULL OR fulfillment_method IN ('delivery', 'pickup')",
+            name="ck_order_fulfillment_method",
+        ),
+        db.CheckConstraint(
             "order_status IN ('to_process', 'preparing', 'out_for_delivery', 'delivered', 'cancelled')",
             name="ck_order_status",
         ),
@@ -47,6 +51,11 @@ class Order(db.Model):
         nullable=False,
         default="awaiting_payment",
         index=True,
+    )
+    fulfillment_method = db.Column(
+        db.String(20),
+        nullable=True,
+        default="delivery",
     )
     order_status = db.Column(
         db.String(32),

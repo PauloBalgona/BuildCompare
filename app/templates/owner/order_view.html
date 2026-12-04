@@ -1,0 +1,191 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Order {{ order.order_id }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_orders.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_order_view.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-order-view-page">
+  <nav class="owner-order-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('owner.orders') }}">Orders</a>
+    <span aria-hidden="true">/</span>
+    <span>{{ order.order_id }}</span>
+    <span aria-hidden="true">/</span>
+    <span>View</span>
+  </nav>
+
+  <header class="owner-order-view-heading">
+    <div>
+      <p class="owner-eyebrow">Customer order</p>
+      <h1>{{ order.order_id }}</h1>
+      <p>Placed {{ created_at_label }} · {{ order.customer_name }}</p>
+    </div>
+    <span class="owner-order-status is-{{ order.order_status }}">{{ status_label }}</span>
+  </header>
+
+  <div class="owner-order-view-layout">
+    <div class="owner-order-view-main">
+      <section class="owner-order-panel" aria-labelledby="ownerOrderProgressTitle">
+        <div class="owner-order-panel-heading">
+          <div>
+            <h2 id="ownerOrderProgressTitle">Order progress</h2>
+            <p>Next steps depend on this order's fulfillment method.</p>
+          </div>
+          <span class="owner-order-fulfillment-tag">{{ fulfillment_label }}</span>
+        </div>
+
+        {% if order.order_status == "cancelled" %}
+          <div class="owner-order-cancelled-state">
+            <strong>Order cancelled</strong>
+            <span>No further processing actions are available.</span>
+          </div>
+        {% else %}
+          <ol class="owner-order-timeline">
+            {% for step in progress_steps %}
+              <li class="is-{{ step.state }}">
+                <span class="owner-order-timeline-marker">
+                  {% if step.state == "complete" %}<i data-lucide="check"></i>{% else %}{{ loop.index }}{% endif %}
+                </span>
+                <span>{{ step.label }}</span>
+              </li>
+            {% endfor %}
+          </ol>
+        {% endif %}
+
+        {% if needs_fulfillment %}
+          <form class="owner-order-set-fulfillment" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="action" value="set_fulfillment" />
+            <label>
+              <span>Set fulfillment to continue</span>
+              <select name="fulfillment_method" required>
+                <option value="">Choose Delivery or Pickup</option>
+                <option value="delivery">Delivery</option>
+                <option value="pickup">Pickup</option>
+              </select>
+            </label>
+            <button type="submit" class="owner-order-secondary-button">Save fulfillment</button>
+          </form>
+        {% endif %}
+
+        {% if next_action or can_cancel %}
+          <div class="owner-order-view-actions">
+            {% if next_action %}
+              <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="advance" />
+                <button type="submit" class="owner-order-primary-button">{{ next_action }}</button>
+              </form>
+            {% endif %}
+            {% if can_cancel %}
+              <form method="post" data-cancel-order-form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="cancel" />
+                <button type="submit" class="owner-order-cancel-button">Cancel order</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="owner-order-panel" aria-labelledby="ownerOrderItemsTitle">
+        <div class="owner-order-panel-heading">
+          <div>
+            <h2 id="ownerOrderItemsTitle">Items in this order</h2>
+            <p>{{ order.items|length }} items</p>
+          </div>
+        </div>
+        <div class="owner-order-items-scroll">
+          <table class="owner-order-items-table">
+            <thead>
+              <tr>
+                <th scope="col">Product</th>
+                <th scope="col">Specification</th>
+                <th scope="col">Qty</th>
+                <th scope="col">Unit price</th>
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in order.items %}
+                <tr>
+                  <td>{{ item.product_name }}</td>
+                  <td>{{ item.specification or "—" }}</td>
+                  <td>{{ item.quantity }} {{ item.unit }}</td>
+                  <td>₱{{ "{:,.2f}".format(item.unit_price) }}</td>
+                  <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
+                </tr>
+              {% else %}
+                <tr><td colspan="5" class="owner-order-items-empty">No item details available.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <aside class="owner-order-view-aside">
+      <section class="owner-order-panel" aria-labelledby="ownerOrderCustomerTitle">
+        <div class="owner-order-panel-heading">
+          <h2 id="ownerOrderCustomerTitle">Customer details</h2>
+        </div>
+        <dl class="owner-order-info-list">
+          <div><dt>Customer</dt><dd>{{ order.customer_name }}</dd></div>
+          <div><dt>Contact</dt><dd>{{ order_contact }}</dd></div>
+          <div><dt>Fulfillment</dt><dd>{{ fulfillment_label }}</dd></div>
+          {% if order.fulfillment_method == "delivery" %}
+            <div class="owner-order-address-row">
+              <dt>Delivery address</dt>
+              <dd>
+                {% if delivery %}
+                  {{ delivery.delivery_address }}
+                {% else %}
+                  Delivery details have not been scheduled yet.
+                {% endif %}
+              </dd>
+            </div>
+            {% if delivery %}
+              <div><dt>Delivery schedule</dt><dd>{{ delivery.delivery_date.strftime("%d %b %Y") }} · {{ delivery.time_slot }}</dd></div>
+              <div><dt>Driver</dt><dd>{{ delivery.driver.driver_name if delivery.driver else "Not assigned" }}</dd></div>
+            {% endif %}
+          {% else %}
+            <div class="owner-order-address-row"><dt>Pickup</dt><dd>Customer pickup</dd></div>
+          {% endif %}
+        </dl>
+      </section>
+
+      <section class="owner-order-panel owner-order-summary-panel" aria-labelledby="ownerOrderSummaryTitle">
+        <div class="owner-order-panel-heading">
+          <h2 id="ownerOrderSummaryTitle">Payment summary</h2>
+        </div>
+        <dl class="owner-order-info-list">
+          <div><dt>Order total</dt><dd>₱{{ "{:,.2f}".format(order.amount) }}</dd></div>
+          <div><dt>Payment status</dt><dd><span class="owner-order-payment-status is-{{ order.payment_status }}">{{ payment_label }}</span></dd></div>
+          <div><dt>Payment method</dt><dd>{{ order.payment_method|replace("_", " ")|upper }}</dd></div>
+        </dl>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="owner-order-view-footer">
+    <a href="{{ url_for('owner.orders') }}" class="owner-order-secondary-button">
+      <i data-lucide="arrow-left"></i> Back to orders
+    </a>
+  </footer>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.querySelectorAll("[data-cancel-order-form]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (!window.confirm("Cancel this order? This action cannot be undone.")) {
+        event.preventDefault();
+      }
+    });
+  });
+</script>
+{% endblock %}
