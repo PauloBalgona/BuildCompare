@@ -132,14 +132,6 @@ function initializeStoreReview() {
         if (btn) btn.disabled = false;
         return;
       }
-      if (window.adminLiveRefreshPage) {
-        try {
-          const refreshed = await window.adminLiveRefreshPage(backUrl, true);
-          if (refreshed) return;
-        } catch (error) {
-          console.error("Could not refresh the store review page.", error);
-        }
-      }
       window.location.assign(backUrl);
     } catch (_) {
       showError("Network error habang sine-save ang desisyon.");

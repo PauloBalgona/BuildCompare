@@ -178,6 +178,9 @@ def test_logout_requires_csrf_token(app, client, csrf_token_for):
         "/auth/logout",
         headers={"X-CSRFToken": token},
     ).status_code == 302
+    with client.session_transaction() as session:
+        assert "_user_id" not in session
+        assert "_auth_version" not in session
 
 
 def test_password_reset_token_is_one_time_and_revokes_other_sessions(
