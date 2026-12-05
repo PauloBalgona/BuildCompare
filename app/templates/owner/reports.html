@@ -1,0 +1,163 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Reports{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_reports.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-reports-page">
+  <header class="owner-reports-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Reports</p>
+      <h1>Reports</h1>
+      <p class="owner-page-description">Understand sales, product demand, and business performance.</p>
+    </div>
+    <a class="owner-report-export-button" href="{{ url_for('owner.report_export', period=selected_period, from_date=start_date.isoformat() if selected_period == 'custom' else none, to_date=end_date.isoformat() if selected_period == 'custom' else none, q=search_term or none) }}">
+      <i data-lucide="download"></i><span>Export report</span>
+    </a>
+  </header>
+
+  <section class="owner-report-filters" aria-label="Report date range">
+    <nav class="owner-report-period-tabs" aria-label="Quick date ranges">
+      <a href="{{ url_for('owner.reports', period='this_month', q=search_term or none) }}" class="{{ 'is-active' if selected_period == 'this_month' else '' }}" {% if selected_period == 'this_month' %}aria-current="page"{% endif %}>This month</a>
+      <a href="{{ url_for('owner.reports', period='last_month', q=search_term or none) }}" class="{{ 'is-active' if selected_period == 'last_month' else '' }}" {% if selected_period == 'last_month' %}aria-current="page"{% endif %}>Last month</a>
+    </nav>
+    <form class="owner-report-custom-range" method="get" action="{{ url_for('owner.reports') }}">
+      <input type="hidden" name="period" value="custom" />
+      {% if search_term %}<input type="hidden" name="q" value="{{ search_term }}" />{% endif %}
+      <label><span class="visually-hidden">From date</span><input type="date" name="from_date" value="{{ start_date.isoformat() }}" required aria-label="From date" /></label>
+      <span class="owner-report-range-separator" aria-hidden="true">–</span>
+      <label><span class="visually-hidden">To date</span><input type="date" name="to_date" value="{{ end_date.isoformat() }}" required aria-label="To date" /></label>
+      <button type="submit" aria-label="Apply custom date range"><i data-lucide="arrow-right"></i></button>
+    </form>
+    <span class="owner-report-range-label"><i data-lucide="calendar-days"></i>{{ report_data.period_label }}</span>
+  </section>
+
+  <section class="owner-report-metrics" aria-label="Report summary">
+    <article class="owner-report-metric">
+      <span>Sales revenue</span>
+      <strong>₱{{ "{:,.2f}".format(report_data.revenue_total) }}</strong>
+      {% if report_data.revenue_change is not none %}
+        <small class="{{ 'is-positive' if report_data.revenue_change >= 0 else 'is-negative' }}">
+          <i data-lucide="{{ 'trending-up' if report_data.revenue_change >= 0 else 'trending-down' }}"></i>
+          {{ "+" if report_data.revenue_change > 0 else "" }}{{ report_data.revenue_change }}% vs previous period
+        </small>
+      {% else %}
+        <small>Collections in the selected period</small>
+      {% endif %}
+    </article>
+    <article class="owner-report-metric">
+      <span>Completed transactions</span>
+      <strong>{{ "{:,}".format(report_data.completed_transactions) }}</strong>
+      <small>Walk-in sales and orders with recorded payments</small>
+    </article>
+    <article class="owner-report-metric">
+      <span>Units sold</span>
+      <strong>{{ "{:,}".format(report_data.total_units_sold) }}</strong>
+      <small>Items in completed sales and collected orders</small>
+    </article>
+    <article class="owner-report-metric">
+      <span>Order completion</span>
+      <strong>{{ "%.1f"|format(report_data.completion_rate) }}%</strong>
+      <small>{{ report_data.completed_orders }} of {{ report_data.eligible_orders }} non-cancelled orders completed</small>
+    </article>
+  </section>
+
+  <div class="owner-report-primary-grid">
+    <section class="owner-report-card owner-report-performance" aria-labelledby="ownerReportPerformanceTitle">
+      <div class="owner-report-card-heading">
+        <div><h2 id="ownerReportPerformanceTitle">Sales performance</h2><p>Revenue by week &middot; {{ report_data.period_label }}</p></div>
+        <span class="owner-report-card-range">{{ "₱{:,.0f}".format(report_data.chart_max) }} max</span>
+      </div>
+      {% if report_data.chart_max %}
+        <div class="owner-report-chart" role="img" aria-label="Sales revenue by week for {{ report_data.period_label }}">
+          <div class="owner-report-chart-axis" aria-hidden="true">
+            <span>₱{{ "{:,.0f}".format(report_data.chart_max) }}</span>
+            <span>₱{{ "{:,.0f}".format(report_data.chart_max / 2) }}</span>
+            <span>₱0</span>
+          </div>
+          <div class="owner-report-chart-scroll">
+            <div class="owner-report-chart-columns" style="grid-template-columns: repeat({{ report_data.weekly_sales|length }}, minmax(52px, 1fr)); min-width: {{ report_data.weekly_sales|length * 64 }}px;">
+            {% for week in report_data.weekly_sales %}
+              <div class="owner-report-chart-column" title="{{ week.start_date.strftime('%d %b') }}–{{ week.end_date.strftime('%d %b') }}: ₱{{ '{:,.2f}'.format(week.amount) }}">
+                <span class="owner-report-bar-value">₱{{ "{:,.0f}".format(week.amount) }}</span>
+                <div class="owner-report-bar-wrap"><span class="owner-report-bar {{ 'is-highlighted' if loop.last else '' }}" style="height: {{ week.height }}%"></span></div>
+                <strong>{{ week.label }}</strong>
+                <small>{{ week.start_date.strftime("%d") }}–{{ week.end_date.strftime("%d %b") }}</small>
+              </div>
+            {% endfor %}
+            </div>
+          </div>
+        </div>
+      {% else %}
+        <div class="owner-report-chart-empty"><i data-lucide="chart-no-axes-column-increasing"></i><strong>No sales in this date range</strong><span>Collected sales will appear here when payments are recorded.</span></div>
+      {% endif %}
+    </section>
+
+    <section class="owner-report-card owner-report-channels" aria-labelledby="ownerReportChannelsTitle">
+      <div class="owner-report-card-heading">
+        <div><h2 id="ownerReportChannelsTitle">Sales by channel</h2><p>Collected revenue and transaction share</p></div>
+      </div>
+      <div class="owner-report-channel-list">
+        {% for channel in report_data.channels %}
+          <article class="owner-report-channel">
+            <div class="owner-report-channel-heading">
+              <div><strong>{{ channel.label }}</strong><small>{{ channel.transactions }} transaction{% if channel.transactions != 1 %}s{% endif %}</small></div>
+              <div><strong>₱{{ "{:,.2f}".format(channel.amount) }}</strong><small>{{ channel.share }}%</small></div>
+            </div>
+            <div class="owner-report-channel-track" role="img" aria-label="{{ channel.label }}: {{ channel.share }} percent of revenue"><span style="width: {{ channel.share }}%"></span></div>
+          </article>
+        {% endfor %}
+      </div>
+      <p class="owner-report-channel-note">Online revenue reflects recorded paid and partial order payments.</p>
+    </section>
+  </div>
+
+  <div class="owner-report-secondary-grid">
+    <section class="owner-report-card owner-report-products" aria-labelledby="ownerReportProductsTitle">
+      <div class="owner-report-card-heading">
+        <div><h2 id="ownerReportProductsTitle">Most demanded products</h2><p>{% if search_term %}Products matching “{{ search_term }}”{% else %}Top products by units sold{% endif %}</p></div>
+        <span class="owner-report-table-count">{{ report_data.top_products|length }} shown</span>
+      </div>
+      {% if report_data.top_products %}
+        <div class="owner-report-table-scroll">
+          <table class="owner-report-product-table">
+            <thead><tr><th scope="col">Product</th><th scope="col">Units sold</th><th scope="col">Revenue</th><th scope="col">Share</th></tr></thead>
+            <tbody>
+              {% for product in report_data.top_products %}
+                <tr>
+                  <td><strong>{{ product.product_name }}</strong><small>{{ product.unit }}</small></td>
+                  <td>{{ "{:,}".format(product.units_sold) }}</td>
+                  <td>₱{{ "{:,.2f}".format(product.revenue) }}</td>
+                  <td><span class="owner-report-product-share">{{ product.share }}%</span></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="owner-report-products-empty">
+          <i data-lucide="package-search"></i>
+          <strong>{{ "No matching products" if search_term else "No product sales yet" }}</strong>
+          <span>{{ "Try a different product name." if search_term else "Product sales will appear here for the selected period." }}</span>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="owner-report-card owner-report-inventory" aria-labelledby="ownerReportInventoryTitle">
+      <div class="owner-report-card-heading">
+        <div><h2 id="ownerReportInventoryTitle">Inventory movement</h2><p>Stock activity during the selected period</p></div>
+      </div>
+      <div class="owner-report-inventory-list">
+        <div><span>Stock received</span><strong class="is-increase">+{{ "{:,}".format(report_data.stock_received) }}</strong></div>
+        <div><span>Stock reduced</span><strong class="is-decrease">−{{ "{:,}".format(report_data.stock_reduced) }}</strong></div>
+        <div><span>Units sold</span><strong>{{ "{:,}".format(report_data.total_units_sold) }}</strong></div>
+        <div><span>Closing stock</span><strong>{{ "{:,}".format(report_data.closing_stock) }}</strong></div>
+      </div>
+      <p class="owner-report-inventory-note">Closing stock is the current on-hand balance across your products.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

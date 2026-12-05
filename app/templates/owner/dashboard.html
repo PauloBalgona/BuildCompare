@@ -14,7 +14,7 @@
       <h1>Dashboard</h1>
       <p class="owner-page-description">A clear view of your store, from sales to stock.</p>
     </div>
-    <a class="owner-button owner-button-primary" href="#sales">View reports</a>
+    <a class="owner-button owner-button-primary" href="{{ url_for('owner.reports') }}">View reports</a>
   </div>
 
   {% if search_term %}
