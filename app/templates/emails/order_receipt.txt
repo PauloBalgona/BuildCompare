@@ -1,0 +1,26 @@
+{{ store_details.store_name }}
+{{ store_details.business_type }}
+
+PAYMENT CONFIRMED
+Receipt {{ payment.reference_code }}
+Order {{ order.order_id }}
+
+Hello {{ order.customer_name }}, your payment has been recorded.
+
+Order date: {{ order.created_at.strftime("%d %b %Y") }}
+Payment method: {% if payment.collection_method == "gcash" %}GCash{% else %}{{ payment.collection_method|replace("_", " ")|title }}{% endif %}
+Payment reference: {{ payment.payment_reference or payment.reference_code }}
+
+ITEMS
+{% for item in order.items %}
+- {{ item.product_name }}{% if item.specification %} ({{ item.specification }}){% endif %}
+  {{ item.quantity }} {{ item.unit }} x PHP {{ "{:,.2f}".format(item.unit_price) }} = PHP {{ "{:,.2f}".format(item.line_total) }}
+{% endfor %}
+
+AMOUNT PAID: PHP {{ "{:,.2f}".format(payment.amount) }}
+
+Payment confirmed by:
+{% if payment.recorded_by %}{{ payment.recorded_by.first_name }} {{ payment.recorded_by.last_name }} - {{ "Store owner" if payment.recorded_by.role == "owner" else "Store staff" if payment.recorded_by.role == "staff" else payment.recorded_by.role|title }}{% else %}Online payment confirmation{% endif %}
+
+For questions, contact {{ store_details.store_name }} at {{ store_details.email_address }} or {{ store_details.phone_number }}.
+{{ store_details.street_address }}, {{ store_details.city_municipality }}, {{ store_details.province }}

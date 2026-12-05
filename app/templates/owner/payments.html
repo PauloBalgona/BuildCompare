@@ -1,0 +1,349 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Payments{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_payments.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-payments-page">
+  <header class="owner-payments-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Payments</p>
+      <h1>Payments</h1>
+      <p class="owner-page-description">Track collections, balances and payment status.</p>
+    </div>
+    <a class="owner-payment-primary-button" href="{{ url_for('owner.payments', record='1', status=status_filter, q=search_term or none) }}">
+      <i data-lucide="plus"></i><span>Record payment</span>
+    </a>
+  </header>
+
+  <section class="owner-payment-summary" aria-label="Payment summary">
+    <article class="owner-payment-metric">
+      <span>Collected today</span>
+      <strong>₱{{ "{:,.2f}".format(collected_today) }}</strong>
+      <small>Order payments and completed walk-in sales</small>
+    </article>
+    <article class="owner-payment-metric">
+      <span>Awaiting collection</span>
+      <strong>₱{{ "{:,.2f}".format(awaiting_total) }}</strong>
+      <small>{{ recordable_orders|length }} order{% if recordable_orders|length != 1 %}s{% endif %} with a balance due</small>
+    </article>
+    <article class="owner-payment-metric">
+      <span>In-store collections</span>
+      <strong>₱{{ "{:,.2f}".format(in_store_collections) }}</strong>
+      <small>{{ walk_in_today_count }} walk-in transaction{% if walk_in_today_count != 1 %}s{% endif %} today</small>
+    </article>
+  </section>
+
+  <nav class="owner-payment-tabs" aria-label="Payment filters">
+    {% for tab_value, tab_label in status_tabs %}
+      <a
+        href="{{ url_for('owner.payments', status=tab_value, q=search_term or none, view='all' if show_all else none) }}"
+        class="owner-payment-tab {{ 'is-active' if status_filter == tab_value else '' }}"
+        {% if status_filter == tab_value %}aria-current="page"{% endif %}
+      >
+        <span>{{ tab_label }}</span><span class="owner-payment-tab-count">{{ tab_counts[tab_value] }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  <section class="owner-payments-card" aria-labelledby="ownerPaymentRecordsTitle">
+    <div class="owner-payments-card-heading">
+      <div>
+        <h2 id="ownerPaymentRecordsTitle">Payment records</h2>
+        <p>
+          {% if show_all %}
+            Showing {{ filtered_payment_count }} matching records
+          {% else %}
+            Latest collections and balances
+          {% endif %}
+        </p>
+      </div>
+      {% if not show_all %}
+        <a href="{{ url_for('owner.payments', status=status_filter, q=search_term or none, view='all') }}">View all</a>
+      {% else %}
+        <a href="{{ url_for('owner.payments', status=status_filter, q=search_term or none) }}">Show recent</a>
+      {% endif %}
+    </div>
+
+    {% if payment_rows %}
+      <div class="owner-payments-table-scroll">
+        <table class="owner-payments-table">
+          <thead>
+            <tr>
+              <th scope="col">Reference / Customer</th>
+              <th scope="col">Method</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in payment_rows %}
+              <tr>
+                <td class="owner-payment-reference">
+                  {% if row.order_id %}
+                    <a href="{{ url_for('owner.order_view', order_id=row.order_id) }}">{{ row.reference }}</a>
+                  {% else %}
+                    <strong>{{ row.reference }}</strong>
+                  {% endif %}
+                  <span>{{ row.customer_name }}</span>
+                  {% if row.reference_detail %}<small>Ref: {{ row.reference_detail }}</small>{% endif %}
+                </td>
+                <td>{{ row.method }}</td>
+                <td class="owner-payment-amount">₱{{ "{:,.2f}".format(row.amount) }}</td>
+                <td><span class="owner-payment-status is-{{ row.status|replace('_', '-') }}">{{ row.status_label }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if show_all and total_pages > 1 %}
+        <nav class="owner-payments-pagination" aria-label="Payment pages">
+          <span>Page {{ page }} of {{ total_pages }}</span>
+          <div>
+            {% if page > 1 %}
+              <a href="{{ url_for('owner.payments', status=status_filter, q=search_term or none, view='all', page=page - 1) }}" aria-label="Previous page">
+                <i data-lucide="chevron-left"></i>
+              </a>
+            {% endif %}
+            {% for page_number in page_numbers %}
+              <a
+                href="{{ url_for('owner.payments', status=status_filter, q=search_term or none, view='all', page=page_number) }}"
+                class="{{ 'is-current' if page_number == page else '' }}"
+                {% if page_number == page %}aria-current="page"{% endif %}
+              >{{ page_number }}</a>
+            {% endfor %}
+            {% if page < total_pages %}
+              <a href="{{ url_for('owner.payments', status=status_filter, q=search_term or none, view='all', page=page + 1) }}" aria-label="Next page">
+                <i data-lucide="chevron-right"></i>
+              </a>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="owner-payments-empty">
+        <span><i data-lucide="credit-card"></i></span>
+        <strong>No payment records found</strong>
+        <p>{% if search_term %}Try a different search term or filter.{% else %}Payments and walk-in collections will appear here.{% endif %}</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="owner-payment-history" aria-labelledby="ownerPaymentHistoryTitle">
+    <div class="owner-payment-history-icon"><i data-lucide="history"></i></div>
+    <div>
+      <h2 id="ownerPaymentHistoryTitle">A traceable payment history</h2>
+      <p>Order collections keep the amount, method, reference and account that recorded them. Walk-in sales retain their transaction code and collection method.</p>
+      {% if recent_collection %}
+        <small>
+          Latest order collection: {{ recent_collection.reference }}
+          &middot; ₱{{ "{:,.2f}".format(recent_collection.amount) }}
+          &middot; {{ recent_collection.recorded_by }}
+          {% if recent_collection.timestamp %}&middot; {{ recent_collection.timestamp.strftime("%d %b %Y, %I:%M %p") }}{% endif %}
+        </small>
+      {% else %}
+        <small>No order payment has been recorded yet.</small>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+{% if record_open %}
+  <div class="owner-payments-modal-backdrop">
+    <section class="owner-payments-modal" role="dialog" aria-modal="true" aria-labelledby="ownerRecordPaymentTitle">
+      <header>
+        <span class="owner-payment-modal-icon"><i data-lucide="wallet-cards"></i></span>
+        <div>
+          <p class="owner-eyebrow">Payment activity</p>
+          <h2 id="ownerRecordPaymentTitle">Record a payment</h2>
+          <p>Record a verified collection against an order.</p>
+        </div>
+        <a href="{{ url_for('owner.payments', status=status_filter, q=search_term or none) }}" class="owner-payments-modal-close" aria-label="Close dialog">&times;</a>
+      </header>
+      {% if recordable_orders %}
+        <form method="post" action="{{ url_for('owner.payments') }}" class="owner-payment-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="status" value="{{ status_filter }}" />
+          <input type="hidden" name="q" value="{{ search_term }}" />
+          {% if show_all %}<input type="hidden" name="view" value="all" />{% endif %}
+
+          <div class="owner-payment-form-section">
+            <label for="paymentOrder">1. Choose an order</label>
+            <select id="paymentOrder" name="order_id" required>
+              {% for entry in recordable_orders %}
+                <option
+                  value="{{ entry.order.order_id }}"
+                  data-customer="{{ entry.order.customer_name }}"
+                  data-remaining="{{ '%.2f'|format(entry.remaining) }}"
+                  {% if form_values.order_id == entry.order.order_id %}selected{% endif %}
+                >
+                  {{ entry.order.order_id }} &middot; {{ entry.order.customer_name }}
+                </option>
+              {% endfor %}
+            </select>
+
+            <div class="owner-payment-selected-order" aria-live="polite">
+              <span class="owner-payment-order-icon"><i data-lucide="clipboard-list"></i></span>
+              <div>
+                <small>Order balance</small>
+                <strong id="paymentOrderReference">{{ selected_order.order.order_id }}</strong>
+                <span id="paymentOrderCustomer">{{ selected_order.order.customer_name }}</span>
+              </div>
+              <div class="owner-payment-due">
+                <small>Outstanding</small>
+                <strong id="paymentBalanceDue">₱{{ "{:,.2f}".format(selected_order.remaining) }}</strong>
+              </div>
+            </div>
+
+            <div class="owner-payment-amount-section">
+              <div class="owner-payment-amount-heading">
+                <label for="paymentAmount">2. Amount received</label>
+                <div class="owner-payment-amount-modes" role="group" aria-label="Payment amount">
+                  <button type="button" class="is-selected" data-payment-mode="full" aria-pressed="true">Full balance</button>
+                  <button type="button" data-payment-mode="partial" aria-pressed="false">Partial</button>
+                </div>
+              </div>
+              <div class="owner-payment-input-wrap">
+                <span aria-hidden="true">₱</span>
+                <input id="paymentAmount" name="amount" type="number" min="0.01" step="0.01" max="{{ '%.2f'|format(selected_order.remaining) }}" value="{{ form_values.amount }}" inputmode="decimal" required />
+              </div>
+              <p class="owner-payment-amount-hint" id="paymentAmountHint" aria-live="polite">Balance after this payment: <strong id="paymentBalanceAfter">₱0.00</strong></p>
+            </div>
+          </div>
+
+          <fieldset class="owner-payment-method-section">
+            <legend>3. How was it collected?</legend>
+            <div class="owner-payment-method-grid">
+              {% for method_value, method_label, method_icon in [
+                ("cash", "In-store cash", "banknote"),
+                ("gcash", "GCash", "smartphone"),
+                ("maya", "Maya", "smartphone"),
+                ("card", "Card", "credit-card"),
+                ("bank_transfer", "Bank transfer", "landmark"),
+                ("cod", "Cash on delivery", "truck")
+              ] %}
+                <label class="owner-payment-method-option">
+                  <input type="radio" name="collection_method" value="{{ method_value }}" {% if form_values.collection_method == method_value %}checked{% endif %} required />
+                  <span class="owner-payment-method-card">
+                    <i data-lucide="{{ method_icon }}"></i>
+                    <span>{{ method_label }}</span>
+                    <i data-lucide="check" class="owner-payment-method-check"></i>
+                  </span>
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <details class="owner-payment-reference">
+            <summary>Add transaction reference <span>Optional</span></summary>
+            <label for="paymentReference">External reference number</label>
+            <input id="paymentReference" name="payment_reference" type="text" maxlength="150" value="{{ form_values.payment_reference }}" placeholder="e.g. GCash transaction number" />
+          </details>
+
+          <div class="owner-payment-confirmation-note">
+            <i data-lucide="shield-check"></i>
+            <span>Only record funds you have already received or verified.</span>
+          </div>
+
+          <footer class="owner-payment-form-footer">
+            <a href="{{ url_for('owner.payments', status=status_filter, q=search_term or none) }}">Cancel</a>
+            <button type="submit" class="owner-payment-primary-button">
+              <i data-lucide="check"></i><span id="paymentSubmitLabel">Record payment</span>
+            </button>
+          </footer>
+        </form>
+      {% else %}
+        <div class="owner-payment-form-empty">
+          <strong>No outstanding orders</strong>
+          <p>There are no order balances to collect right now.</p>
+          <a href="{{ url_for('owner.payments') }}">Back to payments</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    const paymentOrderSelect = document.getElementById('paymentOrder');
+    const paymentAmountInput = document.getElementById('paymentAmount');
+    if (paymentOrderSelect && paymentAmountInput) {
+      const fullAmountButton = document.querySelector('[data-payment-mode="full"]');
+      const partialAmountButton = document.querySelector('[data-payment-mode="partial"]');
+      const balanceDue = document.getElementById('paymentBalanceDue');
+      const balanceAfter = document.getElementById('paymentBalanceAfter');
+      const orderReference = document.getElementById('paymentOrderReference');
+      const orderCustomer = document.getElementById('paymentOrderCustomer');
+      const amountHint = document.getElementById('paymentAmountHint');
+      const submitLabel = document.getElementById('paymentSubmitLabel');
+      const selectedOption = () => paymentOrderSelect.options[paymentOrderSelect.selectedIndex];
+      let amountMode = Number(paymentAmountInput.value) === Number(selectedOption().dataset.remaining)
+        ? 'full'
+        : 'partial';
+
+      const formatCurrency = (amount) => `₱${amount.toLocaleString('en-PH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      })}`;
+
+      const updateAmountState = () => {
+        const option = selectedOption();
+        const due = Number(option.dataset.remaining);
+        const received = Number(paymentAmountInput.value) || 0;
+        const amountIsValid = received > 0 && received <= due;
+        const remaining = Math.max(due - received, 0);
+
+        paymentAmountInput.max = due.toFixed(2);
+        balanceDue.textContent = formatCurrency(due);
+        balanceAfter.textContent = formatCurrency(remaining);
+        amountHint.classList.toggle('is-error', received > due);
+        amountHint.firstChild.textContent = received > due
+          ? 'Amount cannot exceed the outstanding balance. '
+          : 'Balance after this payment: ';
+        submitLabel.textContent = amountIsValid && remaining === 0
+          ? 'Confirm full payment'
+          : 'Record partial payment';
+        fullAmountButton.classList.toggle('is-selected', amountMode === 'full');
+        partialAmountButton.classList.toggle('is-selected', amountMode === 'partial');
+        fullAmountButton.setAttribute('aria-pressed', String(amountMode === 'full'));
+        partialAmountButton.setAttribute('aria-pressed', String(amountMode === 'partial'));
+      };
+
+      const updateSelectedOrder = () => {
+        const selectedOption = paymentOrderSelect.selectedOptions[0];
+        const remainingAmount = selectedOption ? selectedOption.dataset.remaining : null;
+        if (remainingAmount) {
+          orderReference.textContent = selectedOption.value;
+          orderCustomer.textContent = selectedOption.dataset.customer;
+          paymentAmountInput.value = remainingAmount;
+          amountMode = 'full';
+          updateAmountState();
+        }
+      };
+
+      fullAmountButton.addEventListener('click', () => {
+        amountMode = 'full';
+        paymentAmountInput.value = selectedOption().dataset.remaining;
+        updateAmountState();
+      });
+      partialAmountButton.addEventListener('click', () => {
+        amountMode = 'partial';
+        paymentAmountInput.value = '';
+        paymentAmountInput.focus();
+        updateAmountState();
+      });
+      paymentAmountInput.addEventListener('input', () => {
+        amountMode = Number(paymentAmountInput.value) === Number(selectedOption().dataset.remaining)
+          ? 'full'
+          : 'partial';
+        updateAmountState();
+      });
+      paymentOrderSelect.addEventListener('change', updateSelectedOrder);
+      updateAmountState();
+    }
+  </script>
+{% endblock %}

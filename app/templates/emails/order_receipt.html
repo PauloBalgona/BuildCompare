@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;background:#f2f5fa;padding:24px 12px;font-family:Arial,sans-serif;color:#24324b;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+      Payment received for order {{ order.order_id }}. Your receipt from {{ store_details.store_name }} is inside.
+    </div>
+    <table role="presentation" style="width:100%;max-width:640px;margin:0 auto;border:1px solid #e1e7f0;border-radius:14px;border-spacing:0;background:#fff;overflow:hidden;">
+      <tr>
+        <td style="padding:26px 30px;background:#172844;color:#fff;">
+          <p style="margin:0 0 7px;color:#b9c9e2;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">BuildCompare &nbsp; / &nbsp; Payment receipt</p>
+          <div style="font-size:21px;font-weight:700;line-height:1.3;">{{ store_details.store_name }}</div>
+          <p style="margin:5px 0 0;color:#d2dced;font-size:12px;">{{ store_details.business_type }}</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:30px;">
+          <table role="presentation" style="width:100%;border-spacing:0;">
+            <tr>
+              <td>
+                <span style="display:inline-block;border-radius:20px;background:#e8f7ef;padding:7px 11px;color:#187449;font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;">&#10003; &nbsp; Payment confirmed</span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding-top:18px;">
+                <h1 style="margin:0;color:#1c2b45;font-size:25px;line-height:1.25;">Thanks, {{ order.customer_name }}!</h1>
+                <p style="margin:8px 0 0;color:#66748a;font-size:14px;line-height:1.6;">
+                  Your payment for order <strong style="color:#293a57;">{{ order.order_id }}</strong> has been received.
+                </p>
+              </td>
+            </tr>
+          </table>
+
+          <table role="presentation" style="width:100%;margin-top:22px;border-spacing:0;border-radius:10px;background:#f5f7fb;">
+            <tr>
+              <td style="padding:18px 20px 4px;color:#68768c;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Amount received</td>
+            </tr>
+            <tr>
+              <td style="padding:0 20px 17px;color:#2937a6;font-size:30px;font-weight:700;line-height:1.3;">&#8369;{{ "{:,.2f}".format(payment.amount) }}</td>
+            </tr>
+          </table>
+
+          <h2 style="margin:27px 0 10px;color:#25344e;font-size:14px;">Payment details</h2>
+          <table role="presentation" style="width:100%;border-collapse:collapse;font-size:12px;">
+            <tr>
+              <td style="padding:10px 0;border-bottom:1px solid #edf0f5;color:#748198;">Order date</td>
+              <td style="padding:10px 0;border-bottom:1px solid #edf0f5;text-align:right;color:#2d3b54;font-weight:600;">{{ order.created_at.strftime("%d %b %Y") }}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 0;border-bottom:1px solid #edf0f5;color:#748198;">Payment method</td>
+              <td style="padding:10px 0;border-bottom:1px solid #edf0f5;text-align:right;color:#2d3b54;font-weight:600;">{% if payment.collection_method == "gcash" %}GCash{% else %}{{ payment.collection_method|replace("_", " ")|title }}{% endif %}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 0;border-bottom:1px solid #edf0f5;color:#748198;">Payment reference</td>
+              <td style="padding:10px 0;border-bottom:1px solid #edf0f5;text-align:right;color:#2d3b54;font-weight:600;word-break:break-word;">{{ payment.payment_reference or payment.reference_code }}</td>
+            </tr>
+          </table>
+
+          <h2 style="margin:28px 0 10px;color:#25344e;font-size:14px;">Items in this order</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr style="background:#f5f7fb;text-align:left;color:#718097;">
+                <th style="padding:11px 10px;border-bottom:1px solid #e7ebf2;font-size:10px;letter-spacing:.5px;text-transform:uppercase;">Item</th>
+                <th style="padding:11px 8px;border-bottom:1px solid #e7ebf2;text-align:right;font-size:10px;letter-spacing:.5px;text-transform:uppercase;">Qty</th>
+                <th style="padding:11px 10px;border-bottom:1px solid #e7ebf2;text-align:right;font-size:10px;letter-spacing:.5px;text-transform:uppercase;">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in order.items %}
+                <tr>
+                  <td style="padding:13px 10px;border-bottom:1px solid #edf0f5;">
+                    <strong style="color:#293852;">{{ item.product_name }}</strong>
+                    {% if item.specification %}<br /><span style="display:inline-block;margin-top:3px;color:#7b879c;">{{ item.specification }}</span>{% endif %}
+                  </td>
+                  <td style="padding:13px 8px;border-bottom:1px solid #edf0f5;text-align:right;color:#4b5a72;white-space:nowrap;">{{ item.quantity }} {{ item.unit }}</td>
+                  <td style="padding:13px 10px;border-bottom:1px solid #edf0f5;text-align:right;color:#293852;font-weight:600;white-space:nowrap;">&#8369;{{ "{:,.2f}".format(item.line_total) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+
+          <table role="presentation" style="width:100%;margin-top:16px;border-spacing:0;border-top:2px solid #e7ebf2;">
+            <tr>
+              <td style="padding:16px 10px 0;color:#25344e;font-size:14px;font-weight:700;">Total paid</td>
+              <td style="padding:16px 10px 0;text-align:right;color:#2937a6;font-size:20px;font-weight:700;white-space:nowrap;">&#8369;{{ "{:,.2f}".format(payment.amount) }}</td>
+            </tr>
+          </table>
+
+          <table role="presentation" style="width:100%;margin-top:24px;border-spacing:0;border:1px solid #e7eaf7;border-radius:9px;background:#f8f8ff;">
+            <tr>
+              <td style="padding:15px 17px;">
+                <div style="margin-bottom:5px;color:#65718a;font-size:10px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;">Payment confirmed by</div>
+                <div style="color:#293852;font-size:13px;line-height:1.5;">
+                  {% if payment.recorded_by %}
+                    <strong>{{ payment.recorded_by.first_name }} {{ payment.recorded_by.last_name }}</strong>
+                    <span style="color:#68768c;">&nbsp;&middot;&nbsp; {{ "Store owner" if payment.recorded_by.role == "owner" else "Store staff" if payment.recorded_by.role == "staff" else payment.recorded_by.role|title }}</span>
+                  {% else %}
+                    <strong>Online payment confirmation</strong>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          </table>
+
+          <p style="margin:25px 0 0;color:#68768c;font-size:12px;line-height:1.7;">
+            Need help with your order? Contact <strong style="color:#35445d;">{{ store_details.store_name }}</strong> at
+            <a href="mailto:{{ store_details.email_address }}" style="color:#3f4dc4;text-decoration:underline;">{{ store_details.email_address }}</a>
+            or {{ store_details.phone_number }}.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td style="border-top:1px solid #edf0f5;padding:17px 30px;background:#fbfcfe;color:#7d899d;font-size:11px;line-height:1.6;">
+          {{ store_details.store_name }} &middot; {{ store_details.street_address }}, {{ store_details.city_municipality }}, {{ store_details.province }}
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

@@ -1,8 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+from flask import render_template
+
 from app.extensions import db
-from app.models.commerce import Delivery, Order, OrderItem
+from app.models.commerce import Delivery, Order, OrderItem, Payment
+from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 
 
@@ -334,3 +337,115 @@ def test_pickup_order_has_complete_action_and_cannot_be_cancelled_after_dispatch
     with app.app_context():
         delivery_order = db.session.get(Order, delivery_order_id)
         assert delivery_order.order_status == "out_for_delivery"
+
+
+def test_order_source_receipt_tracking_and_payment_confirmer_are_linked(app):
+    with app.app_context():
+        owner = _create_owner("orders-schema-owner@example.com")
+        customer = User(
+            first_name="Online",
+            last_name="Customer",
+            email="online-customer@example.com",
+            role=UserRole.CUSTOMER.value,
+            account_status=AccountStatus.APPROVED.value,
+        )
+        customer.set_password("Password123!")
+        db.session.add(customer)
+        db.session.flush()
+        staff = User(
+            first_name="Store",
+            last_name="Staff",
+            email="orders-schema-staff@example.com",
+            role=UserRole.STAFF.value,
+            account_status=AccountStatus.APPROVED.value,
+            owner_id=owner.id,
+        )
+        staff.set_password("Password123!")
+        db.session.add(staff)
+        db.session.flush()
+
+        order = Order(
+            order_id="ORD-SCHEMA-001",
+            owner_id=owner.id,
+            customer_id=customer.id,
+            customer_name="Online Customer",
+            customer_email=customer.email,
+            created_by_id=customer.id,
+            order_source="online",
+            amount=Decimal("950.00"),
+        )
+        order.items.append(
+            OrderItem(
+                product_name="Portland cement",
+                specification="40 kg",
+                quantity=2,
+                unit="bag",
+                unit_price=Decimal("475.00"),
+                line_total=Decimal("950.00"),
+            )
+        )
+        manual_order = Order(
+            order_id="ORD-SCHEMA-002",
+            owner_id=owner.id,
+            customer_name="Manual Customer",
+            amount=Decimal("300.00"),
+        )
+        db.session.add_all([order, manual_order])
+        db.session.flush()
+        payment = Payment(
+            owner_id=owner.id,
+            reference_code="PAY-SCHEMA-001",
+            order_id=order.order_id,
+            customer_id=customer.id,
+            customer_name=order.customer_name,
+            collection_method="gcash",
+            amount=order.amount,
+            status="paid",
+            recorded_by_id=staff.id,
+        )
+        store_details = StoreDetails(
+            owner_id=owner.id,
+            store_name="San Fernando Builders Supply",
+            business_type="Hardware & Construction Supply",
+            street_address="12 MacArthur Highway",
+            city_municipality="San Fernando",
+            province="Pampanga",
+            phone_number="045-123-4567",
+            email_address="receipts@example.com",
+        )
+        db.session.add_all([payment, store_details])
+        db.session.commit()
+
+        saved_order = db.session.get(Order, order.order_id)
+        saved_manual_order = db.session.get(Order, manual_order.order_id)
+        saved_payment = db.session.get(Payment, payment.payment_id)
+        assert saved_order.order_source == "online"
+        assert saved_order.customer_email == customer.email
+        assert saved_order.created_by.id == customer.id
+        assert saved_order.receipt_email_status == "not_sent"
+        assert saved_order.receipt_sent_to is None
+        assert saved_order.receipt_sent_at is None
+        assert saved_manual_order.order_source == "manual"
+        assert saved_manual_order.receipt_email_status == "not_sent"
+        assert saved_payment.recorded_by.id == staff.id
+        assert saved_payment.recorded_by.role == UserRole.STAFF.value
+        email_context = {
+            "order": saved_order,
+            "payment": saved_payment,
+            "store_details": store_details,
+        }
+        with app.test_request_context("/"):
+            html_receipt = render_template(
+                "emails/order_receipt.html",
+                **email_context,
+            )
+            text_receipt = render_template(
+                "emails/order_receipt.txt",
+                **email_context,
+            )
+        assert "San Fernando Builders Supply" in html_receipt
+        assert "Payment confirmed by" in html_receipt
+        assert "Store Staff" in html_receipt
+        assert "Portland cement" in html_receipt
+        assert "receipts@example.com" in text_receipt
+        assert "Store staff" in text_receipt
