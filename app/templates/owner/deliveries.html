@@ -1,0 +1,193 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Deliveries{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_deliveries.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-deliveries-page">
+  <header class="owner-deliveries-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Operations</p>
+      <h1>Deliveries</h1>
+      <p class="owner-page-description">Schedule orders, assign drivers, and keep every drop-off on track.</p>
+    </div>
+    <a class="owner-delivery-primary-button" href="{{ url_for('owner.delivery_create') }}">
+      <i data-lucide="plus"></i><span>Schedule delivery</span>
+    </a>
+  </header>
+
+  <section class="owner-delivery-summary" aria-label="Delivery overview">
+    <article class="owner-delivery-metric">
+      <span><i data-lucide="calendar-clock"></i>Scheduled</span>
+      <strong>{{ status_counts.scheduled }}</strong>
+      <small>{{ unassigned_count }} need a driver</small>
+    </article>
+    <article class="owner-delivery-metric">
+      <span><i data-lucide="truck"></i>Out for delivery</span>
+      <strong>{{ status_counts.out_for_delivery }}</strong>
+      <small>Active deliveries on the road</small>
+    </article>
+    <article class="owner-delivery-metric">
+      <span><i data-lucide="circle-check"></i>Delivered</span>
+      <strong>{{ status_counts.delivered }}</strong>
+      <small>Completed drop-offs</small>
+    </article>
+    <article class="owner-delivery-metric">
+      <span><i data-lucide="users"></i>Drivers available</span>
+      <strong>{{ available_driver_count }}</strong>
+      <small>{{ driver_counts.get('on_delivery', 0) }} currently on delivery</small>
+    </article>
+  </section>
+
+  <nav class="owner-delivery-tabs" aria-label="Filter deliveries by status">
+    {% for tab_value, tab_label in status_tabs %}
+      <a
+        href="{{ url_for('owner.deliveries', status=tab_value, q=search_term or none, view='all' if show_all else none) }}"
+        class="owner-delivery-tab {{ 'is-active' if status_filter == tab_value else '' }}"
+        {% if status_filter == tab_value %}aria-current="page"{% endif %}
+      >
+        <span>{{ tab_label }}</span>
+        <span class="owner-delivery-tab-count">{{ status_counts[tab_value] }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  <section class="owner-delivery-card" aria-labelledby="ownerDeliveryListTitle">
+    <div class="owner-delivery-card-heading">
+      <div>
+        <h2 id="ownerDeliveryListTitle">Delivery schedule</h2>
+        <p>
+          {% if show_all %}
+            Showing {{ filtered_count }} matching deliver{% if filtered_count != 1 %}ies{% else %}y{% endif %}
+          {% else %}
+            Upcoming and recently updated deliveries
+          {% endif %}
+        </p>
+      </div>
+      {% if not show_all and filtered_count > delivery_rows|length %}
+        <a href="{{ url_for('owner.deliveries', status=status_filter, q=search_term or none, view='all') }}">View all deliveries</a>
+      {% elif show_all %}
+        <a href="{{ url_for('owner.deliveries', status=status_filter, q=search_term or none) }}">Show recent</a>
+      {% endif %}
+    </div>
+
+    {% if delivery_rows %}
+      <div class="owner-delivery-table-scroll">
+        <table class="owner-delivery-table">
+          <thead>
+            <tr>
+              <th scope="col">Order / Customer</th>
+              <th scope="col">Schedule</th>
+              <th scope="col">Driver</th>
+              <th scope="col">Order total</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for delivery in delivery_rows %}
+              <tr>
+                <td class="owner-delivery-reference">
+                  <a href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id) }}">{{ delivery.order_id }}</a>
+                  <span>{{ delivery.customer_name }}</span>
+                  <small>{{ delivery.items|length }} item{% if delivery.items|length != 1 %}s{% endif %} &middot; {{ delivery.delivery_address }}</small>
+                </td>
+                <td class="owner-delivery-schedule">
+                  <strong>{{ delivery.delivery_date.strftime("%d %b %Y") }}</strong>
+                  <span>{{ delivery.time_slot }}</span>
+                </td>
+                <td>
+                  {% if delivery.driver %}
+                    <span class="owner-delivery-driver">{{ delivery.driver.driver_name }}</span>
+                    <small class="owner-delivery-subtext">{{ delivery.driver.vehicle_info or "Driver assigned" }}</small>
+                  {% else %}
+                    <span class="owner-delivery-unassigned"><i data-lucide="user-round-plus"></i>Unassigned</span>
+                  {% endif %}
+                </td>
+                <td class="owner-delivery-amount">₱{{ "{:,.2f}".format(delivery.total_amount) }}</td>
+                <td><span class="owner-delivery-status is-{{ delivery.status|replace('_', '-') }}">{{ status_labels[delivery.status] }}</span></td>
+                <td>
+                  <div class="owner-delivery-row-actions">
+                    <a href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id) }}" aria-label="View delivery {{ delivery.order_id }}"><i data-lucide="eye"></i><span>View</span></a>
+                    <a href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}" aria-label="Edit delivery {{ delivery.order_id }}"><i data-lucide="pencil"></i><span>Edit</span></a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if show_all and total_pages > 1 %}
+        <nav class="owner-delivery-pagination" aria-label="Delivery pages">
+          <span>Page {{ page }} of {{ total_pages }}</span>
+          <div>
+            {% if page > 1 %}
+              <a href="{{ url_for('owner.deliveries', status=status_filter, q=search_term or none, view='all', page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>
+            {% endif %}
+            {% for page_number in page_numbers %}
+              <a href="{{ url_for('owner.deliveries', status=status_filter, q=search_term or none, view='all', page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+            {% endfor %}
+            {% if page < total_pages %}
+              <a href="{{ url_for('owner.deliveries', status=status_filter, q=search_term or none, view='all', page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="owner-delivery-empty">
+        <span><i data-lucide="package-search"></i></span>
+        <strong>No deliveries found</strong>
+        <p>{% if search_term %}Try another search or status filter.{% elif status_filter != "all" %}There are no {{ status_filter|replace("_", " ") }} deliveries right now.{% else %}Schedule an eligible delivery order to build your delivery board.{% endif %}</p>
+        {% if not search_term and status_filter == "all" %}
+          <a class="owner-delivery-primary-button" href="{{ url_for('owner.delivery_create') }}"><i data-lucide="plus"></i><span>Schedule delivery</span></a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="owner-driver-card" aria-labelledby="ownerDriverAvailabilityTitle">
+    <div class="owner-delivery-card-heading">
+      <div>
+        <h2 id="ownerDriverAvailabilityTitle">Driver availability</h2>
+        <p>See who can take the next scheduled delivery.</p>
+      </div>
+      <span class="owner-driver-available-count"><i data-lucide="users"></i>{{ available_driver_count }} available</span>
+    </div>
+    {% if driver_rows %}
+      <div class="owner-driver-list">
+        {% for driver in driver_rows %}
+          <article class="owner-driver-row">
+            <span class="owner-driver-avatar"><i data-lucide="user-round"></i></span>
+            <div class="owner-driver-main">
+              <strong>{{ driver.driver_name }}</strong>
+              <span>{{ driver.vehicle_info or "Vehicle not listed" }}{% if driver.phone_number %} &middot; {{ driver.phone_number }}{% endif %}</span>
+            </div>
+            <div class="owner-driver-assignment">
+              {% if driver.current_assignment %}
+                <span>Current assignment</span><strong>{{ driver.current_assignment }}</strong>
+              {% else %}
+                <span>No active assignment</span>
+              {% endif %}
+            </div>
+            <span class="owner-driver-status is-{{ driver.availability_status|replace('_', '-') }}">
+              <i data-lucide="{{ 'circle-check' if driver.availability_status == 'available' else 'truck' if driver.availability_status == 'on_delivery' else 'moon' }}"></i>
+              {{ driver.availability_status|replace("_", " ")|title }}
+            </span>
+          </article>
+        {% endfor %}
+      </div>
+      {% if driver_counts.get('available', 0) + driver_counts.get('on_delivery', 0) + driver_counts.get('offline', 0) > driver_rows|length %}
+        <p class="owner-driver-more">Showing 6 drivers. Assignments and availability update as deliveries move through their workflow.</p>
+      {% endif %}
+    {% else %}
+      <div class="owner-driver-empty">
+        <span><i data-lucide="users-round"></i></span>
+        <div><strong>No drivers added yet</strong><p>You can schedule deliveries without a driver and assign one later.</p></div>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

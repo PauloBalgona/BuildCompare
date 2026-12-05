@@ -1,0 +1,133 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Delivery {{ delivery.order_id }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_deliveries.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-delivery-detail-page">
+  <a class="owner-delivery-back-link" href="{{ url_for('owner.deliveries') }}"><i data-lucide="arrow-left"></i>Back to deliveries</a>
+
+  <header class="owner-delivery-detail-heading">
+    <div>
+      <p class="owner-eyebrow">Delivery details / {{ delivery.order_id }}</p>
+      <div class="owner-delivery-detail-title">
+        <h1>{{ delivery.customer_name }}</h1>
+        <span class="owner-delivery-status is-{{ delivery.status|replace('_', '-') }}">{{ status_label }}</span>
+      </div>
+      <p class="owner-page-description">Scheduled for {{ delivery.delivery_date.strftime("%A, %d %B %Y") }} &middot; {{ delivery.time_slot }}</p>
+    </div>
+    <div class="owner-delivery-detail-actions">
+      <a class="owner-delivery-secondary-button" href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}"><i data-lucide="receipt-text"></i>View order</a>
+      <a class="owner-delivery-primary-button" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}"><i data-lucide="pencil"></i>Edit delivery</a>
+    </div>
+  </header>
+
+  <section class="owner-delivery-progress" aria-label="Delivery progress">
+    {% for value, label in [("scheduled", "Scheduled"), ("out_for_delivery", "On the way"), ("delivered", "Delivered")] %}
+      {% set is_complete = delivery.status == "delivered" or (delivery.status == "out_for_delivery" and value == "scheduled") or (delivery.status == "out_for_delivery" and value == "out_for_delivery") or (delivery.status == "scheduled" and value == "scheduled") %}
+      <div class="owner-delivery-progress-step {{ 'is-complete' if is_complete else '' }} {{ 'is-cancelled' if delivery.status == 'cancelled' }}">
+        <span><i data-lucide="{{ 'check' if is_complete else 'circle' }}"></i></span><strong>{{ label }}</strong>
+      </div>
+      {% if not loop.last %}<span class="owner-delivery-progress-line {{ 'is-complete' if delivery.status in ['out_for_delivery', 'delivered'] }}"></span>{% endif %}
+    {% endfor %}
+    {% if delivery.status == "cancelled" %}<span class="owner-delivery-cancelled-note"><i data-lucide="circle-x"></i>Delivery cancelled</span>{% endif %}
+  </section>
+
+  <div class="owner-delivery-detail-grid">
+    <div class="owner-delivery-detail-main">
+      <section class="owner-delivery-detail-card">
+        <div class="owner-delivery-detail-card-heading">
+          <div><span class="owner-delivery-detail-icon"><i data-lucide="map-pinned"></i></span><div><h2>Drop-off details</h2><p>Customer and delivery location</p></div></div>
+          <a href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">Edit details</a>
+        </div>
+        <div class="owner-delivery-detail-information">
+          <div><small>Customer</small><strong>{{ delivery.customer_name }}</strong></div>
+          <div><small>Contact</small><strong>{{ delivery.contact_number or "Not provided" }}</strong></div>
+          <div class="owner-delivery-address"><small>Delivery address</small><strong>{{ delivery.delivery_address }}</strong></div>
+          <div><small>Delivery window</small><strong>{{ delivery.delivery_date.strftime("%d %b %Y") }} &middot; {{ delivery.time_slot }}</strong></div>
+        </div>
+      </section>
+
+      <section class="owner-delivery-detail-card">
+        <div class="owner-delivery-detail-card-heading">
+          <div><span class="owner-delivery-detail-icon"><i data-lucide="package"></i></span><div><h2>Items in this delivery</h2><p>{{ delivery.items|length }} item{% if delivery.items|length != 1 %}s{% endif %} from order {{ delivery.order_id }}</p></div></div>
+          <a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">View order</a>
+        </div>
+        {% if delivery.items %}
+          <div class="owner-delivery-items-table-scroll">
+            <table class="owner-delivery-items-table">
+              <thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Line total</th></tr></thead>
+              <tbody>
+                {% for item in delivery.items %}
+                  <tr><td><strong>{{ item.item_name }}</strong>{% if item.product %}<small>{{ item.product.product_name }}</small>{% endif %}</td><td>{{ item.quantity }} {{ item.unit }}</td><td>₱{{ "{:,.2f}".format(item.line_total) }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="owner-delivery-detail-empty">No item details were saved with this delivery. View the linked order for its current items.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <aside class="owner-delivery-detail-side">
+      <section class="owner-delivery-detail-card owner-delivery-assignment-card">
+        <div class="owner-delivery-detail-card-heading">
+          <div><span class="owner-delivery-detail-icon"><i data-lucide="truck"></i></span><div><h2>Driver assignment</h2><p>Current delivery responsibility</p></div></div>
+        </div>
+        {% if delivery.driver %}
+          <div class="owner-delivery-assigned-driver">
+            <span class="owner-driver-avatar"><i data-lucide="user-round"></i></span>
+            <div><strong>{{ delivery.driver.driver_name }}</strong><span>{{ delivery.driver.vehicle_info or "Vehicle not listed" }}</span></div>
+            <span class="owner-driver-status is-{{ delivery.driver.availability_status|replace('_', '-') }}">{{ delivery.driver.availability_status|replace("_", " ")|title }}</span>
+          </div>
+          {% if delivery.driver.phone_number %}<a class="owner-delivery-call-link" href="tel:{{ delivery.driver.phone_number|replace(' ', '') }}"><i data-lucide="phone"></i>{{ delivery.driver.phone_number }}</a>{% endif %}
+        {% else %}
+          <div class="owner-delivery-no-driver"><i data-lucide="user-round-plus"></i><div><strong>No driver assigned</strong><span>Assign an available driver before dispatch.</span></div></div>
+          <a class="owner-delivery-inline-link" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">Assign a driver <i data-lucide="arrow-right"></i></a>
+        {% endif %}
+      </section>
+
+      <section class="owner-delivery-detail-card owner-delivery-total-card">
+        <div class="owner-delivery-detail-card-heading"><div><span class="owner-delivery-detail-icon"><i data-lucide="receipt"></i></span><div><h2>Order summary</h2><p><a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">{{ delivery.order_id }}</a></p></div></div></div>
+        <div class="owner-delivery-total-line"><span>Order total</span><strong>₱{{ "{:,.2f}".format(delivery.total_amount) }}</strong></div>
+        <div class="owner-delivery-total-line"><span>Delivery fee</span><strong>₱{{ "{:,.2f}".format(delivery.delivery_fee) }}</strong></div>
+        <p class="owner-delivery-total-note">The delivery fee is tracked separately and does not change the order payment total.</p>
+      </section>
+
+      {% if delivery.status == "scheduled" or delivery.status == "out_for_delivery" %}
+        <section class="owner-delivery-workflow-card">
+          <span class="owner-delivery-workflow-icon"><i data-lucide="route"></i></span>
+          <h2>{{ "Ready for dispatch?" if delivery.status == "scheduled" else "Complete the drop-off" }}</h2>
+          <p>
+            {% if delivery.status == "scheduled" and delivery.order.order_status != "preparing" %}
+              The linked order must be marked as preparing before dispatch.
+            {% elif delivery.status == "scheduled" and not delivery.driver_id %}
+              Assign an available driver before dispatching this delivery.
+            {% elif delivery.status == "scheduled" %}
+              Dispatching moves the linked order to “Out for delivery”.
+            {% else %}
+              Confirm with the customer, then mark the delivery complete.
+            {% endif %}
+          </p>
+          {% if delivery.status == "scheduled" %}
+            {% if can_dispatch %}
+              <form method="post" class="owner-delivery-workflow-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-primary-button" type="submit" name="action" value="dispatch"><i data-lucide="truck"></i>Dispatch delivery</button></form>
+            {% else %}
+              <a class="owner-delivery-secondary-button owner-delivery-wide-button" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">{{ "Assign a driver" if not delivery.driver_id else "Update delivery" }}</a>
+            {% endif %}
+            {% if can_cancel %}
+              <form method="post" class="owner-delivery-workflow-form" onsubmit="return confirm('Cancel this delivery and its linked order?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-danger-button" type="submit" name="action" value="cancel">Cancel delivery</button></form>
+            {% endif %}
+          {% else %}
+            <form method="post" class="owner-delivery-workflow-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-primary-button" type="submit" name="action" value="complete"><i data-lucide="circle-check"></i>Mark delivered</button></form>
+          {% endif %}
+        </section>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

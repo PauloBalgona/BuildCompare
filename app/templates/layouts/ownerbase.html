@@ -19,7 +19,8 @@
     {% set owner_orders_page = request.endpoint in ['owner.orders', 'owner.order_view'] %}
     {% set owner_payments_page = request.endpoint == 'owner.payments' %}
     {% set owner_walk_in_sales_page = request.endpoint == 'owner.walk_in_sales' %}
-    {% set active_owner_section = 'products' if owner_products_page else 'category' if owner_category_page else 'prices' if owner_prices_page else 'inventory' if owner_inventory_page else 'quotations' if owner_quotations_page else 'orders' if owner_orders_page else 'payments' if owner_payments_page else 'walk-in-sales' if owner_walk_in_sales_page else request.args.get('section', 'overview') %}
+    {% set owner_deliveries_page = request.endpoint in ['owner.deliveries', 'owner.delivery_create', 'owner.delivery_edit', 'owner.delivery_view'] %}
+    {% set active_owner_section = 'products' if owner_products_page else 'category' if owner_category_page else 'prices' if owner_prices_page else 'inventory' if owner_inventory_page else 'quotations' if owner_quotations_page else 'orders' if owner_orders_page else 'payments' if owner_payments_page else 'walk-in-sales' if owner_walk_in_sales_page else 'deliveries' if owner_deliveries_page else request.args.get('section', 'overview') %}
     <aside id="ownerSidebar" class="owner-sidebar">
       <div class="owner-brand">
         <a href="{{ url_for('owner.dashboard') }}" class="owner-brand-link">
@@ -65,7 +66,7 @@
         <a href="{{ url_for('owner.payments') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'payments' else '' }}" {% if active_owner_section == 'payments' %}aria-current="page"{% endif %}>
           <i data-lucide="credit-card"></i><span>Payments</span>
         </a>
-        <a href="{{ url_for('owner.dashboard', section='deliveries') }}#deliveries" class="owner-nav-item {{ 'is-active' if active_owner_section == 'deliveries' else '' }}" {% if active_owner_section == 'deliveries' %}aria-current="page"{% endif %}>
+        <a href="{{ url_for('owner.deliveries') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'deliveries' else '' }}" {% if active_owner_section == 'deliveries' %}aria-current="page"{% endif %}>
           <i data-lucide="truck"></i><span>Deliveries</span>
         </a>
         <a href="{{ url_for('owner.dashboard', section='reports') }}#sales" class="owner-nav-item {{ 'is-active' if active_owner_section == 'reports' else '' }}" {% if active_owner_section == 'reports' %}aria-current="page"{% endif %}>
@@ -103,14 +104,14 @@
           <button type="button" class="owner-icon-btn owner-mobile-toggle" onclick="toggleOwnerSidebar(true)" aria-label="Open sidebar">
             <i data-lucide="menu"></i>
           </button>
-          <form action="{{ url_for('owner.products') if owner_products_page else url_for('owner.prices') if owner_prices_page else url_for('owner.inventory') if owner_inventory_page else url_for('owner.quotations') if owner_quotations_page else url_for('owner.orders') if owner_orders_page else url_for('owner.payments') if owner_payments_page else url_for('owner.walk_in_sales') if owner_walk_in_sales_page else url_for('owner.dashboard') }}" method="get" class="owner-search-form" role="search">
+          <form action="{{ url_for('owner.products') if owner_products_page else url_for('owner.prices') if owner_prices_page else url_for('owner.inventory') if owner_inventory_page else url_for('owner.quotations') if owner_quotations_page else url_for('owner.orders') if owner_orders_page else url_for('owner.payments') if owner_payments_page else url_for('owner.walk_in_sales') if owner_walk_in_sales_page else url_for('owner.deliveries') if owner_deliveries_page else url_for('owner.dashboard') }}" method="get" class="owner-search-form" role="search">
             <i data-lucide="search"></i>
             <input
               type="search"
               name="q"
               value="{{ search_term|default('') }}"
-              placeholder="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search recent orders' }}"
-              aria-label="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search recent orders' }}"
+              placeholder="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search deliveries, orders or customers' if owner_deliveries_page else 'Search recent orders' }}"
+              aria-label="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search deliveries, orders or customers' if owner_deliveries_page else 'Search recent orders' }}"
             />
           </form>
         </div>
