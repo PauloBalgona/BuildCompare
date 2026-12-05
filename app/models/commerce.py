@@ -9,7 +9,21 @@ class Order(db.Model):
     __table_args__ = (
         db.Index("ix_orders_owner_status_created", "owner_id", "order_status", "created_at"),
         db.Index("ix_orders_owner_created", "owner_id", "created_at"),
+        db.Index(
+            "ix_orders_owner_source_payment_status",
+            "owner_id",
+            "order_source",
+            "payment_status",
+        ),
         db.CheckConstraint("amount >= 0", name="ck_order_amount_nonnegative"),
+        db.CheckConstraint(
+            "order_source IN ('online', 'manual')",
+            name="ck_order_source",
+        ),
+        db.CheckConstraint(
+            "receipt_email_status IN ('not_sent', 'sent', 'failed', 'skipped')",
+            name="ck_order_receipt_email_status",
+        ),
         db.CheckConstraint(
             "payment_method IN ('cod', 'cash', 'gcash', 'maya', 'card', 'bank_transfer')",
             name="ck_order_payment_method",
@@ -43,7 +57,20 @@ class Order(db.Model):
         nullable=True,
         index=True,
     )
+    created_by_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     customer_name = db.Column(db.String(150), nullable=False)
+    customer_email = db.Column(db.String(255), nullable=True)
+    order_source = db.Column(
+        db.String(16),
+        nullable=False,
+        default="manual",
+        server_default="manual",
+    )
     amount = db.Column(db.Numeric(12, 2), nullable=False)
     payment_method = db.Column(db.String(24), nullable=False, default="cod")
     payment_status = db.Column(
@@ -63,6 +90,14 @@ class Order(db.Model):
         default="to_process",
         index=True,
     )
+    receipt_email_status = db.Column(
+        db.String(16),
+        nullable=False,
+        default="not_sent",
+        server_default="not_sent",
+    )
+    receipt_sent_to = db.Column(db.String(255), nullable=True)
+    receipt_sent_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -78,6 +113,7 @@ class Order(db.Model):
 
     owner = db.relationship("User", foreign_keys=[owner_id])
     customer = db.relationship("User", foreign_keys=[customer_id])
+    created_by = db.relationship("User", foreign_keys=[created_by_id])
     items = db.relationship(
         "OrderItem",
         back_populates="order",
