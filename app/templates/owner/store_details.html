@@ -1,0 +1,132 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Store details{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_store_details.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-store-details-page">
+  <header class="owner-store-details-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Store details</p>
+      <h1>Store details</h1>
+      <p class="owner-page-description">Review your business information, contact details, and hours.</p>
+    </div>
+    <a class="owner-store-primary-button" href="{{ url_for('owner.store_details_edit') }}">
+      <i data-lucide="pencil"></i><span>Edit</span>
+    </a>
+  </header>
+
+  <nav class="owner-store-section-nav" aria-label="Store detail sections">
+    <a class="is-active" href="#business-information">Business information</a>
+    <a href="#address-contact">Address &amp; contact</a>
+    <a href="#operating-hours">Operating hours</a>
+  </nav>
+
+  {% if store_details %}
+    <div class="owner-store-details-grid">
+      <section class="owner-store-card owner-store-business-card" id="business-information" aria-labelledby="ownerStoreBusinessTitle">
+        <div class="owner-store-card-heading">
+          <div>
+            <h2 id="ownerStoreBusinessTitle">Business information</h2>
+            <p>Your store identity and registration details</p>
+          </div>
+          <span class="owner-store-card-icon"><i data-lucide="building-2"></i></span>
+        </div>
+        <dl class="owner-store-fields">
+          <div class="owner-store-field owner-store-field-wide">
+            <dt>Store name</dt>
+            <dd>{{ store_details.store_name }}</dd>
+          </div>
+          <div class="owner-store-field owner-store-field-wide">
+            <dt>Registered business name</dt>
+            <dd>{{ store_details.registered_business_name or "Not provided" }}</dd>
+          </div>
+          <div class="owner-store-field">
+            <dt>Business registration no.</dt>
+            <dd>{{ store_details.tin_registration_no or "Not provided" }}</dd>
+          </div>
+          <div class="owner-store-field">
+            <dt>Business type</dt>
+            <dd>{{ store_details.business_type }}</dd>
+          </div>
+          <div class="owner-store-field owner-store-field-wide">
+            <dt>Store description</dt>
+            <dd class="owner-store-description">{{ store_details.business_description or "Not provided" }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <div class="owner-store-side-column">
+        <section class="owner-store-card owner-store-status-card" aria-labelledby="ownerStoreStatusTitle">
+          <div class="owner-store-card-heading">
+            <div>
+              <h2 id="ownerStoreStatusTitle">Store availability</h2>
+              <p>Current business status</p>
+            </div>
+            <span class="owner-store-card-icon"><i data-lucide="store"></i></span>
+          </div>
+          <span class="owner-store-status-badge {{ 'is-open' if store_details.is_open else 'is-closed' }}">
+            <span></span>{{ "Open for business" if store_details.is_open else "Currently closed" }}
+          </span>
+        </section>
+
+        <section class="owner-store-card" id="address-contact" aria-labelledby="ownerStoreContactTitle">
+          <div class="owner-store-card-heading">
+            <div>
+              <h2 id="ownerStoreContactTitle">Address &amp; contact</h2>
+              <p>Where customers can reach your store</p>
+            </div>
+            <span class="owner-store-card-icon"><i data-lucide="map-pin"></i></span>
+          </div>
+          <dl class="owner-store-compact-fields">
+            <div><dt>Street address</dt><dd>{{ store_details.street_address }}</dd></div>
+            <div><dt>Barangay</dt><dd>{{ store_details.barangay or "Not provided" }}</dd></div>
+            <div><dt>City / Province</dt><dd>{{ store_details.city_municipality }}, {{ store_details.province }}</dd></div>
+            <div><dt>Postal code</dt><dd>{{ store_details.postal_code or "Not provided" }}</dd></div>
+            <div>
+              <dt>Store phone</dt>
+              <dd><a href="tel:{{ store_details.phone_number|replace(' ', '') }}">{{ store_details.phone_number }}</a></dd>
+            </div>
+            <div>
+              <dt>Business email</dt>
+              <dd><a href="mailto:{{ store_details.email_address }}">{{ store_details.email_address }}</a></dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="owner-store-card" id="operating-hours" aria-labelledby="ownerStoreHoursTitle">
+          <div class="owner-store-card-heading">
+            <div>
+              <h2 id="ownerStoreHoursTitle">Operating hours</h2>
+              <p>When your team is usually available</p>
+            </div>
+            <span class="owner-store-card-icon"><i data-lucide="clock-3"></i></span>
+          </div>
+          <dl class="owner-store-hours">
+            <div><dt>Days</dt><dd>{{ store_details.operating_days or "Not provided" }}</dd></div>
+            <div>
+              <dt>Hours</dt>
+              <dd>
+                {% if store_details.opening_time and store_details.closing_time %}
+                  {{ store_details.opening_time.strftime("%I:%M %p").lstrip("0") }} – {{ store_details.closing_time.strftime("%I:%M %p").lstrip("0") }}
+                {% else %}
+                  Not set
+                {% endif %}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  {% else %}
+    <section class="owner-store-empty-state">
+      <span><i data-lucide="store"></i></span>
+      <h2>Store details are not filled in yet</h2>
+      <p>Choose Edit to enter your business information, contact details, and operating hours.</p>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

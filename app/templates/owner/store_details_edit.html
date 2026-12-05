@@ -1,0 +1,151 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Edit store details{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_store_details.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-store-details-page owner-store-edit-page">
+  <header class="owner-store-details-heading">
+    <div>
+      <p class="owner-eyebrow"><a href="{{ url_for('owner.store_details') }}">Store details</a> / Edit</p>
+      <h1>Edit store details</h1>
+      <p class="owner-page-description">Update your business information, contact details, and hours.</p>
+    </div>
+    <button class="owner-store-primary-button" type="submit" form="ownerStoreDetailsForm">
+      <span>Save changes</span>
+    </button>
+  </header>
+
+  <nav class="owner-store-section-nav" aria-label="Store detail sections">
+    <a class="is-active" href="#business-information">Business information</a>
+    <a href="#address-contact">Address &amp; contact</a>
+    <a href="#operating-hours">Operating hours</a>
+  </nav>
+
+  {% if errors %}
+    <section class="owner-store-form-errors" role="alert" aria-labelledby="ownerStoreErrorsTitle">
+      <strong id="ownerStoreErrorsTitle">Please review these details:</strong>
+      <ul>
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <form id="ownerStoreDetailsForm" class="owner-store-edit-form" method="post" action="{{ url_for('owner.store_details_edit') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+    <section class="owner-store-edit-card owner-store-business-card" id="business-information" aria-labelledby="ownerStoreIdentityTitle">
+      <div class="owner-store-card-heading">
+        <div>
+          <h2 id="ownerStoreIdentityTitle">Business information</h2>
+          <p>Shown to customers looking for participating hardware stores.</p>
+        </div>
+      </div>
+      <div class="owner-store-form-grid">
+        <label class="owner-store-form-field">
+          <span>Store name</span>
+          <input name="store_name" value="{{ form_values.store_name }}" maxlength="150" autocomplete="organization" required />
+        </label>
+        <label class="owner-store-form-field owner-store-form-field-wide">
+          <span>Registered business name</span>
+          <input name="registered_business_name" value="{{ form_values.registered_business_name }}" maxlength="150" autocomplete="organization" />
+        </label>
+        <label class="owner-store-form-field">
+          <span>Business registration no.</span>
+          <input name="tin_registration_no" value="{{ form_values.tin_registration_no }}" maxlength="50" autocomplete="off" />
+        </label>
+        <label class="owner-store-form-field">
+          <span>Business type</span>
+          <input name="business_type" value="{{ form_values.business_type }}" maxlength="100" required />
+        </label>
+        <label class="owner-store-form-field owner-store-form-field-wide">
+          <span>Store description</span>
+          <textarea name="business_description" rows="4" maxlength="2000" placeholder="Share what you offer and what makes your store helpful to customers.">{{ form_values.business_description }}</textarea>
+        </label>
+        <label class="owner-store-form-field owner-store-form-field-wide">
+          <span>Street address</span>
+          <input name="street_address" value="{{ form_values.street_address }}" maxlength="255" autocomplete="street-address" required />
+        </label>
+        <label class="owner-store-form-field">
+          <span>City / municipality</span>
+          <input name="city_municipality" value="{{ form_values.city_municipality }}" maxlength="100" autocomplete="address-level2" required />
+        </label>
+        <label class="owner-store-form-field">
+          <span>Province</span>
+          <input name="province" value="{{ form_values.province }}" maxlength="100" autocomplete="address-level1" required />
+        </label>
+        <label class="owner-store-form-field">
+          <span>Postal code</span>
+          <input name="postal_code" value="{{ form_values.postal_code }}" maxlength="20" autocomplete="postal-code" />
+        </label>
+        <label class="owner-store-form-field">
+          <span>Barangay</span>
+          <input name="barangay" value="{{ form_values.barangay }}" maxlength="100" autocomplete="address-level3" />
+        </label>
+      </div>
+    </section>
+
+    <div class="owner-store-side-column">
+      <section class="owner-store-edit-card owner-store-availability-card" aria-labelledby="ownerStoreAvailabilityTitle">
+        <div class="owner-store-card-heading">
+          <div>
+            <h2 id="ownerStoreAvailabilityTitle">Store availability</h2>
+          </div>
+        </div>
+        <div class="owner-store-form-grid">
+          <label class="owner-store-form-field owner-store-form-field-wide">
+            <span>Current status</span>
+            <select name="is_open" required>
+              <option value="open" {{ "selected" if form_values.is_open == "open" else "" }}>Open for business</option>
+              <option value="closed" {{ "selected" if form_values.is_open == "closed" else "" }}>Currently closed</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="owner-store-edit-card" id="address-contact" aria-labelledby="ownerStoreContactTitle">
+        <div class="owner-store-card-heading">
+          <div>
+            <h2 id="ownerStoreContactTitle">Contact information</h2>
+          </div>
+        </div>
+        <div class="owner-store-form-grid owner-store-form-grid-single">
+          <label class="owner-store-form-field">
+            <span>Store phone</span>
+            <input type="tel" name="phone_number" value="{{ form_values.phone_number }}" maxlength="50" autocomplete="tel" required />
+          </label>
+          <label class="owner-store-form-field">
+            <span>Business email</span>
+            <input type="email" name="email_address" value="{{ form_values.email_address }}" maxlength="150" autocomplete="email" required />
+          </label>
+        </div>
+      </section>
+
+      <section class="owner-store-edit-card" id="operating-hours" aria-labelledby="ownerStoreHoursTitle">
+        <div class="owner-store-card-heading">
+          <div>
+            <h2 id="ownerStoreHoursTitle">Operating hours</h2>
+          </div>
+        </div>
+        <div class="owner-store-form-grid">
+          <label class="owner-store-form-field owner-store-form-field-wide">
+            <span>Operating days</span>
+            <input name="operating_days" value="{{ form_values.operating_days }}" maxlength="100" placeholder="e.g. Monday–Saturday" />
+          </label>
+          <label class="owner-store-form-field">
+            <span>Opens at</span>
+            <input type="time" name="opening_time" value="{{ form_values.opening_time }}" />
+          </label>
+          <label class="owner-store-form-field">
+            <span>Closes at</span>
+            <input type="time" name="closing_time" value="{{ form_values.closing_time }}" />
+          </label>
+        </div>
+      </section>
+    </div>
+  </form>
+</div>
+{% endblock %}

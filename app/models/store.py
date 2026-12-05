@@ -15,6 +15,8 @@ class StoreDetails(db.Model):
         index=True,
     )
     store_name = db.Column(db.String(150), nullable=False)
+    registered_business_name = db.Column(db.String(150), nullable=True)
+    business_description = db.Column(db.Text, nullable=True)
     business_type = db.Column(
         db.String(100),
         nullable=False,
