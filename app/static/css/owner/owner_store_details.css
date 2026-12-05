@@ -1,0 +1,510 @@
+.owner-store-details-page {
+  display: grid;
+  gap: 14px;
+}
+
+.owner-store-details-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.owner-store-details-heading h1 {
+  margin: 0;
+  color: #253653;
+  font-size: clamp(22px, 2.2vw, 29px);
+  letter-spacing: -.035em;
+}
+
+.owner-store-details-heading .owner-page-description {
+  margin: 4px 0 0;
+  color: #77839a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.owner-store-details-heading .owner-eyebrow a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.owner-store-details-heading .owner-eyebrow a:hover {
+  color: #5140ee;
+}
+
+.owner-store-primary-button,
+.owner-store-back-link,
+.owner-store-cancel-button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 7px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.owner-store-primary-button {
+  border: 1px solid #5140ee;
+  background: #5140ee;
+  color: #fff;
+  cursor: pointer;
+}
+
+.owner-store-primary-button:hover {
+  border-color: #4232dc;
+  background: #4232dc;
+  color: #fff;
+}
+
+.owner-store-primary-button:active,
+.owner-store-cancel-button:active {
+  transform: translateY(1px);
+}
+
+.owner-store-primary-button svg,
+.owner-store-back-link svg {
+  width: 14px;
+  height: 14px;
+}
+
+.owner-store-back-link,
+.owner-store-cancel-button {
+  border: 1px solid #e1e5ef;
+  background: #fff;
+  color: #5b6880;
+}
+
+.owner-store-back-link:hover,
+.owner-store-cancel-button:hover {
+  border-color: #d3cffd;
+  background: #f7f6ff;
+  color: #5140ee;
+}
+
+.owner-store-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid #e5e8f0;
+}
+
+.owner-store-section-nav a {
+  display: inline-flex;
+  min-height: 33px;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  padding: 0 11px;
+  color: #758199;
+  font-size: 9px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.owner-store-section-nav a:hover,
+.owner-store-section-nav a:focus-visible,
+.owner-store-section-nav a.is-active {
+  border-bottom-color: #5140ee;
+  color: #5140ee;
+}
+
+.owner-store-details-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(270px, .85fr);
+  align-items: start;
+  gap: 13px;
+}
+
+.owner-store-side-column {
+  display: grid;
+  gap: 13px;
+}
+
+.owner-store-card,
+.owner-store-edit-card,
+.owner-store-empty-state {
+  min-width: 0;
+  border: 1px solid #e6e9f1;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(34 49 78 / 3%);
+}
+
+.owner-store-card {
+  padding: 15px;
+  scroll-margin-top: 76px;
+}
+
+.owner-store-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.owner-store-card-heading h2 {
+  margin: 0;
+  color: #293754;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.owner-store-card-heading p {
+  margin: 4px 0 0;
+  color: #8993a5;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.owner-store-card-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 7px;
+  background: #f0efff;
+  color: #5140ee;
+}
+
+.owner-store-card-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.owner-store-fields,
+.owner-store-compact-fields,
+.owner-store-hours {
+  display: grid;
+  margin: 0;
+}
+
+.owner-store-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.owner-store-field {
+  min-width: 0;
+  border: 1px solid #edf0f5;
+  border-radius: 6px;
+  background: #fcfcfe;
+  padding: 9px 10px;
+}
+
+.owner-store-field-wide {
+  grid-column: 1 / -1;
+}
+
+.owner-store-field dt,
+.owner-store-compact-fields dt,
+.owner-store-hours dt {
+  margin: 0 0 4px;
+  color: #8792a6;
+  font-size: 7px;
+  font-weight: 600;
+}
+
+.owner-store-field dd,
+.owner-store-compact-fields dd,
+.owner-store-hours dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #394965;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.owner-store-field dd.owner-store-description {
+  color: #68758d;
+  font-size: 8px;
+  font-weight: 400;
+  white-space: pre-line;
+}
+
+.owner-store-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 6px 9px;
+  font-size: 8px;
+  font-weight: 650;
+}
+
+.owner-store-status-badge > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.owner-store-status-badge.is-open {
+  background: #edf8f1;
+  color: #39805b;
+}
+
+.owner-store-status-badge.is-closed {
+  background: #fff4e8;
+  color: #a56a24;
+}
+
+.owner-store-status-note {
+  margin: 9px 0 0;
+  color: #8994a8;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.owner-store-compact-fields {
+  gap: 10px;
+}
+
+.owner-store-compact-fields > div,
+.owner-store-hours > div {
+  display: grid;
+  grid-template-columns: minmax(85px, .7fr) minmax(0, 1.3fr);
+  gap: 8px;
+}
+
+.owner-store-compact-fields dd a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.owner-store-compact-fields dd a:hover {
+  color: #5140ee;
+  text-decoration: underline;
+}
+
+.owner-store-hours {
+  gap: 11px;
+}
+
+.owner-store-empty-state {
+  display: grid;
+  min-height: 275px;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px;
+  text-align: center;
+}
+
+.owner-store-empty-state > span {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  background: #f0efff;
+  color: #5140ee;
+}
+
+.owner-store-empty-state > span svg {
+  width: 23px;
+  height: 23px;
+}
+
+.owner-store-empty-state h2 {
+  margin: 0;
+  color: #35435f;
+  font-size: 15px;
+}
+
+.owner-store-empty-state p {
+  max-width: 390px;
+  margin: 0 0 5px;
+  color: #7f8ba0;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.owner-store-edit-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(270px, .85fr);
+  align-items: start;
+  gap: 13px;
+}
+
+.owner-store-edit-card {
+  padding: 15px;
+}
+
+.owner-store-edit-card > .owner-store-card-heading {
+  margin-bottom: 14px;
+}
+
+.owner-store-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.owner-store-form-grid-single {
+  grid-template-columns: 1fr;
+}
+
+.owner-store-side-column .owner-store-form-grid:not(.owner-store-form-grid-single) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.owner-store-form-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 5px;
+}
+
+.owner-store-form-field-wide {
+  grid-column: 1 / -1;
+}
+
+.owner-store-form-field > span {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: #53617a;
+  font-size: 8px;
+  font-weight: 650;
+}
+
+.owner-store-form-field em {
+  color: #a0a9b8;
+  font-size: 7px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.owner-store-form-field input,
+.owner-store-form-field textarea,
+.owner-store-form-field select {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid #dfe4ee;
+  border-radius: 6px;
+  outline: 0;
+  background: #fff;
+  padding: 8px 10px;
+  color: #35435f;
+  font: inherit;
+  font-size: 9px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.owner-store-form-field textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.owner-store-form-field input:focus,
+.owner-store-form-field textarea:focus,
+.owner-store-form-field select:focus {
+  border-color: #8174f1;
+  box-shadow: 0 0 0 3px rgb(81 64 238 / 10%);
+}
+
+.owner-store-form-field small {
+  color: #8994a8;
+  font-size: 7px;
+  line-height: 1.45;
+}
+
+.owner-store-form-errors {
+  border: 1px solid #f1c7c7;
+  border-radius: 7px;
+  background: #fff8f8;
+  padding: 12px 14px;
+  color: #a33e44;
+  font-size: 9px;
+}
+
+.owner-store-form-errors ul {
+  display: grid;
+  gap: 4px;
+  margin: 7px 0 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 900px) {
+  .owner-store-details-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(245px, .8fr);
+  }
+
+  .owner-store-edit-form {
+    grid-template-columns: minmax(0, 1.2fr) minmax(245px, .8fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .owner-store-details-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .owner-store-edit-form {
+    grid-template-columns: 1fr;
+  }
+
+  .owner-store-side-column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .owner-store-availability-card {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 540px) {
+  .owner-store-details-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .owner-store-details-heading > .owner-store-primary-button,
+  .owner-store-details-heading > .owner-store-back-link {
+    align-self: flex-start;
+  }
+
+  .owner-store-section-nav {
+    gap: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .owner-store-section-nav a {
+    padding: 0 8px;
+    font-size: 8px;
+  }
+
+  .owner-store-fields,
+  .owner-store-form-grid,
+  .owner-store-side-column {
+    grid-template-columns: 1fr;
+  }
+
+  .owner-store-field-wide,
+  .owner-store-form-field-wide,
+  .owner-store-status-card {
+    grid-column: auto;
+  }
+
+  .owner-store-card,
+  .owner-store-edit-card {
+    padding: 13px;
+  }
+
+  .owner-store-form-actions .owner-store-primary-button,
+  .owner-store-form-actions .owner-store-cancel-button {
+    flex: 1;
+  }
+}

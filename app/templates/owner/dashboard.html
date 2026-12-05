@@ -179,7 +179,7 @@
           <p class="owner-store-location">{{ current_user.store_location or "Store location not set" }}</p>
           <div class="owner-hours"><i data-lucide="clock"></i><span>Business hours not configured</span></div>
         {% endif %}
-        <a class="owner-button owner-button-secondary owner-store-action" href="#store-details">Manage store information</a>
+        <a class="owner-button owner-button-secondary owner-store-action" href="{{ url_for('owner.store_details') }}">Manage store information</a>
       </section>
 
       <section class="owner-panel owner-inventory-panel" id="inventory">
