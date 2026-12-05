@@ -94,7 +94,7 @@
           <span><strong>{{ "%02d"|format(pending_quotations_count) }} quotation requests</strong><small>Review pending requests</small></span>
           <i data-lucide="arrow-up-right"></i>
         </a>
-        <a class="owner-attention-item" id="deliveries" href="#deliveries">
+        <a class="owner-attention-item" id="deliveries" href="{{ url_for('owner.deliveries') }}">
           <span><strong>{{ "%02d"|format(unassigned_deliveries_count) }} deliveries to assign</strong><small>Review unassigned deliveries</small></span>
           <i data-lucide="arrow-up-right"></i>
         </a>

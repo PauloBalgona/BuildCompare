@@ -1,5 +1,5 @@
 import os
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from math import ceil
@@ -19,7 +19,7 @@ from flask_login import current_user, login_required
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import case, func, or_, union
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.utils import secure_filename
 
 from app.extensions import db
@@ -32,6 +32,8 @@ from app.models.catalog import (
 from app.models.category import Category
 from app.models.commerce import (
     Delivery,
+    DeliveryItem,
+    Driver,
     Order,
     Payment,
     Quotation,
@@ -54,6 +56,8 @@ ORDER_PREVIEW_SIZE = 5
 ORDER_PAGE_SIZE = 10
 PAYMENT_PREVIEW_SIZE = 5
 PAYMENT_PAGE_SIZE = 10
+DELIVERY_PREVIEW_SIZE = 5
+DELIVERY_PAGE_SIZE = 10
 QUOTATION_PREVIEW_SIZE = 6
 QUOTATION_PAGE_SIZE = 10
 PAYMENT_STATUS_LABELS = {
@@ -61,6 +65,12 @@ PAYMENT_STATUS_LABELS = {
     "paid": "Paid",
     "partial": "Partial",
     "failed": "Failed",
+}
+DELIVERY_STATUS_LABELS = {
+    "scheduled": "Scheduled",
+    "out_for_delivery": "Out for delivery",
+    "delivered": "Delivered",
+    "cancelled": "Cancelled",
 }
 PAYMENT_METHOD_LABELS = {
     "cod": "COD",
@@ -2330,6 +2340,622 @@ def _render_payments_page(
     )
 
 
+def _delivery_layout_context(owner_id):
+    return {
+        "current_year": datetime.now(UTC).year,
+        "store": db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+        ),
+        "pending_quotations_count": db.session.scalar(
+            db.select(func.count(Quotation.quotation_id)).where(
+                Quotation.owner_id == owner_id,
+                Quotation.status == "to_review",
+            )
+        )
+        or 0,
+        "orders_count": db.session.scalar(
+            db.select(func.count(Order.order_id)).where(Order.owner_id == owner_id)
+        )
+        or 0,
+    }
+
+
+def _delivery_form_values(delivery=None):
+    if delivery is None:
+        return {
+            "order_id": "",
+            "customer_name": "",
+            "contact_number": "",
+            "delivery_address": "",
+            "delivery_date": date.today().isoformat(),
+            "time_slot": "",
+            "delivery_fee": "0.00",
+            "driver_id": "",
+        }
+    return {
+        "order_id": delivery.order_id,
+        "customer_name": delivery.customer_name,
+        "contact_number": delivery.contact_number or "",
+        "delivery_address": delivery.delivery_address,
+        "delivery_date": delivery.delivery_date.isoformat(),
+        "time_slot": delivery.time_slot,
+        "delivery_fee": str(delivery.delivery_fee),
+        "driver_id": str(delivery.driver_id or ""),
+    }
+
+
+def _eligible_delivery_orders(owner_id):
+    active_delivery_orders = db.select(Delivery.order_id).where(
+        Delivery.owner_id == owner_id,
+        Delivery.status != "cancelled",
+    )
+    return db.session.scalars(
+        db.select(Order)
+        .options(selectinload(Order.items))
+        .where(
+            Order.owner_id == owner_id,
+            or_(
+                Order.fulfillment_method == "delivery",
+                Order.fulfillment_method.is_(None),
+            ),
+            Order.order_status.in_(("to_process", "preparing", "out_for_delivery")),
+            ~Order.order_id.in_(active_delivery_orders),
+        )
+        .order_by(Order.created_at.desc(), Order.order_id.desc())
+    ).all()
+
+
+def _render_delivery_form(
+    owner_id,
+    *,
+    is_edit,
+    form_values,
+    delivery=None,
+    errors=None,
+):
+    drivers_query = db.select(Driver).where(Driver.owner_id == owner_id)
+    if delivery and delivery.driver_id:
+        drivers_query = drivers_query.where(
+            or_(
+                Driver.availability_status == "available",
+                Driver.driver_id == delivery.driver_id,
+            )
+        )
+    else:
+        drivers_query = drivers_query.where(Driver.availability_status == "available")
+    drivers = db.session.scalars(
+        drivers_query.order_by(Driver.driver_name.asc())
+    ).all()
+    return render_template(
+        "owner/delivery_form.html",
+        **_delivery_layout_context(owner_id),
+        is_edit=is_edit,
+        delivery=delivery,
+        form_values=form_values,
+        form_errors=errors or [],
+        available_orders=[] if is_edit else _eligible_delivery_orders(owner_id),
+        available_drivers=drivers,
+        order_total=delivery.order.amount if delivery else None,
+    )
+
+
+def _validate_delivery_form(owner_id, form, *, delivery=None):
+    errors = []
+    values = {
+        "order_id": (delivery.order_id if delivery else form.get("order_id", "")).strip(),
+        "customer_name": form.get("customer_name", "").strip(),
+        "contact_number": form.get("contact_number", "").strip(),
+        "delivery_address": form.get("delivery_address", "").strip(),
+        "delivery_date": form.get("delivery_date", "").strip(),
+        "time_slot": form.get("time_slot", "").strip(),
+        "delivery_fee": form.get("delivery_fee", "").strip(),
+        "driver_id": form.get("driver_id", "").strip(),
+    }
+
+    order = delivery.order if delivery else None
+    if not delivery:
+        if not values["order_id"]:
+            errors.append("Choose an order to schedule for delivery.")
+        else:
+            order = db.session.scalar(
+                db.select(Order)
+                .options(selectinload(Order.items))
+                .where(
+                    Order.order_id == values["order_id"],
+                    Order.owner_id == owner_id,
+                )
+            )
+            if order is None:
+                abort(404)
+            if order.fulfillment_method not in (None, "delivery"):
+                errors.append("Only delivery orders can be scheduled here.")
+            if order.order_status not in {
+                "to_process",
+                "preparing",
+                "out_for_delivery",
+            }:
+                errors.append("This order is not eligible for delivery.")
+            existing_delivery = db.session.scalar(
+                db.select(Delivery.delivery_id).where(
+                    Delivery.owner_id == owner_id,
+                    Delivery.order_id == order.order_id,
+                    Delivery.status != "cancelled",
+                )
+            )
+            if existing_delivery:
+                errors.append("This order already has an active delivery.")
+            if not values["customer_name"]:
+                values["customer_name"] = order.customer_name
+
+    if not values["customer_name"] or len(values["customer_name"]) > 150:
+        errors.append("Enter a customer name up to 150 characters.")
+    if len(values["contact_number"]) > 50:
+        errors.append("Contact number must be 50 characters or fewer.")
+    if not values["delivery_address"] or len(values["delivery_address"]) > 1000:
+        errors.append("Enter a delivery address up to 1,000 characters.")
+    if not values["time_slot"] or len(values["time_slot"]) > 50:
+        errors.append("Enter a delivery time slot up to 50 characters.")
+
+    try:
+        delivery_date = date.fromisoformat(values["delivery_date"])
+    except ValueError:
+        delivery_date = None
+        errors.append("Choose a valid delivery date.")
+
+    try:
+        delivery_fee = Decimal(values["delivery_fee"])
+        if (
+            not delivery_fee.is_finite()
+            or delivery_fee < 0
+            or delivery_fee > Decimal("9999999999.99")
+            or delivery_fee.quantize(Decimal("0.01")) != delivery_fee
+        ):
+            errors.append("Enter a valid delivery fee with up to two decimals.")
+    except (InvalidOperation, ValueError):
+        delivery_fee = Decimal("0.00")
+        errors.append("Enter a valid delivery fee.")
+
+    driver = None
+    if values["driver_id"]:
+        try:
+            driver_id = int(values["driver_id"])
+        except ValueError:
+            driver_id = 0
+        driver = db.session.scalar(
+            db.select(Driver).where(
+                Driver.driver_id == driver_id,
+                Driver.owner_id == owner_id,
+            )
+        )
+        if driver is None:
+            errors.append("Choose an available driver from your team.")
+        elif (
+            driver.availability_status != "available"
+            and (delivery is None or driver.driver_id != delivery.driver_id)
+        ):
+            errors.append("That driver is not currently available.")
+    if (
+        delivery
+        and delivery.status == "out_for_delivery"
+        and delivery.driver_id is not None
+        and driver is None
+    ):
+        errors.append("An in-progress delivery must keep its assigned driver.")
+
+    return values, order, delivery_date, delivery_fee, driver, errors
+
+
+def _refresh_delivery_driver(owner_id, driver_id):
+    if driver_id is None:
+        return
+    driver = db.session.scalar(
+        db.select(Driver).where(
+            Driver.driver_id == driver_id,
+            Driver.owner_id == owner_id,
+        )
+    )
+    if driver is None:
+        return
+    active_delivery = db.session.scalar(
+        db.select(Delivery)
+        .where(
+            Delivery.owner_id == owner_id,
+            Delivery.driver_id == driver_id,
+            Delivery.status == "out_for_delivery",
+        )
+        .order_by(Delivery.delivery_date.asc(), Delivery.delivery_id.asc())
+        .limit(1)
+    )
+    if active_delivery:
+        driver.availability_status = "on_delivery"
+        driver.current_assignment = active_delivery.order_id
+    elif driver.availability_status == "on_delivery":
+        driver.availability_status = "available"
+        driver.current_assignment = None
+
+
+@owner_bp.get("/deliveries")
+@login_required
+def deliveries():
+    owner_id = _require_approved_owner()
+    search_term = request.args.get("q", "").strip()[:100]
+    status_filter = request.args.get("status", "all").strip().lower()
+    valid_status_filters = {"all", *DELIVERY_STATUS_LABELS}
+    if status_filter not in valid_status_filters:
+        abort(400)
+
+    show_all = request.args.get("view") == "all" or bool(search_term)
+    requested_page = max(1, request.args.get("page", 1, type=int) or 1)
+    status_counts = {
+        status: count
+        for status, count in db.session.execute(
+            db.select(Delivery.status, func.count(Delivery.delivery_id))
+            .where(Delivery.owner_id == owner_id)
+            .group_by(Delivery.status)
+        )
+    }
+    status_counts = {
+        status: status_counts.get(status, 0) for status in DELIVERY_STATUS_LABELS
+    }
+    status_counts["all"] = sum(status_counts.values())
+
+    filtered_query = (
+        db.select(Delivery.delivery_id)
+        .outerjoin(Delivery.order)
+        .outerjoin(Delivery.driver)
+        .where(Delivery.owner_id == owner_id)
+    )
+    if status_filter != "all":
+        filtered_query = filtered_query.where(Delivery.status == status_filter)
+    if search_term:
+        pattern = f"%{search_term}%"
+        filtered_query = filtered_query.where(
+            or_(
+                Delivery.order_id.ilike(pattern),
+                Delivery.customer_name.ilike(pattern),
+                Delivery.delivery_address.ilike(pattern),
+                Order.customer_name.ilike(pattern),
+                Driver.driver_name.ilike(pattern),
+            )
+        )
+    filtered_count = db.session.scalar(
+        db.select(func.count()).select_from(filtered_query.subquery())
+    ) or 0
+
+    page_size = DELIVERY_PAGE_SIZE if show_all else DELIVERY_PREVIEW_SIZE
+    total_pages = max(1, ceil(filtered_count / page_size))
+    page = min(requested_page, total_pages) if show_all else 1
+    delivery_query = (
+        db.select(Delivery)
+        .options(
+            joinedload(Delivery.order),
+            joinedload(Delivery.driver),
+            selectinload(Delivery.items),
+        )
+        .where(Delivery.owner_id == owner_id)
+    )
+    if status_filter != "all":
+        delivery_query = delivery_query.where(Delivery.status == status_filter)
+    if search_term:
+        pattern = f"%{search_term}%"
+        delivery_query = (
+            delivery_query.outerjoin(Delivery.order)
+            .outerjoin(Delivery.driver)
+            .where(
+                or_(
+                    Delivery.order_id.ilike(pattern),
+                    Delivery.customer_name.ilike(pattern),
+                    Delivery.delivery_address.ilike(pattern),
+                    Order.customer_name.ilike(pattern),
+                    Driver.driver_name.ilike(pattern),
+                )
+            )
+        )
+    delivery_query = delivery_query.order_by(
+        case(
+            (Delivery.status == "scheduled", 0),
+            (Delivery.status == "out_for_delivery", 1),
+            (Delivery.status == "delivered", 2),
+            else_=3,
+        ),
+        Delivery.delivery_date.asc(),
+        Delivery.delivery_id.desc(),
+    )
+    if show_all:
+        delivery_query = delivery_query.offset((page - 1) * page_size)
+    delivery_rows = db.session.scalars(
+        delivery_query.limit(page_size)
+    ).unique().all()
+
+    driver_counts = {
+        status: count
+        for status, count in db.session.execute(
+            db.select(Driver.availability_status, func.count(Driver.driver_id))
+            .where(Driver.owner_id == owner_id)
+            .group_by(Driver.availability_status)
+        )
+    }
+    driver_rows = db.session.scalars(
+        db.select(Driver)
+        .where(Driver.owner_id == owner_id)
+        .order_by(
+            case(
+                (Driver.availability_status == "available", 0),
+                (Driver.availability_status == "on_delivery", 1),
+                else_=2,
+            ),
+            Driver.driver_name.asc(),
+        )
+        .limit(6)
+    ).all()
+
+    return render_template(
+        "owner/deliveries.html",
+        **_delivery_layout_context(owner_id),
+        search_term=search_term,
+        status_filter=status_filter,
+        status_tabs=[("all", "All deliveries")]
+        + [(status, label) for status, label in DELIVERY_STATUS_LABELS.items()],
+        status_labels=DELIVERY_STATUS_LABELS,
+        status_counts=status_counts,
+        delivery_rows=delivery_rows,
+        filtered_count=filtered_count,
+        show_all=show_all,
+        page=page,
+        total_pages=total_pages,
+        page_numbers=range(max(1, page - 2), min(total_pages, page + 2) + 1),
+        driver_rows=driver_rows,
+        driver_counts=driver_counts,
+        available_driver_count=driver_counts.get("available", 0),
+        unassigned_count=db.session.scalar(
+            db.select(func.count(Delivery.delivery_id)).where(
+                Delivery.owner_id == owner_id,
+                Delivery.status == "scheduled",
+                Delivery.driver_id.is_(None),
+            )
+        )
+        or 0,
+    )
+
+
+@owner_bp.route("/deliveries/new", methods=["GET", "POST"])
+@login_required
+def delivery_create():
+    owner_id = _require_approved_owner()
+    form_values = _delivery_form_values()
+    if request.method == "POST":
+        values, order, delivery_date, delivery_fee, driver, errors = (
+            _validate_delivery_form(owner_id, request.form)
+        )
+        if errors:
+            return _render_delivery_form(
+                owner_id,
+                is_edit=False,
+                form_values=values,
+                errors=errors,
+            )
+        if order is None or delivery_date is None:
+            abort(400)
+
+        delivery = Delivery(
+            owner_id=owner_id,
+            order_id=order.order_id,
+            customer_name=values["customer_name"],
+            contact_number=values["contact_number"] or None,
+            delivery_address=values["delivery_address"],
+            delivery_date=delivery_date,
+            time_slot=values["time_slot"],
+            driver_id=driver.driver_id if driver else None,
+            delivery_fee=delivery_fee,
+            total_amount=order.amount,
+            status=(
+                "out_for_delivery"
+                if order.order_status == "out_for_delivery"
+                else "scheduled"
+            ),
+            items=[
+                DeliveryItem(
+                    product_id=item.product_id,
+                    item_name=item.product_name,
+                    quantity=item.quantity,
+                    unit=item.unit,
+                    line_total=item.line_total,
+                )
+                for item in order.items
+            ],
+        )
+        db.session.add(delivery)
+        db.session.flush()
+        if delivery.status == "out_for_delivery" and driver:
+            _refresh_delivery_driver(owner_id, driver.driver_id)
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception(
+                "Delivery creation failed | owner_id=%s order_id=%s",
+                owner_id,
+                order.order_id,
+            )
+            raise
+        flash("Delivery scheduled successfully.", "success")
+        return redirect(
+            url_for("owner.delivery_view", delivery_id=delivery.delivery_id)
+        )
+
+    selected_order_id = request.args.get("order_id", "").strip()
+    if selected_order_id:
+        form_values["order_id"] = selected_order_id
+        selected_order = next(
+            (
+                order
+                for order in _eligible_delivery_orders(owner_id)
+                if order.order_id == selected_order_id
+            ),
+            None,
+        )
+        if selected_order:
+            form_values["customer_name"] = selected_order.customer_name
+    return _render_delivery_form(
+        owner_id,
+        is_edit=False,
+        form_values=form_values,
+    )
+
+
+@owner_bp.route("/deliveries/<int:delivery_id>/edit", methods=["GET", "POST"])
+@login_required
+def delivery_edit(delivery_id):
+    owner_id = _require_approved_owner()
+    delivery = db.session.scalar(
+        db.select(Delivery)
+        .options(joinedload(Delivery.order), joinedload(Delivery.driver))
+        .where(
+            Delivery.delivery_id == delivery_id,
+            Delivery.owner_id == owner_id,
+        )
+    )
+    if delivery is None:
+        abort(404)
+
+    if request.method == "POST":
+        values, _, delivery_date, delivery_fee, driver, errors = (
+            _validate_delivery_form(owner_id, request.form, delivery=delivery)
+        )
+        if errors:
+            return _render_delivery_form(
+                owner_id,
+                is_edit=True,
+                delivery=delivery,
+                form_values=values,
+                errors=errors,
+            )
+        if delivery_date is None:
+            abort(400)
+
+        previous_driver_id = delivery.driver_id
+        delivery.customer_name = values["customer_name"]
+        delivery.contact_number = values["contact_number"] or None
+        delivery.delivery_address = values["delivery_address"]
+        delivery.delivery_date = delivery_date
+        delivery.time_slot = values["time_slot"]
+        delivery.delivery_fee = delivery_fee
+        delivery.driver_id = driver.driver_id if driver else None
+        if delivery.status == "out_for_delivery":
+            _refresh_delivery_driver(owner_id, previous_driver_id)
+            _refresh_delivery_driver(owner_id, delivery.driver_id)
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception(
+                "Delivery update failed | owner_id=%s delivery_id=%s",
+                owner_id,
+                delivery_id,
+            )
+            raise
+        flash("Delivery details updated.", "success")
+        return redirect(
+            url_for("owner.delivery_view", delivery_id=delivery.delivery_id)
+        )
+
+    return _render_delivery_form(
+        owner_id,
+        is_edit=True,
+        delivery=delivery,
+        form_values=_delivery_form_values(delivery),
+    )
+
+
+@owner_bp.route("/deliveries/<int:delivery_id>/view", methods=["GET", "POST"])
+@login_required
+def delivery_view(delivery_id):
+    owner_id = _require_approved_owner()
+    delivery = db.session.scalar(
+        db.select(Delivery)
+        .options(
+            joinedload(Delivery.order),
+            joinedload(Delivery.driver),
+            selectinload(Delivery.items),
+        )
+        .where(
+            Delivery.delivery_id == delivery_id,
+            Delivery.owner_id == owner_id,
+        )
+    )
+    if delivery is None:
+        abort(404)
+
+    if request.method == "POST":
+        action = request.form.get("action", "")
+        success_message = ""
+        if action == "dispatch":
+            if delivery.status != "scheduled":
+                flash("Only scheduled deliveries can be dispatched.", "warning")
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            if delivery.order.order_status != "preparing":
+                flash("The order must be preparing before it can be dispatched.", "warning")
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            if delivery.driver_id is None:
+                flash("Assign an available driver before dispatching.", "warning")
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            delivery.status = "out_for_delivery"
+            delivery.order.order_status = "out_for_delivery"
+            _refresh_delivery_driver(owner_id, delivery.driver_id)
+            success_message = "Delivery is now out for delivery."
+        elif action == "complete":
+            if delivery.status != "out_for_delivery":
+                flash("Only active deliveries can be marked delivered.", "warning")
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            delivery.status = "delivered"
+            delivery.order.order_status = "delivered"
+            _refresh_delivery_driver(owner_id, delivery.driver_id)
+            success_message = "Delivery marked as delivered."
+        elif action == "cancel":
+            if (
+                delivery.status != "scheduled"
+                or delivery.order.order_status not in {"to_process", "preparing"}
+            ):
+                flash("Only scheduled deliveries for open orders can be cancelled.", "warning")
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            delivery.status = "cancelled"
+            delivery.order.order_status = "cancelled"
+            _refresh_delivery_driver(owner_id, delivery.driver_id)
+            success_message = "Delivery and its order have been cancelled."
+        else:
+            abort(400)
+
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception(
+                "Delivery status update failed | owner_id=%s delivery_id=%s action=%s",
+                owner_id,
+                delivery_id,
+                action,
+            )
+            raise
+        flash(success_message, "success")
+        return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+
+    return render_template(
+        "owner/delivery_view.html",
+        **_delivery_layout_context(owner_id),
+        delivery=delivery,
+        status_label=DELIVERY_STATUS_LABELS.get(delivery.status, "Unknown"),
+        can_dispatch=(
+            delivery.status == "scheduled"
+            and delivery.order.order_status == "preparing"
+            and delivery.driver_id is not None
+        ),
+        can_cancel=(
+            delivery.status == "scheduled"
+            and delivery.order.order_status in {"to_process", "preparing"}
+        ),
+    )
+
+
 @owner_bp.route("/payments", methods=["GET", "POST"])
 @login_required
 def payments():
@@ -2543,6 +3169,7 @@ def order_view(order_id):
             order.order_status = next_status
             if delivery and next_status in {"out_for_delivery", "delivered"}:
                 delivery.status = next_status
+                _refresh_delivery_driver(owner_id, delivery.driver_id)
             success_message = (
                 "Order marked as completed."
                 if next_status == "delivered"
@@ -2558,6 +3185,7 @@ def order_view(order_id):
             order.order_status = "cancelled"
             if delivery and delivery.status != "delivered":
                 delivery.status = "cancelled"
+                _refresh_delivery_driver(owner_id, delivery.driver_id)
             success_message = "Order cancelled."
         elif action == "set_fulfillment":
             fulfillment_method = request.form.get("fulfillment_method", "").strip()

@@ -1,0 +1,155 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}{{ "Edit delivery" if is_edit else "Schedule delivery" }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_deliveries.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-delivery-form-page">
+  <header class="owner-deliveries-heading">
+    <div>
+      <a class="owner-delivery-back-link" href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id) if delivery else url_for('owner.deliveries') }}"><i data-lucide="arrow-left"></i>Back to {{ "delivery" if delivery else "deliveries" }}</a>
+      <p class="owner-eyebrow">Delivery management</p>
+      <h1>{{ "Edit delivery" if is_edit else "Schedule a delivery" }}</h1>
+      <p class="owner-page-description">{{ "Update the drop-off details and driver assignment." if is_edit else "Choose an open delivery order, set the drop-off window, and assign a driver." }}</p>
+    </div>
+  </header>
+
+  {% if form_errors %}
+    <div class="owner-delivery-form-errors" role="alert">
+      <i data-lucide="circle-alert"></i>
+      <div><strong>Please review the delivery details</strong><ul>{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>
+    </div>
+  {% endif %}
+
+  {% if is_edit or available_orders %}
+    <form method="post" class="owner-delivery-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="owner-delivery-form-main">
+        <section class="owner-delivery-form-card">
+          <div class="owner-delivery-form-card-heading">
+            <span class="owner-delivery-form-step">1</span>
+            <div><h2>Order and customer</h2><p>Confirm who and what this delivery is for.</p></div>
+          </div>
+          {% if delivery %}
+            <div class="owner-delivery-order-summary">
+              <span class="owner-delivery-form-icon"><i data-lucide="receipt-text"></i></span>
+              <div><small>Linked order</small><a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">{{ delivery.order_id }} <i data-lucide="arrow-up-right"></i></a><span>{{ delivery.order.customer_name }}</span></div>
+              <strong>₱{{ "{:,.2f}".format(delivery.order.amount) }}</strong>
+            </div>
+          {% else %}
+            <label class="owner-delivery-field" for="deliveryOrder">
+              <span>Delivery order <b>*</b></span>
+              <select id="deliveryOrder" name="order_id" required>
+                <option value="">Choose an open delivery order</option>
+                {% for order in available_orders %}
+                  <option value="{{ order.order_id }}" data-customer="{{ order.customer_name }}" data-amount="{{ '%.2f'|format(order.amount) }}" {% if form_values.order_id == order.order_id %}selected{% endif %}>{{ order.order_id }} &middot; {{ order.customer_name }} &middot; ₱{{ "{:,.2f}".format(order.amount) }}</option>
+                {% endfor %}
+              </select>
+              <small>Only active delivery orders without an existing delivery are listed.</small>
+            </label>
+            <div class="owner-delivery-order-summary" id="deliveryOrderSummary" aria-live="polite">
+              <span class="owner-delivery-form-icon"><i data-lucide="receipt-text"></i></span>
+              <div><small>Order total</small><strong id="deliveryOrderAmount">{{ "₱{:,.2f}".format(order_total) if order_total is not none else "Choose an order" }}</strong></div>
+            </div>
+          {% endif %}
+          <div class="owner-delivery-fields-grid">
+            <label class="owner-delivery-field" for="deliveryCustomerName">
+              <span>Customer name <b>*</b></span>
+              <input id="deliveryCustomerName" name="customer_name" maxlength="150" value="{{ form_values.customer_name }}" autocomplete="name" required />
+            </label>
+            <label class="owner-delivery-field" for="deliveryContact">
+              <span>Contact number</span>
+              <input id="deliveryContact" name="contact_number" maxlength="50" value="{{ form_values.contact_number }}" autocomplete="tel" placeholder="e.g. 09XX XXX XXXX" />
+            </label>
+            <label class="owner-delivery-field owner-delivery-field-full" for="deliveryAddress">
+              <span>Delivery address <b>*</b></span>
+              <textarea id="deliveryAddress" name="delivery_address" maxlength="1000" rows="3" autocomplete="street-address" placeholder="House/building number, street, barangay, city" required>{{ form_values.delivery_address }}</textarea>
+            </label>
+          </div>
+        </section>
+
+        <section class="owner-delivery-form-card">
+          <div class="owner-delivery-form-card-heading">
+            <span class="owner-delivery-form-step">2</span>
+            <div><h2>Schedule and driver</h2><p>Choose a delivery window and an available driver.</p></div>
+          </div>
+          <div class="owner-delivery-fields-grid">
+            <label class="owner-delivery-field" for="deliveryDate">
+              <span>Delivery date <b>*</b></span>
+              <input id="deliveryDate" name="delivery_date" type="date" value="{{ form_values.delivery_date }}" required />
+            </label>
+            <label class="owner-delivery-field" for="deliveryTimeSlot">
+              <span>Time window <b>*</b></span>
+              <input id="deliveryTimeSlot" name="time_slot" maxlength="50" value="{{ form_values.time_slot }}" placeholder="e.g. 9:00 AM - 12:00 PM" required />
+            </label>
+            <label class="owner-delivery-field" for="deliveryDriver">
+              <span>Assign driver</span>
+              <select id="deliveryDriver" name="driver_id">
+                <option value="">Leave unassigned</option>
+                {% for driver_option in available_drivers %}
+                  <option value="{{ driver_option.driver_id }}" {% if form_values.driver_id == driver_option.driver_id|string %}selected{% endif %}>{{ driver_option.driver_name }}{% if driver_option.vehicle_info %} &middot; {{ driver_option.vehicle_info }}{% endif %}</option>
+                {% endfor %}
+              </select>
+              <small>Only available drivers are selectable. You can assign one later.</small>
+            </label>
+            <label class="owner-delivery-field" for="deliveryFee">
+              <span>Delivery fee</span>
+              <div class="owner-delivery-currency-input"><span aria-hidden="true">₱</span><input id="deliveryFee" name="delivery_fee" type="number" min="0" max="9999999999.99" step="0.01" value="{{ form_values.delivery_fee }}" inputmode="decimal" /></div>
+              <small>The order total remains unchanged; this fee is tracked separately.</small>
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <aside class="owner-delivery-form-aside">
+        <div class="owner-delivery-form-card owner-delivery-form-note">
+          <span class="owner-delivery-form-note-icon"><i data-lucide="shield-check"></i></span>
+          <h2>Clear hand-off, every time</h2>
+          <p>Order items are copied into the delivery record. Updating a delivery keeps the linked order and its customer history intact.</p>
+          <ul><li>Only this store's orders and drivers can be selected.</li><li>Dispatch and completion update the linked order status.</li><li>Delivery fees are recorded separately from order totals.</li></ul>
+        </div>
+        <div class="owner-delivery-form-actions">
+          <a class="owner-delivery-secondary-button" href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id) if delivery else url_for('owner.deliveries') }}">Cancel</a>
+          <button class="owner-delivery-primary-button" type="submit"><i data-lucide="{{ 'save' if is_edit else 'calendar-plus' }}"></i><span>{{ "Save changes" if is_edit else "Schedule delivery" }}</span></button>
+        </div>
+      </aside>
+    </form>
+  {% else %}
+    <section class="owner-delivery-no-orders">
+      <span><i data-lucide="package-check"></i></span>
+      <h2>No orders ready to schedule</h2>
+      <p>New deliveries can be created for this store's open delivery orders. Orders that are already scheduled, completed, cancelled, or set for pickup won't appear here.</p>
+      <a class="owner-delivery-secondary-button" href="{{ url_for('owner.orders') }}">Review orders</a>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if not is_edit %}
+<script>
+  const deliveryOrderSelect = document.getElementById("deliveryOrder");
+  const deliveryCustomerInput = document.getElementById("deliveryCustomerName");
+  const deliveryOrderAmount = document.getElementById("deliveryOrderAmount");
+  if (deliveryOrderSelect) {
+    const updateOrderSummary = (replaceCustomer) => {
+      const option = deliveryOrderSelect.selectedOptions[0];
+      if (!option || !option.value) {
+        deliveryOrderAmount.textContent = "Choose an order";
+        return;
+      }
+      if (replaceCustomer || !deliveryCustomerInput.value) {
+        deliveryCustomerInput.value = option.dataset.customer || "";
+      }
+      const amount = Number(option.dataset.amount || 0);
+      deliveryOrderAmount.textContent = `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    };
+    deliveryOrderSelect.addEventListener("change", () => updateOrderSummary(true));
+    updateOrderSummary(false);
+  }
+</script>
+{% endif %}
+{% endblock %}
