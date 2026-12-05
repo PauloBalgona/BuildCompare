@@ -1,0 +1,325 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Walk-in sales{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_walk_in_sales.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-walk-in-page">
+  <header class="owner-walk-in-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Walk-in sales</p>
+      <h1>Walk-in sales</h1>
+      <p class="owner-page-description">Record in-store purchases in one simple transaction.</p>
+    </div>
+    {% if active_sale %}
+      <span class="owner-walk-in-in-progress"><i data-lucide="clock-3"></i> Transaction in progress</span>
+    {% else %}
+      <form method="post" class="owner-walk-in-new-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="action" value="start" />
+        <input type="hidden" name="q" value="{{ search_term }}" />
+        <button type="submit" class="owner-walk-in-primary-button">
+          <i data-lucide="plus"></i><span>New transaction</span>
+        </button>
+      </form>
+    {% endif %}
+  </header>
+
+  <section class="owner-walk-in-banner" aria-label="Walk-in sales information">
+    <div>
+      <strong>A faster checkout for every walk-in customer.</strong>
+      <span>Search products, add them to a sale, and complete payment in one place.</span>
+    </div>
+    <div class="owner-walk-in-banner-transaction">
+      {% if active_sale %}
+        <span>Current transaction</span>
+        <strong>{{ active_sale.transaction_code }}</strong>
+      {% elif latest_transaction %}
+        <span>Latest completed transaction</span>
+        <strong>{{ latest_transaction.transaction_code }} · {{ latest_transaction_time.strftime("%d %b %Y") }}</strong>
+      {% else %}
+        <span>No completed transactions yet</span>
+        <strong>Start a new transaction</strong>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if receipt_sale %}
+    <section class="owner-walk-in-receipt" aria-labelledby="ownerWalkInReceiptTitle">
+      <div class="owner-walk-in-receipt-heading">
+        <div>
+          <p>Sale completed</p>
+          <h2 id="ownerWalkInReceiptTitle">Receipt · {{ receipt_sale.transaction_code }}</h2>
+        </div>
+        <button type="button" class="owner-walk-in-secondary-button" data-print-receipt>
+          <i data-lucide="printer"></i><span>Print receipt</span>
+        </button>
+      </div>
+      <dl class="owner-walk-in-receipt-meta">
+        <div><dt>Customer</dt><dd>{{ receipt_sale.customer_label }}</dd></div>
+        <div><dt>Payment</dt><dd>{{ receipt_sale.payment_method|replace("_", " ")|title }}</dd></div>
+        <div><dt>Received</dt><dd>₱{{ "{:,.2f}".format(receipt_sale.amount_received) }}</dd></div>
+        <div><dt>Change</dt><dd>₱{{ "{:,.2f}".format(receipt_sale.change_due) }}</dd></div>
+      </dl>
+      <div class="owner-walk-in-table-scroll">
+        <table class="owner-walk-in-table owner-walk-in-receipt-table">
+          <thead><tr><th scope="col">Product</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Total</th></tr></thead>
+          <tbody>
+            {% for item in receipt_sale.items %}
+              <tr>
+                <td><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></td>
+                <td>{{ item.quantity }} {{ item.unit }}</td>
+                <td>₱{{ "{:,.2f}".format(item.unit_price) }}</td>
+                <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><th colspan="3">Total paid</th><td>₱{{ "{:,.2f}".format(receipt_sale.total_amount) }}</td></tr></tfoot>
+        </table>
+      </div>
+    </section>
+  {% elif sale and sale.status == "cancelled" %}
+    <section class="owner-walk-in-state is-cancelled" role="status">
+      <strong>Transaction {{ sale.transaction_code }} was cancelled.</strong>
+      <span>No stock was deducted.</span>
+    </section>
+  {% endif %}
+
+  <section class="owner-walk-in-products" aria-labelledby="ownerWalkInProductsTitle">
+    <div class="owner-walk-in-search">
+      <label for="walkInProductSearch">Find a product</label>
+      <form method="get" action="{{ url_for('owner.walk_in_sales') }}" role="search">
+        <i data-lucide="search"></i>
+        <input
+          id="walkInProductSearch"
+          type="search"
+          name="q"
+          value="{{ search_term }}"
+          placeholder="Search name or scan product SKU"
+          aria-label="Search name or scan product SKU"
+        />
+        {% if active_sale %}<input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />{% endif %}
+        {% if show_all %}<input type="hidden" name="view" value="all" />{% endif %}
+        <button type="submit" class="owner-walk-in-search-button">Search</button>
+      </form>
+    </div>
+
+    <div class="owner-walk-in-card">
+      <div class="owner-walk-in-card-heading">
+        <div>
+          <h2 id="ownerWalkInProductsTitle">Available products</h2>
+          <p>{{ available_product_count }} products in stock</p>
+        </div>
+        {% if available_product_count > 5 and not show_all %}
+          <a href="{{ url_for('owner.walk_in_sales', q=search_term or none, sale_id=active_sale.sale_id if active_sale else none, view='all') }}">View all</a>
+        {% elif show_all %}
+          <a href="{{ url_for('owner.walk_in_sales', q=search_term or none, sale_id=active_sale.sale_id if active_sale else none) }}">Show recent</a>
+        {% endif %}
+      </div>
+
+      {% if available_products %}
+        <div class="owner-walk-in-table-scroll">
+          <table class="owner-walk-in-table">
+            <thead>
+              <tr>
+                <th scope="col">Product</th>
+                <th scope="col">Unit price</th>
+                <th scope="col">Stock</th>
+                <th scope="col"><span class="sr-only">Action</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for product in available_products %}
+                <tr>
+                  <td class="owner-walk-in-product">
+                    <strong>{{ product.product_name }}{% if product.specification %} · {{ product.specification }}{% endif %}</strong>
+                    <small>SKU {{ product.sku }}</small>
+                  </td>
+                  <td>₱{{ "{:,.2f}".format(product.retail_price) }}{% if product.measurement_unit %} / {{ product.measurement_unit.abbreviation }}{% endif %}</td>
+                  <td>{{ product.stock_quantity }}{% if product.measurement_unit %} {{ product.measurement_unit.abbreviation }}{% endif %}</td>
+                  <td class="owner-walk-in-add-cell">
+                    <form method="post">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <input type="hidden" name="action" value="add_item" />
+                      <input type="hidden" name="product_id" value="{{ product.product_id }}" />
+                      <input type="hidden" name="q" value="{{ search_term }}" />
+                      {% if active_sale %}<input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />{% endif %}
+                      <button type="submit" class="owner-walk-in-add-button">
+                        <i data-lucide="plus"></i><span>Add to sale</span>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if show_all and total_pages > 1 %}
+          <nav class="owner-walk-in-pagination" aria-label="Product pages">
+            <span>Page {{ page }} of {{ total_pages }}</span>
+            <div>
+              {% if page > 1 %}
+                <a href="{{ url_for('owner.walk_in_sales', q=search_term or none, sale_id=active_sale.sale_id if active_sale else none, view='all', page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>
+              {% endif %}
+              {% for page_number in page_numbers %}
+                <a href="{{ url_for('owner.walk_in_sales', q=search_term or none, sale_id=active_sale.sale_id if active_sale else none, view='all', page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+              {% endfor %}
+              {% if page < total_pages %}
+                <a href="{{ url_for('owner.walk_in_sales', q=search_term or none, sale_id=active_sale.sale_id if active_sale else none, view='all', page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>
+              {% endif %}
+            </div>
+          </nav>
+        {% endif %}
+      {% else %}
+        <div class="owner-walk-in-empty">
+          <i data-lucide="package-search"></i>
+          <strong>{% if search_term %}No matching products{% else %}No available products{% endif %}</strong>
+          <span>{% if search_term %}Try another product name or SKU.{% else %}Active products with stock will appear here.{% endif %}</span>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if active_sale %}
+    <section class="owner-walk-in-card owner-walk-in-cart" aria-labelledby="ownerWalkInCartTitle">
+      <div class="owner-walk-in-card-heading">
+        <div>
+          <h2 id="ownerWalkInCartTitle">Current transaction</h2>
+          <p>{{ active_sale.transaction_code }} · {{ active_sale.items|length }} products</p>
+        </div>
+        <span class="owner-walk-in-draft-badge">Draft</span>
+      </div>
+
+      {% if active_sale.items %}
+        <div class="owner-walk-in-table-scroll">
+          <table class="owner-walk-in-table owner-walk-in-cart-table">
+            <thead><tr><th scope="col">Product</th><th scope="col">Unit price</th><th scope="col">Quantity</th><th scope="col">Total</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {% for item in active_sale.items %}
+                <tr>
+                  <td><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></td>
+                  <td>₱{{ "{:,.2f}".format(item.unit_price) }} / {{ item.unit }}</td>
+                  <td>
+                    <form method="post" class="owner-walk-in-quantity-form">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <input type="hidden" name="action" value="update_quantity" />
+                      <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
+                      <input type="hidden" name="item_id" value="{{ item.sale_item_id }}" />
+                      <input type="hidden" name="q" value="{{ search_term }}" />
+                      <input type="number" name="quantity" value="{{ item.quantity }}" min="1" step="1" aria-label="Quantity for {{ item.product_name }}" required />
+                      <button type="submit" class="owner-walk-in-icon-button" aria-label="Update {{ item.product_name }} quantity"><i data-lucide="check"></i></button>
+                    </form>
+                  </td>
+                  <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
+                  <td>
+                    <form method="post">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <input type="hidden" name="action" value="remove_item" />
+                      <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
+                      <input type="hidden" name="item_id" value="{{ item.sale_item_id }}" />
+                      <input type="hidden" name="q" value="{{ search_term }}" />
+                      <button type="submit" class="owner-walk-in-remove-button">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="owner-walk-in-checkout">
+          <div class="owner-walk-in-total">
+            <span>Transaction total</span>
+            <strong>₱{{ "{:,.2f}".format(active_sale.total_amount) }}</strong>
+          </div>
+          <form method="post" class="owner-walk-in-checkout-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="action" value="complete" />
+            <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
+            <input type="hidden" name="q" value="{{ search_term }}" />
+            <div class="owner-walk-in-checkout-fields">
+              <label>
+                <span>Customer (optional)</span>
+                <input type="text" name="customer_label" maxlength="150" placeholder="Walk-in customer" />
+              </label>
+              <label>
+                <span>Payment method</span>
+                <select name="payment_method" data-payment-method>
+                  <option value="cash">Cash</option>
+                  <option value="gcash">GCash</option>
+                  <option value="maya">Maya</option>
+                  <option value="card">Card</option>
+                  <option value="bank_transfer">Bank transfer</option>
+                </select>
+              </label>
+              <label data-cash-amount>
+                <span>Cash received</span>
+                <input type="number" name="amount_received" min="{{ active_sale.total_amount }}" max="9999999999.99" step="0.01" required />
+              </label>
+            </div>
+            <button type="submit" class="owner-walk-in-primary-button owner-walk-in-complete-button">Complete sale</button>
+          </form>
+          <form method="post" class="owner-walk-in-cancel-form" data-cancel-walk-in-form>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="action" value="cancel" />
+            <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
+            <input type="hidden" name="q" value="{{ search_term }}" />
+            <button type="submit" class="owner-walk-in-cancel-button">Cancel draft transaction</button>
+          </form>
+        </div>
+      {% else %}
+        <div class="owner-walk-in-empty owner-walk-in-cart-empty">
+          <i data-lucide="shopping-basket"></i>
+          <strong>Your transaction is ready</strong>
+          <span>Add products from the list above to begin checkout.</span>
+        </div>
+        <form method="post" class="owner-walk-in-cancel-form" data-cancel-walk-in-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="action" value="cancel" />
+          <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
+          <input type="hidden" name="q" value="{{ search_term }}" />
+          <button type="submit" class="owner-walk-in-cancel-button">Cancel draft transaction</button>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section class="owner-walk-in-note">
+    <span class="owner-walk-in-note-icon"><i data-lucide="receipt-text"></i></span>
+    <div>
+      <h2>A complete record, without the paperwork</h2>
+      <p>Stock is deducted only after the sale is completed.</p>
+      <p>Payment details and the receipt are saved with the transaction.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const paymentMethod = document.querySelector("[data-payment-method]");
+  const cashAmount = document.querySelector("[data-cash-amount]");
+  if (paymentMethod && cashAmount) {
+    const toggleCashAmount = () => {
+      const isCash = paymentMethod.value === "cash";
+      cashAmount.hidden = !isCash;
+      cashAmount.querySelector("input").required = isCash;
+    };
+    paymentMethod.addEventListener("change", toggleCashAmount);
+    toggleCashAmount();
+  }
+
+  document.querySelectorAll("[data-cancel-walk-in-form]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (!window.confirm("Cancel this draft transaction? No stock will be deducted.")) {
+        event.preventDefault();
+      }
+    });
+  });
+
+  document.querySelector("[data-print-receipt]")?.addEventListener("click", () => window.print());
+</script>
+{% endblock %}
