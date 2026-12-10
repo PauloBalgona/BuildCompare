@@ -31,9 +31,8 @@
         <div class="owner-store-card-heading">
           <div>
             <h2 id="ownerStoreBusinessTitle">Business information</h2>
-            <p>Your store identity and registration details</p>
+            <p>Shown to customers looking for participating hardware stores.</p>
           </div>
-          <span class="owner-store-card-icon"><i data-lucide="building-2"></i></span>
         </div>
         <dl class="owner-store-fields">
           <div class="owner-store-field owner-store-field-wide">
@@ -56,6 +55,18 @@
             <dt>Store description</dt>
             <dd class="owner-store-description">{{ store_details.business_description or "Not provided" }}</dd>
           </div>
+          <div class="owner-store-field owner-store-field-wide">
+            <dt>Street address</dt>
+            <dd>{{ store_details.street_address }}</dd>
+          </div>
+          <div class="owner-store-field">
+            <dt>City / province</dt>
+            <dd>{{ store_details.city_municipality }}{% if store_details.province %}, {{ store_details.province }}{% endif %}</dd>
+          </div>
+          <div class="owner-store-field">
+            <dt>Postal code</dt>
+            <dd>{{ store_details.postal_code or "Not provided" }}</dd>
+          </div>
         </dl>
       </section>
 
@@ -63,29 +74,24 @@
         <section class="owner-store-card owner-store-status-card" aria-labelledby="ownerStoreStatusTitle">
           <div class="owner-store-card-heading">
             <div>
-              <h2 id="ownerStoreStatusTitle">Store availability</h2>
-              <p>Current business status</p>
+              <h2 id="ownerStoreStatusTitle">Participating store</h2>
             </div>
-            <span class="owner-store-card-icon"><i data-lucide="store"></i></span>
           </div>
           <span class="owner-store-status-badge {{ 'is-open' if store_details.is_open else 'is-closed' }}">
-            <span></span>{{ "Open for business" if store_details.is_open else "Currently closed" }}
+            <span></span>{{ "Active · Accepting orders" if store_details.is_open else "Inactive · Not accepting orders" }}
           </span>
+          <p class="owner-store-status-note">
+            {{ "Your store is visible in matching discovery and nearby store results." if store_details.is_open else "Your store is currently hidden from accepting customer orders." }}
+          </p>
         </section>
 
         <section class="owner-store-card" id="address-contact" aria-labelledby="ownerStoreContactTitle">
           <div class="owner-store-card-heading">
             <div>
-              <h2 id="ownerStoreContactTitle">Address &amp; contact</h2>
-              <p>Where customers can reach your store</p>
+              <h2 id="ownerStoreContactTitle">Contact information</h2>
             </div>
-            <span class="owner-store-card-icon"><i data-lucide="map-pin"></i></span>
           </div>
           <dl class="owner-store-compact-fields">
-            <div><dt>Street address</dt><dd>{{ store_details.street_address }}</dd></div>
-            <div><dt>Barangay</dt><dd>{{ store_details.barangay or "Not provided" }}</dd></div>
-            <div><dt>City / Province</dt><dd>{{ store_details.city_municipality }}, {{ store_details.province }}</dd></div>
-            <div><dt>Postal code</dt><dd>{{ store_details.postal_code or "Not provided" }}</dd></div>
             <div>
               <dt>Store phone</dt>
               <dd><a href="tel:{{ store_details.phone_number|replace(' ', '') }}">{{ store_details.phone_number }}</a></dd>
@@ -101,19 +107,23 @@
           <div class="owner-store-card-heading">
             <div>
               <h2 id="ownerStoreHoursTitle">Operating hours</h2>
-              <p>When your team is usually available</p>
             </div>
-            <span class="owner-store-card-icon"><i data-lucide="clock-3"></i></span>
           </div>
           <dl class="owner-store-hours">
-            <div><dt>Days</dt><dd>{{ store_details.operating_days or "Not provided" }}</dd></div>
+            <div><dt>{{ store_details.operating_days or "Not provided" }}</dt><dd>
+              {% if store_details.opening_time and store_details.closing_time %}
+                {{ store_details.opening_time.strftime("%I:%M %p").lstrip("0") }} - {{ store_details.closing_time.strftime("%I:%M %p").lstrip("0") }}
+              {% else %}
+                Not set
+              {% endif %}
+            </dd></div>
             <div>
-              <dt>Hours</dt>
+              <dt>Sunday</dt>
               <dd>
-                {% if store_details.opening_time and store_details.closing_time %}
-                  {{ store_details.opening_time.strftime("%I:%M %p").lstrip("0") }} – {{ store_details.closing_time.strftime("%I:%M %p").lstrip("0") }}
+                {% if store_details.operating_days and "sunday" in store_details.operating_days|lower %}
+                  8:00 AM-1:00 PM
                 {% else %}
-                  Not set
+                  Closed
                 {% endif %}
               </dd>
             </div>

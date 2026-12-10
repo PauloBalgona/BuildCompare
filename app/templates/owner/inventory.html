@@ -226,7 +226,7 @@
       <div class="owner-inventory-quantity-grid">
         <label class="owner-inventory-field">
           <span>Quantity to add <b aria-hidden="true">*</b></span>
-          <input type="number" name="quantity" min="1" step="1" value="{{ form_values.quantity }}" placeholder="Enter quantity" required />
+          <input type="number" name="quantity" min="1" max="2147483647" step="1" value="{{ form_values.quantity }}" placeholder="e.g. 50" required />
         </label>
         <label class="owner-inventory-field">
           <span>Reorder threshold</span>
