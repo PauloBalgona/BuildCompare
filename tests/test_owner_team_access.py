@@ -1,0 +1,469 @@
+import re
+from datetime import date
+from decimal import Decimal
+from urllib.parse import urlsplit
+
+from app.extensions import db
+from app.models.commerce import Delivery, Driver, Order, Payment
+from app.models.user import AccountStatus, User, UserRole
+
+
+def _create_user(email, role, owner_id=None):
+    user = User(
+        first_name=email.split("@")[0].title(),
+        last_name="Test",
+        email=email,
+        role=role,
+        account_status=AccountStatus.APPROVED.value,
+        owner_id=owner_id,
+    )
+    user.set_password("Password123!")
+    db.session.add(user)
+    db.session.flush()
+    return user
+
+
+def _login_as(client, user_id):
+    with client.session_transaction() as session:
+        session["_user_id"] = str(user_id)
+        session["_fresh"] = True
+
+
+def _invite_path(email_body):
+    match = re.search(r"https?://\S+", email_body)
+    assert match is not None
+    return urlsplit(match.group(0)).path
+
+
+def test_owner_can_invite_and_invited_member_can_activate_account(
+    app,
+    client,
+    csrf_token_for,
+    monkeypatch,
+):
+    sent_emails = []
+    monkeypatch.setattr(
+        "app.routes.owner.send_platform_email",
+        lambda recipient, subject, text, html: sent_emails.append(
+            (recipient, subject, text)
+        )
+        or True,
+    )
+
+    with app.app_context():
+        owner = _create_user("team-owner@example.com", UserRole.OWNER.value)
+        owner.store_name = "Northside Hardware"
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    response = client.post(
+        "/owner/team",
+        data={
+            "first_name": "Ana",
+            "last_name": "Reyes",
+            "email": "ana@example.com",
+            "phone": "09171234567",
+            "role": UserRole.STAFF.value,
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+
+    assert response.status_code == 302
+    assert sent_emails[0][0] == "ana@example.com"
+    invite_path = _invite_path(sent_emails[0][2])
+    team_response = client.get("/owner/team?filter=invited")
+    assert team_response.status_code == 200
+    assert b"Ana Reyes" in team_response.data
+    assert b"Resend invite" in team_response.data
+
+    with app.app_context():
+        invited_user = db.session.scalar(
+            db.select(User).where(User.email == "ana@example.com")
+        )
+        assert invited_user.owner_id == owner_id
+        assert invited_user.role == UserRole.STAFF.value
+        assert invited_user.account_status == AccountStatus.PENDING.value
+        assert invited_user.is_active is False
+        invited_user_id = invited_user.id
+
+    invitee = app.test_client()
+    resend_response = client.post(
+        f"/owner/team/{invited_user_id}/resend",
+        data={"csrf_token": csrf_token_for(client)},
+    )
+    assert resend_response.status_code == 302
+    assert len(sent_emails) == 2
+    assert invitee.get(invite_path).status_code == 302
+    invite_path = _invite_path(sent_emails[1][2])
+    invite_response = invitee.get(invite_path)
+    assert invite_response.status_code == 200
+    assert b"Activate account" in invite_response.data
+    activation_response = invitee.post(
+        invite_path,
+        data={
+            "password": "TeamMember123!",
+            "confirm_password": "TeamMember123!",
+            "csrf_token": csrf_token_for(invitee),
+        },
+    )
+    assert activation_response.status_code == 302
+    assert activation_response.headers["Location"].endswith("/auth/login")
+
+    with app.app_context():
+        activated_user = db.session.get(User, invited_user_id)
+        assert activated_user.account_status == AccountStatus.APPROVED.value
+        assert activated_user.is_active is True
+        assert activated_user.check_password("TeamMember123!")
+
+    login_response = invitee.post(
+        "/auth/login",
+        data={
+            "email": "ana@example.com",
+            "password": "TeamMember123!",
+            "csrf_token": csrf_token_for(invitee),
+        },
+    )
+    assert login_response.status_code == 302
+    assert login_response.headers["Location"].endswith("/owner/team/workspace")
+    assert invitee.get(invite_path).status_code == 302
+
+
+def test_owner_can_manage_delivery_role_and_staff_access_is_scoped(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_user("team-manage-owner@example.com", UserRole.OWNER.value)
+        staff = _create_user("team-staff@example.com", UserRole.STAFF.value, owner.id)
+        owner_id = owner.id
+        staff_id = staff.id
+        db.session.commit()
+
+    staff_client = app.test_client()
+    _login_as(staff_client, staff_id)
+    assert staff_client.get("/owner/products").status_code == 200
+    assert staff_client.get("/owner/inventory").status_code == 200
+    assert staff_client.get("/owner/orders").status_code == 200
+    assert staff_client.get("/owner/quotations").status_code == 200
+    assert staff_client.get("/owner/reports").status_code == 403
+    assert staff_client.get("/owner/team").status_code == 403
+
+    with app.app_context():
+        staff = db.session.get(User, staff_id)
+        staff.team_permissions = {
+            "products": False,
+            "inventory": True,
+            "quotations": True,
+            "orders": True,
+            "walk_in_sales": True,
+        }
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    response = client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "change_role",
+            "role": UserRole.DELIVERY.value,
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        staff = db.session.get(User, staff_id)
+        driver = db.session.scalar(
+            db.select(Driver).where(Driver.user_id == staff_id)
+        )
+        assert staff.role == UserRole.DELIVERY.value
+        assert staff.team_permissions == {
+            "assigned_deliveries": True,
+            "delivery_status": True,
+            "cod_collection": True,
+            "orders": False,
+            "walk_in_sales": False,
+        }
+        assert driver is not None
+        assert driver.owner_id == owner_id
+
+    login_response = staff_client.post(
+        "/auth/login",
+        data={
+            "email": "team-staff@example.com",
+            "password": "Password123!",
+            "csrf_token": csrf_token_for(staff_client),
+        },
+    )
+    assert login_response.status_code == 302
+    assert staff_client.get("/owner/team/workspace").status_code == 200
+    assert staff_client.get("/owner/products").status_code == 403
+
+    deactivate_response = client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "deactivate",
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert deactivate_response.status_code == 302
+    assert staff_client.get("/owner/team/workspace").status_code == 302
+    reactivate_response = client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "activate",
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert reactivate_response.status_code == 302
+    assert staff_client.get("/owner/team/workspace").status_code == 302
+
+
+def test_owner_can_save_staff_permissions_and_disabled_routes_are_denied(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_user("team-permissions-owner@example.com", UserRole.OWNER.value)
+        staff = _create_user("team-permissions-staff@example.com", UserRole.STAFF.value, owner.id)
+        owner_id = owner.id
+        staff_id = staff.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    manage_response = client.get(f"/owner/team/{staff_id}")
+    assert manage_response.status_code == 200
+    assert b"Products" in manage_response.data
+    assert b"Inventory" in manage_response.data
+    assert b"Save changes" in manage_response.data
+
+    save_response = client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "save_permissions",
+            "permission": [
+                "inventory",
+                "quotations",
+                "orders",
+                "walk_in_sales",
+            ],
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert save_response.status_code == 302
+    with app.app_context():
+        staff = db.session.get(User, staff_id)
+        assert staff.team_permissions == {
+            "products": False,
+            "inventory": True,
+            "quotations": True,
+            "orders": True,
+            "walk_in_sales": True,
+        }
+
+    staff_client = app.test_client()
+    _login_as(staff_client, staff_id)
+    assert staff_client.get("/owner/products").status_code == 403
+    assert staff_client.get("/owner/inventory").status_code == 200
+    assert staff_client.get("/owner/quotations").status_code == 200
+    assert staff_client.get("/owner/orders").status_code == 200
+    assert staff_client.get("/owner/walk-in-sales").status_code == 200
+
+
+def test_delivery_permissions_separately_control_assignment_status_and_cod(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_user("team-driver-permission-owner@example.com", UserRole.OWNER.value)
+        driver_user = _create_user(
+            "team-driver-permission@example.com",
+            UserRole.DELIVERY.value,
+            owner.id,
+        )
+        order = Order(
+            order_id="TEAM-COD-PERM-01",
+            owner_id=owner.id,
+            customer_name="Customer Test",
+            amount=Decimal("1250.00"),
+            payment_method="cod",
+            payment_status="awaiting_payment",
+            order_status="preparing",
+            fulfillment_method="delivery",
+        )
+        db.session.add(order)
+        db.session.flush()
+        driver = Driver(
+            owner_id=owner.id,
+            user_id=driver_user.id,
+            driver_name=driver_user.full_name,
+            availability_status="available",
+        )
+        db.session.add(driver)
+        db.session.flush()
+        delivery = Delivery(
+            owner_id=owner.id,
+            order_id=order.order_id,
+            customer_name=order.customer_name,
+            delivery_address="12 Sampaguita St.",
+            delivery_date=date.today(),
+            time_slot="9:00 AM - 12:00 PM",
+            driver_id=driver.driver_id,
+            total_amount=order.amount,
+            status="scheduled",
+        )
+        db.session.add(delivery)
+        db.session.flush()
+        owner_id = owner.id
+        driver_user_id = driver_user.id
+        delivery_id = delivery.delivery_id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    disable_assigned_access = client.post(
+        f"/owner/team/{driver_user_id}",
+        data={
+            "action": "save_permissions",
+            "permission": ["delivery_status", "cod_collection"],
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert disable_assigned_access.status_code == 302
+
+    driver_client = app.test_client()
+    _login_as(driver_client, driver_user_id)
+    assert driver_client.get("/owner/team/workspace").status_code == 403
+
+    _login_as(client, owner_id)
+    enable_assignment_disable_status = client.post(
+        f"/owner/team/{driver_user_id}",
+        data={
+            "action": "save_permissions",
+            "permission": ["assigned_deliveries", "cod_collection"],
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert enable_assignment_disable_status.status_code == 302
+
+    _login_as(driver_client, driver_user_id)
+    workspace_response = driver_client.get("/owner/team/workspace")
+    assert workspace_response.status_code == 200
+    assert b"TEAM-COD-PERM-01" in workspace_response.data
+    assert b"Status updates are disabled" in workspace_response.data
+    assert driver_client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "start", "csrf_token": csrf_token_for(driver_client)},
+    ).status_code == 403
+
+    _login_as(client, owner_id)
+    enable_status_disable_cod = client.post(
+        f"/owner/team/{driver_user_id}",
+        data={
+            "action": "save_permissions",
+            "permission": ["assigned_deliveries", "delivery_status"],
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert enable_status_disable_cod.status_code == 302
+
+    _login_as(driver_client, driver_user_id)
+    token = csrf_token_for(driver_client)
+    start_response = driver_client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "start", "csrf_token": token},
+    )
+    assert start_response.status_code == 302
+    assert driver_client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "complete_cod", "csrf_token": token},
+    ).status_code == 403
+    with app.app_context():
+        order = db.session.get(Order, "TEAM-COD-PERM-01")
+        delivery = db.session.get(Delivery, delivery_id)
+        assert order.payment_status == "awaiting_payment"
+        assert delivery.status == "out_for_delivery"
+        assert db.session.scalar(
+            db.select(Payment.payment_id).where(Payment.order_id == order.order_id)
+        ) is None
+
+
+def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_user("team-driver-owner@example.com", UserRole.OWNER.value)
+        driver_user = _create_user(
+            "team-driver@example.com",
+            UserRole.DELIVERY.value,
+            owner.id,
+        )
+        order = Order(
+            order_id="TEAM-COD-001",
+            owner_id=owner.id,
+            customer_name="Customer Test",
+            amount=Decimal("1250.00"),
+            payment_method="cod",
+            payment_status="awaiting_payment",
+            order_status="preparing",
+            fulfillment_method="delivery",
+        )
+        db.session.add(order)
+        db.session.flush()
+        driver = Driver(
+            owner_id=owner.id,
+            user_id=driver_user.id,
+            driver_name=driver_user.full_name,
+            availability_status="available",
+        )
+        db.session.add(driver)
+        db.session.flush()
+        delivery = Delivery(
+            owner_id=owner.id,
+            order_id=order.order_id,
+            customer_name=order.customer_name,
+            delivery_address="12 Sampaguita St.",
+            delivery_date=date.today(),
+            time_slot="9:00 AM - 12:00 PM",
+            driver_id=driver.driver_id,
+            total_amount=order.amount,
+            status="scheduled",
+        )
+        db.session.add(delivery)
+        db.session.commit()
+        driver_user_id = driver_user.id
+        delivery_id = delivery.delivery_id
+
+    _login_as(client, driver_user_id)
+    workspace_response = client.get("/owner/team/workspace")
+    assert workspace_response.status_code == 200
+    assert b"TEAM-COD-001" in workspace_response.data
+    assert b"Start delivery" in workspace_response.data
+
+    csrf_token = csrf_token_for(client)
+    start_response = client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "start", "csrf_token": csrf_token},
+    )
+    assert start_response.status_code == 302
+    cod_response = client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "complete_cod", "csrf_token": csrf_token},
+    )
+    assert cod_response.status_code == 302
+
+    with app.app_context():
+        order = db.session.get(Order, "TEAM-COD-001")
+        delivery = db.session.get(Delivery, delivery_id)
+        payment = db.session.scalar(
+            db.select(Payment).where(Payment.order_id == "TEAM-COD-001")
+        )
+        assert delivery.status == "delivered"
+        assert order.order_status == "delivered"
+        assert order.payment_status == "paid"
+        assert payment is not None
+        assert payment.amount == Decimal("1250.00")
+        assert payment.recorded_by_id == driver_user_id

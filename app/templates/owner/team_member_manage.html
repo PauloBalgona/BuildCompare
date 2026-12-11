@@ -1,0 +1,105 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Manage team member{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_team_access.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-team-page">
+  <header class="owner-team-heading">
+    <div>
+      <p class="owner-eyebrow"><a href="{{ url_for('owner.team_access') }}">Team &amp; access</a> / Manage member</p>
+      <h1>Manage team member</h1>
+      <p class="owner-page-description">Update this account's role or access to your store.</p>
+    </div>
+    <a class="owner-team-secondary-button" href="{{ url_for('owner.team_access') }}">Back to team</a>
+  </header>
+
+  <section class="owner-team-card owner-team-manage-card">
+    <div class="owner-team-member-heading">
+      <span class="owner-team-member-avatar"><i data-lucide="{{ 'truck' if member.role == 'delivery' else 'user-round' }}"></i></span>
+      <div>
+        <h2>{{ member.full_name }}</h2>
+        <p>{{ member.email }}</p>
+      </div>
+      <div class="owner-team-member-meta">
+        <span>{{ "Staff" if member.role == "staff" else "Delivery driver" }}</span>
+        <span class="owner-team-status is-{{ status_label|lower }}">{{ status_label }}</span>
+      </div>
+    </div>
+
+    {% if status_label == "Invited" %}
+      <div class="owner-team-invited-note">
+        <p>This person hasn't accepted the invitation yet. They won't be able to sign in until they set a password.</p>
+        <form method="post" action="{{ url_for('owner.team_member_resend_invite', member_id=member.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit">Resend invitation</button>
+        </form>
+      </div>
+    {% endif %}
+
+    <div class="owner-team-permissions-heading">
+      <div><h3>Access</h3><p>Choose which parts of your store this member can use.</p></div>
+    </div>
+    <form method="post" class="owner-team-permissions-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="action" value="save_permissions" />
+      <table class="owner-team-permissions-table">
+        <tbody>
+          {% for permission in permission_rows %}
+            <tr>
+              <th scope="row">{{ permission.label }}</th>
+              <td>
+                <label class="owner-team-permission-toggle {{ 'is-disabled' if not permission.enabled else '' }}">
+                  <input
+                    type="checkbox"
+                    name="permission"
+                    value="{{ permission.key }}"
+                    {% if permission.checked %}checked{% endif %}
+                    {% if not permission.enabled %}disabled aria-label="{{ permission.label }} not available to delivery drivers"{% else %}aria-label="Allow {{ member.full_name }} to access {{ permission.label|lower }}"{% endif %}
+                  />
+                  <span aria-hidden="true"></span>
+                </label>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="owner-team-permissions-actions">
+        <a href="{{ url_for('owner.team_access') }}">Cancel</a>
+        <button type="submit">Save changes</button>
+      </div>
+    </form>
+
+    <div class="owner-team-manage-secondary">
+      <div class="owner-team-access-summary">
+        <strong>{{ "Staff access" if member.role == "staff" else "Delivery-driver access" }}</strong>
+        <p>{{ "Products, inventory, quotations, orders and walk-in sales." if member.role == "staff" else "Assigned deliveries, delivery status and COD collection." }}</p>
+      </div>
+      <form method="post" class="owner-team-role-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="action" value="change_role" />
+        <label>
+          <span>Change role</span>
+          <select name="role">
+            <option value="staff" {{ 'selected' if member.role == 'staff' else '' }}>Staff</option>
+            <option value="delivery" {{ 'selected' if member.role == 'delivery' else '' }}>Delivery driver</option>
+          </select>
+        </label>
+        <button type="submit">Save role</button>
+      </form>
+    </div>
+
+    {% if status_label != "Invited" %}
+      <form method="post" class="owner-team-access-toggle">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="action" value="{{ 'deactivate' if member.is_active else 'activate' }}" />
+        <div><strong>{{ "Account access is active" if member.is_active else "Account access is inactive" }}</strong><p>{{ "Deactivate to prevent this member from signing in." if member.is_active else "Reactivate to allow this member to sign in again." }}</p></div>
+        <button class="{{ 'is-danger' if member.is_active else '' }}" type="submit">{{ "Deactivate" if member.is_active else "Reactivate" }}</button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}My workspace{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_team_access.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-team-page">
+  <header class="owner-team-heading">
+    <div>
+      <p class="owner-eyebrow">{{ store.store_name if store else current_user.owner.store_name or current_user.owner.full_name }} / Team workspace</p>
+      <h1>{{ "Staff workspace" if role == "staff" else "Delivery workspace" }}</h1>
+      <p class="owner-page-description">
+        {{ "Your account has access to the store tools enabled by your owner." if role == "staff" else "View and update deliveries assigned to you." }}
+      </p>
+    </div>
+  </header>
+
+  {% if role == "staff" %}
+    <section class="owner-team-card owner-team-work-links" aria-label="Staff tools">
+      <h2>Your store tools</h2>
+      <div>
+        {% if permissions.products %}<a href="{{ url_for('owner.products') }}"><i data-lucide="package"></i><span>Products</span></a>{% endif %}
+        {% if permissions.inventory %}<a href="{{ url_for('owner.inventory') }}"><i data-lucide="boxes"></i><span>Inventory</span></a>{% endif %}
+        {% if permissions.quotations %}<a href="{{ url_for('owner.quotations') }}"><i data-lucide="file-text"></i><span>Quotations</span></a>{% endif %}
+        {% if permissions.orders %}<a href="{{ url_for('owner.orders') }}"><i data-lucide="clipboard-check"></i><span>Orders</span></a>{% endif %}
+        {% if permissions.walk_in_sales %}<a href="{{ url_for('owner.walk_in_sales') }}"><i data-lucide="shopping-cart"></i><span>Walk-in sales</span></a>{% endif %}
+      </div>
+    </section>
+  {% else %}
+    <section class="owner-team-card" aria-labelledby="ownerAssignedDeliveriesTitle">
+      <div class="owner-team-card-heading">
+        <div><h2 id="ownerAssignedDeliveriesTitle">My assigned deliveries</h2><p>{{ deliveries|length }} active assignment{{ '' if deliveries|length == 1 else 's' }}</p></div>
+      </div>
+      {% if deliveries %}
+        <div class="owner-team-delivery-list">
+          {% for delivery in deliveries %}
+            <article>
+              <div class="owner-team-delivery-copy">
+                <strong>{{ delivery.order_id }} &middot; {{ delivery.customer_name }}</strong>
+                <span>{{ delivery.delivery_address }}</span>
+                <small>{{ delivery.delivery_date.strftime("%d %b %Y") }} &middot; {{ delivery.time_slot }} &middot; {{ delivery.status|replace("_", " ")|title }}</small>
+              </div>
+              <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                {% if not permissions.delivery_status %}
+                  <span class="owner-team-readonly">Status updates are disabled. Contact your store owner.</span>
+                {% elif delivery.status == "scheduled" %}
+                  <input type="hidden" name="action" value="start" />
+                  <button type="submit">Start delivery</button>
+                {% elif delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" and permissions.cod_collection %}
+                  <input type="hidden" name="action" value="complete_cod" />
+                  <button type="submit">Collect COD &amp; mark delivered</button>
+                {% elif delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" %}
+                  <span class="owner-team-readonly">COD collection is disabled. Contact your store owner.</span>
+                {% else %}
+                  <input type="hidden" name="action" value="complete" />
+                  <button type="submit">Mark delivered</button>
+                {% endif %}
+              </form>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="owner-team-empty"><i data-lucide="truck"></i><strong>No active deliveries assigned</strong><p>New assignments from your store will appear here.</p></div>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

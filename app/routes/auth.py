@@ -27,6 +27,7 @@ from app.extensions import db, limiter
 from app.models.user import AccountStatus, User, UserRole
 from app.services.permit_verifier import compute_file_sha256, verify_business_permit
 from app.utils.smtp import resolve_smtp_ipv4
+from app.utils.team_invites import verify_team_invite_token
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -131,8 +132,8 @@ def _role_redirect_url(role: str) -> str:
     mapping = {
         UserRole.ADMIN.value: "admin.dashboard",
         UserRole.OWNER.value: "owner.dashboard",
-        UserRole.STAFF.value: "main.landing",
-        UserRole.DELIVERY.value: "main.landing",
+        UserRole.STAFF.value: "owner.team_workspace",
+        UserRole.DELIVERY.value: "owner.team_workspace",
         UserRole.CUSTOMER.value: "main.landing",
     }
     endpoint = mapping.get(role_value, "main.landing")
@@ -661,6 +662,81 @@ def reset_password(token: str):
         return redirect(url_for("auth.login"))
 
     return render_template("auth/reset_password.html", token=token)
+
+
+@auth_bp.route("/team-invitation/<token>", methods=["GET", "POST"])
+@limiter.limit(lambda: current_app.config["AUTH_RESET_LIMIT"], key_func=_get_client_ip)
+def accept_team_invitation(token: str):
+    payload = verify_team_invite_token(current_app.config["SECRET_KEY"], token)
+    if payload is None:
+        flash("That team invitation is invalid or has expired.", "danger")
+        return redirect(url_for("auth.login"))
+
+    user_id, owner_id, token_auth_version = payload
+    user = db.session.scalar(
+        db.select(User).where(
+            User.id == user_id,
+            User.owner_id == owner_id,
+            User.role.in_((UserRole.STAFF.value, UserRole.DELIVERY.value)),
+            User.account_status == AccountStatus.PENDING.value,
+            User.is_active.is_(False),
+            User.auth_version == token_auth_version,
+        )
+    )
+    owner = db.session.scalar(
+        db.select(User).where(
+            User.id == owner_id,
+            User.role == UserRole.OWNER.value,
+            User.account_status == AccountStatus.APPROVED.value,
+            User.is_active.is_(True),
+        )
+    )
+    if user is None or owner is None:
+        flash("That team invitation is invalid, expired, or already used.", "danger")
+        return redirect(url_for("auth.login"))
+
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+        password_error = _validate_strong_password(password)
+        if password_error:
+            flash(password_error, "danger")
+            return render_template("auth/accept_team_invitation.html", user=user, token=token), 400
+        if password != confirm_password:
+            flash("Passwords do not match.", "danger")
+            return render_template("auth/accept_team_invitation.html", user=user, token=token), 400
+
+        updated = db.session.execute(
+            db.update(User)
+            .where(
+                User.id == user_id,
+                User.owner_id == owner_id,
+                User.role.in_((UserRole.STAFF.value, UserRole.DELIVERY.value)),
+                User.account_status == AccountStatus.PENDING.value,
+                User.is_active.is_(False),
+                User.auth_version == token_auth_version,
+            )
+            .values(
+                account_status=AccountStatus.APPROVED.value,
+                is_active=True,
+                auth_version=User.auth_version + 1,
+            )
+        )
+        if updated.rowcount != 1:
+            db.session.rollback()
+            flash("That team invitation is invalid, expired, or already used.", "danger")
+            return redirect(url_for("auth.login"))
+
+        user.account_status = AccountStatus.APPROVED.value
+        user.is_active = True
+        user.auth_version = token_auth_version + 1
+        user.set_password(password)
+        db.session.commit()
+        flash("Your team account is ready. You can now sign in.", "success")
+        return redirect(url_for("auth.login"))
+
+    return render_template("auth/accept_team_invitation.html", user=user, token=token)
+
 
 @user_logged_in.connect
 def record_last_login(sender, user):
