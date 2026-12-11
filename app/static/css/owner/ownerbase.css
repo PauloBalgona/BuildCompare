@@ -303,7 +303,8 @@ body.owner-body {
 }
 
 .owner-location,
-.owner-workspace-label {
+.owner-workspace-label,
+.owner-live-status {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -319,6 +320,62 @@ body.owner-body {
 
 .owner-workspace-label {
   color: var(--owner-accent);
+}
+
+.owner-live-status {
+  color: #64718a;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.owner-live-status > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #21a366;
+  box-shadow: 0 0 0 3px rgb(33 163 102 / 12%);
+}
+
+.owner-live-status.is-error > i {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgb(217 119 6 / 12%);
+}
+
+.owner-update-toast,
+.admin-update-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 20px;
+  z-index: 80;
+  display: flex;
+  max-width: min(390px, calc(100vw - 32px));
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #cfe8d8;
+  border-radius: 8px;
+  background: #fff;
+  padding: 12px 15px;
+  color: #355444;
+  box-shadow: 0 10px 28px rgb(28 45 38 / 14%);
+  font-size: 12px;
+}
+
+.owner-update-toast[hidden],
+.admin-update-toast[hidden] {
+  display: none;
+}
+
+.owner-update-toast > svg,
+.admin-update-toast > svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: #21834f;
+}
+
+.owner-update-toast strong,
+.admin-update-toast strong {
+  color: #17663b;
 }
 
 .owner-profile {
@@ -431,8 +488,15 @@ body.owner-body {
 
   .owner-location,
   .owner-workspace-label,
+  .owner-live-status,
   .owner-profile-meta {
     display: none;
+  }
+
+  .owner-update-toast,
+  .admin-update-toast {
+    right: 12px;
+    bottom: 12px;
   }
 
   .owner-profile {

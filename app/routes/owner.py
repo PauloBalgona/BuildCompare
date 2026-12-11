@@ -1250,7 +1250,18 @@ def team_member_resend_invite(member_id):
 
 
 def _staff_live_version(owner_id, member):
-    permissions = team_permissions_for(member)
+    if member.role == UserRole.OWNER.value:
+        permissions = {
+            "products": True,
+            "inventory": True,
+            "quotations": True,
+            "orders": True,
+            "walk_in_sales": True,
+            "payments": True,
+            "delivery_coordinations": True,
+        }
+    else:
+        permissions = team_permissions_for(member)
     expressions = [
         db.select(User.updated_at).where(User.id == member.id).scalar_subquery(),
         db.select(User.role).where(User.id == member.id).scalar_subquery(),
@@ -1285,6 +1296,31 @@ def _staff_live_version(owner_id, member):
 
     if permissions.get("products") or permissions.get("inventory"):
         add_owner_model_state(Product, Product.product_id, Product.updated_at)
+    if member.role == UserRole.OWNER.value:
+        add_owner_model_state(
+            User,
+            User.id,
+            User.updated_at,
+            and_(
+                User.owner_id == owner_id,
+                User.role.in_((UserRole.STAFF.value, UserRole.DELIVERY.value)),
+            ),
+        )
+        add_owner_model_state(Category, Category.category_id, Category.updated_at)
+        price_history_state = (
+            db.select(
+                func.count(PriceHistory.price_history_id),
+                func.max(PriceHistory.price_history_id),
+                func.max(PriceHistory.changed_at),
+            )
+            .join(Product, Product.product_id == PriceHistory.product_id)
+            .where(Product.owner_id == owner_id)
+            .subquery()
+        )
+        expressions.extend(
+            db.select(price_history_state.c[column_index]).scalar_subquery()
+            for column_index in range(3)
+        )
     if permissions.get("orders"):
         add_owner_model_state(Order, Order.order_id, Order.updated_at)
     elif permissions.get("delivery_coordinations"):
@@ -1453,6 +1489,13 @@ def team_live_state():
     if current_user.role not in {UserRole.STAFF.value, UserRole.DELIVERY.value}:
         abort(403)
     owner_id = _require_approved_store_staff()
+    return jsonify(version=_staff_live_version(owner_id, current_user))
+
+
+@owner_bp.get("/live-state")
+@login_required
+def owner_live_state():
+    owner_id = _require_approved_owner()
     return jsonify(version=_staff_live_version(owner_id, current_user))
 
 

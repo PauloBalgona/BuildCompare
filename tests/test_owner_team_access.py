@@ -208,6 +208,7 @@ def test_staff_live_state_serializes_walk_in_decimal_totals(app, client):
                 status="completed",
             )
         )
+        owner_id = owner.id
         staff_id = staff.id
         db.session.commit()
 
@@ -217,6 +218,15 @@ def test_staff_live_state_serializes_walk_in_decimal_totals(app, client):
     assert response.status_code == 200
     assert response.json["version"]
     assert client.get("/owner/team/workspace").status_code == 200
+
+    owner_client = app.test_client()
+    _login_as(owner_client, owner_id)
+    owner_live_state = owner_client.get("/owner/live-state")
+    assert owner_live_state.status_code == 200
+    assert owner_live_state.json["version"]
+    owner_workspace = owner_client.get("/owner/dashboard")
+    assert owner_workspace.status_code == 200
+    assert b"data-owner-live" in owner_workspace.data
 
 
 def test_staff_permission_changes_force_reauthentication(

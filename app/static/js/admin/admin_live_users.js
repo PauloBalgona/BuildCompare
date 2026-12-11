@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let latestUserId = Number(mainContent()?.dataset.userId || 0);
   let refreshInProgress = false;
   let stateCheckInProgress = false;
+  let updateNoticeTimer;
 
   function hasUnsavedFormChanges(main) {
     return Array.from(main.querySelectorAll("input, textarea, select")).some(
@@ -22,6 +23,16 @@ document.addEventListener("DOMContentLoaded", () => {
         return field.value !== field.defaultValue;
       }
     );
+  }
+
+  function showWorkspaceUpdatedNotice() {
+    const notice = document.querySelector("[data-admin-update-notice]");
+    if (!notice) return;
+    notice.hidden = false;
+    window.clearTimeout(updateNoticeTimer);
+    updateNoticeTimer = window.setTimeout(() => {
+      notice.hidden = true;
+    }, 5000);
   }
 
   async function refreshPage(targetUrl = window.location.href, pushHistory = false) {
@@ -101,6 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
       latestUpdatedAt = nextMain.dataset.userVersion || "";
       latestUserId = Number(nextMain.dataset.userId || 0);
       document.dispatchEvent(new Event("admin:content-updated"));
+      showWorkspaceUpdatedNotice();
       return true;
     } finally {
       mainContent()?.removeAttribute("aria-busy");
@@ -160,5 +172,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  window.setInterval(checkForUpdates, 2000);
+  if (window.io) {
+    const socket = window.io("/admin");
+    socket.on("connect", checkForUpdates);
+    socket.on("admin_data_changed", checkForUpdates);
+    socket.on("connect_error", (error) => console.error(error));
+  }
+
+  window.setInterval(checkForUpdates, 30000);
 });

@@ -159,6 +159,10 @@
         data-latest-id-url="{{ url_for('admin.latest_user_id') }}"
         hidden
       ></div>
+      <div class="admin-update-toast" data-admin-update-notice role="status" aria-live="polite" hidden>
+        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        <span><strong>Workspace updated.</strong> The latest platform changes are now available.</span>
+      </div>
 
       <!-- FIXED TOP NAVBAR -->
       <header class="admin-topbar">
@@ -312,6 +316,7 @@
     });
   </script>
 
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
   <script src="{{ url_for('static', filename='js/admin/admin_live_users.js') }}"></script>
   {% block extra_js %}{% endblock %}
 </body>

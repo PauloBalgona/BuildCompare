@@ -7,6 +7,8 @@ from app.extensions import db, socketio
 from app.models.user import AccountStatus, User, UserRole
 
 STAFF_NAMESPACE = "/staff"
+OWNER_NAMESPACE = "/owner"
+ADMIN_NAMESPACE = "/admin"
 
 
 def _owner_id_for_change(instance):
@@ -18,6 +20,7 @@ def _owner_id_for_change(instance):
 
 def _collect_changed_owners(session, flush_context, instances):
     changed_owners = session.info.setdefault("realtime_changed_owners", set())
+    admin_data_changed = session.info.get("realtime_admin_data_changed", False)
     tracked_objects = list(session.new) + list(session.dirty) + list(session.deleted)
     for instance in tracked_objects:
         if (
@@ -26,33 +29,52 @@ def _collect_changed_owners(session, flush_context, instances):
             and not session.is_modified(instance, include_collections=True)
         ):
             continue
+        if isinstance(instance, User):
+            admin_data_changed = True
         owner_id = _owner_id_for_change(instance)
         if owner_id is not None:
             changed_owners.add(owner_id)
+    if admin_data_changed:
+        session.info["realtime_admin_data_changed"] = True
 
 
 def _publish_workspace_changes(session):
     changed_owners = session.info.pop("realtime_changed_owners", set())
-    if not changed_owners or not has_app_context():
+    admin_data_changed = session.info.pop("realtime_admin_data_changed", False)
+    if (not changed_owners and not admin_data_changed) or not has_app_context():
         return
 
     for owner_id in changed_owners:
+        for namespace in (STAFF_NAMESPACE, OWNER_NAMESPACE):
+            try:
+                socketio.emit(
+                    "workspace_changed",
+                    {"refresh": True},
+                    namespace=namespace,
+                    to=f"store:{owner_id}",
+                )
+            except Exception:
+                current_app.logger.exception(
+                    "Workspace notification failed | owner_id=%s namespace=%s",
+                    owner_id,
+                    namespace,
+                )
+
+    if admin_data_changed:
         try:
             socketio.emit(
-                "workspace_changed",
+                "admin_data_changed",
                 {"refresh": True},
-                namespace=STAFF_NAMESPACE,
-                to=f"store:{owner_id}",
+                namespace=ADMIN_NAMESPACE,
+                to="administrators",
             )
         except Exception:
-            current_app.logger.exception(
-                "Staff workspace notification failed | owner_id=%s",
-                owner_id,
-            )
+            current_app.logger.exception("Admin data notification failed")
 
 
 def _discard_workspace_changes(session):
     session.info.pop("realtime_changed_owners", None)
+    session.info.pop("realtime_admin_data_changed", None)
 
 
 @socketio.on("connect", namespace=STAFF_NAMESPACE)
@@ -74,6 +96,32 @@ def connect_staff_workspace(auth=None):
         return False
 
     join_room(f"store:{owner.id}", namespace=STAFF_NAMESPACE)
+
+
+@socketio.on("connect", namespace=OWNER_NAMESPACE)
+def connect_owner_workspace(auth=None):
+    if (
+        not current_user.is_authenticated
+        or current_user.role != UserRole.OWNER.value
+        or current_user.account_status != AccountStatus.APPROVED.value
+        or not current_user.is_active
+    ):
+        return False
+
+    join_room(f"store:{current_user.id}", namespace=OWNER_NAMESPACE)
+
+
+@socketio.on("connect", namespace=ADMIN_NAMESPACE)
+def connect_admin_workspace(auth=None):
+    if (
+        not current_user.is_authenticated
+        or current_user.role != UserRole.ADMIN.value
+        or current_user.account_status != AccountStatus.APPROVED.value
+        or not current_user.is_active
+    ):
+        return False
+
+    join_room("administrators", namespace=ADMIN_NAMESPACE)
 
 
 def init_realtime(app):

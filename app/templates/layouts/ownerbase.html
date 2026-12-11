@@ -5,12 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}{% endblock %} | BuildCompare</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/ownerbase.css') }}" />
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="owner-body">
   <div id="ownerSidebarBackdrop" class="owner-backdrop is-hidden" onclick="toggleOwnerSidebar(false)"></div>
-  <div class="owner-shell">
+  <div
+    class="owner-shell"
+    data-owner-live
+    data-live-state-url="{{ url_for('owner.owner_live_state') }}"
+    data-live-version="{{ owner_live_version|default('') }}"
+  >
     {% set owner_products_page = request.endpoint in ['owner.products', 'owner.product_create', 'owner.product_edit'] %}
     {% set owner_category_page = request.endpoint in ['owner.categories', 'owner.catalog_item_create', 'owner.catalog_item_edit'] %}
     {% set owner_prices_page = request.endpoint == 'owner.prices' %}
@@ -127,6 +133,9 @@
           {% elif current_user.store_location %}
             <span class="owner-location"><i data-lucide="map-pin"></i>{{ current_user.store_location }}</span>
           {% endif %}
+          <span class="owner-live-status" data-owner-live-status role="status" aria-live="polite">
+            <i></i><span>Connecting to live updates</span>
+          </span>
           <span class="owner-workspace-label">Owner workspace</span>
           <div class="owner-profile">
             <span class="owner-avatar">{{ current_user.first_name[:1]|upper }}{{ current_user.last_name[:1]|upper }}</span>
@@ -147,6 +156,10 @@
           </div>
         {% endif %}
       {% endwith %}
+      <div class="owner-update-toast" data-owner-update-notice role="status" aria-live="polite" hidden>
+        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        <span><strong>Workspace updated.</strong> The latest store changes are now available.</span>
+      </div>
       <main class="owner-content">
         {% block content %}{% endblock %}
       </main>
@@ -213,6 +226,7 @@
       backdrop.classList.toggle('is-hidden', !shouldOpen);
     }
   </script>
+  <script src="{{ url_for('static', filename='js/owner/owner_live_updates.js') }}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>
