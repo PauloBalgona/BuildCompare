@@ -298,11 +298,13 @@ def _validate_product_form(owner_id, product=None):
             continue
         try:
             quantity = int(raw_quantity)
-            if quantity < 0:
+            if quantity < 0 or quantity > 2_147_483_647:
                 raise ValueError
             values[field] = quantity
         except ValueError:
-            errors.append(f"{label} must be a non-negative whole number.")
+            errors.append(
+                f"{label} must be a whole number between 0 and 2,147,483,647."
+            )
 
     if values["sku"]:
         duplicate_query = db.select(Product.product_id).where(
@@ -989,7 +991,6 @@ def store_details_edit():
         )
         raise
 
-    flash("Store details updated.", "success")
     return redirect(url_for("owner.store_details"))
 
 

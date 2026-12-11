@@ -47,43 +47,43 @@
       <div class="owner-store-form-grid">
         <label class="owner-store-form-field">
           <span>Store name</span>
-          <input name="store_name" value="{{ form_values.store_name }}" maxlength="150" autocomplete="organization" required />
+          <input name="store_name" value="{{ form_values.store_name }}" maxlength="150" autocomplete="organization" placeholder="e.g. Juan Dela Cruz Hardware" required />
         </label>
         <label class="owner-store-form-field owner-store-form-field-wide">
           <span>Registered business name</span>
-          <input name="registered_business_name" value="{{ form_values.registered_business_name }}" maxlength="150" autocomplete="organization" />
+          <input name="registered_business_name" value="{{ form_values.registered_business_name }}" maxlength="150" autocomplete="organization" placeholder="Registered business or trade name" />
         </label>
         <label class="owner-store-form-field">
           <span>Business registration no.</span>
-          <input name="tin_registration_no" value="{{ form_values.tin_registration_no }}" maxlength="50" autocomplete="off" />
+          <input name="tin_registration_no" value="{{ form_values.tin_registration_no }}" maxlength="50" autocomplete="off" placeholder="e.g. 123-456-789-000" />
         </label>
         <label class="owner-store-form-field">
           <span>Business type</span>
-          <input name="business_type" value="{{ form_values.business_type }}" maxlength="100" required />
+          <input name="business_type" value="{{ form_values.business_type }}" maxlength="100" placeholder="e.g. Hardware & Construction Supply" required />
         </label>
         <label class="owner-store-form-field owner-store-form-field-wide">
           <span>Store description</span>
-          <textarea name="business_description" rows="4" maxlength="2000" placeholder="Share what you offer and what makes your store helpful to customers.">{{ form_values.business_description }}</textarea>
+          <textarea name="business_description" rows="4" maxlength="2000" placeholder="Describe the materials and services your store offers.">{{ form_values.business_description }}</textarea>
         </label>
         <label class="owner-store-form-field owner-store-form-field-wide">
           <span>Street address</span>
-          <input name="street_address" value="{{ form_values.street_address }}" maxlength="255" autocomplete="street-address" required />
+          <input name="street_address" value="{{ form_values.street_address }}" maxlength="255" autocomplete="street-address" placeholder="Building number and street" required />
         </label>
         <label class="owner-store-form-field">
           <span>City / municipality</span>
-          <input name="city_municipality" value="{{ form_values.city_municipality }}" maxlength="100" autocomplete="address-level2" required />
+          <input name="city_municipality" value="{{ form_values.city_municipality }}" maxlength="100" autocomplete="address-level2" placeholder="City or municipality" required />
         </label>
         <label class="owner-store-form-field">
           <span>Province</span>
-          <input name="province" value="{{ form_values.province }}" maxlength="100" autocomplete="address-level1" required />
+          <input name="province" value="{{ form_values.province }}" maxlength="100" autocomplete="address-level1" placeholder="Province or region" required />
         </label>
         <label class="owner-store-form-field">
           <span>Postal code</span>
-          <input name="postal_code" value="{{ form_values.postal_code }}" maxlength="20" autocomplete="postal-code" />
+          <input name="postal_code" value="{{ form_values.postal_code }}" maxlength="20" autocomplete="postal-code" placeholder="e.g. 1127" />
         </label>
         <label class="owner-store-form-field">
           <span>Barangay</span>
-          <input name="barangay" value="{{ form_values.barangay }}" maxlength="100" autocomplete="address-level3" />
+          <input name="barangay" value="{{ form_values.barangay }}" maxlength="100" autocomplete="address-level3" placeholder="Barangay or district" />
         </label>
       </div>
     </section>
@@ -92,7 +92,7 @@
       <section class="owner-store-edit-card owner-store-availability-card" aria-labelledby="ownerStoreAvailabilityTitle">
         <div class="owner-store-card-heading">
           <div>
-            <h2 id="ownerStoreAvailabilityTitle">Store availability</h2>
+            <h2 id="ownerStoreAvailabilityTitle">Participating store</h2>
           </div>
         </div>
         <div class="owner-store-form-grid">
@@ -115,11 +115,11 @@
         <div class="owner-store-form-grid owner-store-form-grid-single">
           <label class="owner-store-form-field">
             <span>Store phone</span>
-            <input type="tel" name="phone_number" value="{{ form_values.phone_number }}" maxlength="50" autocomplete="tel" required />
+            <input type="tel" name="phone_number" value="{{ form_values.phone_number }}" maxlength="50" autocomplete="tel" placeholder="e.g. +63 912 345 6789" required />
           </label>
           <label class="owner-store-form-field">
             <span>Business email</span>
-            <input type="email" name="email_address" value="{{ form_values.email_address }}" maxlength="150" autocomplete="email" required />
+            <input type="email" name="email_address" value="{{ form_values.email_address }}" maxlength="150" autocomplete="email" placeholder="e.g. store@example.com" required />
           </label>
         </div>
       </section>
@@ -133,7 +133,7 @@
         <div class="owner-store-form-grid">
           <label class="owner-store-form-field owner-store-form-field-wide">
             <span>Operating days</span>
-            <input name="operating_days" value="{{ form_values.operating_days }}" maxlength="100" placeholder="e.g. Monday–Saturday" />
+            <input name="operating_days" value="{{ form_values.operating_days }}" maxlength="100" placeholder="e.g. Monday-Saturday" />
           </label>
           <label class="owner-store-form-field">
             <span>Opens at</span>

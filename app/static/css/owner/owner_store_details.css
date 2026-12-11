@@ -13,14 +13,15 @@
 .owner-store-details-heading h1 {
   margin: 0;
   color: #253653;
-  font-size: clamp(22px, 2.2vw, 29px);
+  font-size: 22px;
+  line-height: 1.15;
   letter-spacing: -.035em;
 }
 
 .owner-store-details-heading .owner-page-description {
   margin: 4px 0 0;
   color: #77839a;
-  font-size: 13px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -116,14 +117,14 @@
 
 .owner-store-details-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(270px, .85fr);
+  grid-template-columns: minmax(0, 1.68fr) minmax(245px, .82fr);
   align-items: start;
-  gap: 13px;
+  gap: 12px;
 }
 
 .owner-store-side-column {
   display: grid;
-  gap: 13px;
+  gap: 12px;
 }
 
 .owner-store-card,
@@ -137,8 +138,24 @@
 }
 
 .owner-store-card {
-  padding: 15px;
+  padding: 14px;
   scroll-margin-top: 76px;
+}
+
+.owner-store-business-card {
+  min-height: 0;
+}
+
+.owner-store-status-card {
+  min-height: 112px;
+}
+
+.owner-store-status-card + .owner-store-card {
+  min-height: 0;
+}
+
+.owner-store-status-card + .owner-store-card + .owner-store-card {
+  min-height: 0;
 }
 
 .owner-store-card-heading {
@@ -146,13 +163,13 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .owner-store-card-heading h2 {
   margin: 0;
   color: #293754;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -188,7 +205,7 @@
 
 .owner-store-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
+  gap: 8px;
 }
 
 .owner-store-field {
@@ -196,7 +213,7 @@
   border: 1px solid #edf0f5;
   border-radius: 6px;
   background: #fcfcfe;
-  padding: 9px 10px;
+  padding: 8px 10px;
 }
 
 .owner-store-field-wide {
@@ -218,7 +235,7 @@
   overflow-wrap: anywhere;
   margin: 0;
   color: #394965;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 600;
   line-height: 1.55;
 }
@@ -236,7 +253,9 @@
   gap: 6px;
   border-radius: 999px;
   padding: 6px 9px;
-  font-size: 8px;
+  border: 0;
+  padding: 0;
+  font-size: 9px;
   font-weight: 650;
 }
 
@@ -248,8 +267,8 @@
 }
 
 .owner-store-status-badge.is-open {
-  background: #edf8f1;
-  color: #39805b;
+  background: transparent;
+  color: #20a75a;
 }
 
 .owner-store-status-badge.is-closed {
@@ -258,21 +277,37 @@
 }
 
 .owner-store-status-note {
-  margin: 9px 0 0;
+  margin: 8px 0 0;
   color: #8994a8;
   font-size: 8px;
   line-height: 1.5;
 }
 
 .owner-store-compact-fields {
-  gap: 10px;
+  gap: 8px;
 }
 
 .owner-store-compact-fields > div,
 .owner-store-hours > div {
   display: grid;
-  grid-template-columns: minmax(85px, .7fr) minmax(0, 1.3fr);
-  gap: 8px;
+  grid-template-columns: minmax(75px, .72fr) minmax(0, 1.28fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.owner-store-compact-fields dt,
+.owner-store-hours dt {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.owner-store-compact-fields dd,
+.owner-store-hours dd {
+  border: 1px solid #edf0f5;
+  border-radius: 5px;
+  background: #fcfcfe;
+  padding: 7px 8px;
+  font-weight: 400;
 }
 
 .owner-store-compact-fields dd a {
@@ -286,7 +321,7 @@
 }
 
 .owner-store-hours {
-  gap: 11px;
+  gap: 7px;
 }
 
 .owner-store-empty-state {
@@ -330,9 +365,9 @@
 
 .owner-store-edit-form {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(270px, .85fr);
+  grid-template-columns: minmax(0, 1.68fr) minmax(245px, .82fr);
   align-items: start;
-  gap: 13px;
+  gap: 12px;
 }
 
 .owner-store-edit-card {

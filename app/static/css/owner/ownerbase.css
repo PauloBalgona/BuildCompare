@@ -25,6 +25,12 @@ body.owner-body {
   -webkit-font-smoothing: antialiased;
 }
 
+.owner-shell input::placeholder,
+.owner-shell textarea::placeholder {
+  color: #a1a9b8;
+  opacity: 1;
+}
+
 .owner-shell {
   min-height: 100vh;
 }
