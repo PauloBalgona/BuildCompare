@@ -10,6 +10,12 @@
   --owner-topbar-height: 68px;
 }
 
+@media (min-width: 1024px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -270,6 +276,7 @@ body.owner-body {
 
 .owner-main-wrapper {
   display: flex;
+  min-width: 0;
   min-height: 100vh;
   flex-direction: column;
 }
@@ -279,6 +286,8 @@ body.owner-body {
   top: 0;
   z-index: 20;
   display: flex;
+  height: var(--owner-topbar-height);
+  flex: 0 0 var(--owner-topbar-height);
   min-height: var(--owner-topbar-height);
   align-items: center;
   justify-content: space-between;
@@ -467,52 +476,55 @@ body.owner-body {
 
 .owner-content {
   width: 100%;
+  min-width: 0;
   flex: 1 0 auto;
   padding: 28px clamp(20px, 2.2vw, 36px);
   font-size: 14px;
 }
 
-.owner-content .owner-eyebrow {
-  font-size: 11px !important;
+.owner-content :where(.owner-eyebrow) {
+  font-size: 11px;
 }
 
-.owner-content h2 {
-  font-size: 1.15rem !important;
+.owner-content :where(h2) {
+  font-size: 1.15rem;
 }
 
-.owner-content h3 {
-  font-size: 1rem !important;
+.owner-content :where(h3) {
+  font-size: 1rem;
 }
 
-.owner-content [class*="heading"] p {
-  font-size: 13px !important;
+.owner-content :where([class*="heading"] p) {
+  font-size: 13px;
 }
 
-.owner-content p,
-.owner-content label,
-.owner-content small,
-.owner-content .small,
-.owner-content li,
-.owner-content span,
-.owner-content a:not([aria-label]),
-.owner-content th,
-.owner-content td,
-.owner-content dt,
-.owner-content dd,
-.owner-content .form-text,
-.owner-content [class*="-label"],
-.owner-content [class*="-description"] {
-  font-size: 14px !important;
+.owner-content :where(
+  p,
+  label,
+  small,
+  .small,
+  li,
+  span,
+  a:not([aria-label]),
+  dt,
+  dd,
+  .form-text,
+  [class*="-label"],
+  [class*="-description"]
+) {
+  font-size: 14px;
 }
 
-.owner-content .owner-eyebrow a,
-.owner-content h1 span,
-.owner-content h2 span,
-.owner-content h3 span,
-.owner-content h4 span,
-.owner-content h5 span,
-.owner-content h6 span {
-  font-size: inherit !important;
+.owner-content :where(
+  .owner-eyebrow a,
+  h1 span,
+  h2 span,
+  h3 span,
+  h4 span,
+  h5 span,
+  h6 span
+) {
+  font-size: inherit;
 }
 
 .owner-content table strong,
@@ -524,32 +536,35 @@ body.owner-body {
   font-size: 14px !important;
 }
 
-.owner-content [class*="-hint"],
-.owner-content [class*="-note"],
-.owner-content [class*="-meta"],
-.owner-content [class*="-status"],
-.owner-content [class*="-count"],
-.owner-content [class*="-badge"],
-.owner-content .owner-metric-label,
-.owner-content .owner-metric-card > small {
-  font-size: 12px !important;
+.owner-content :where(
+  [class*="-hint"],
+  [class*="-note"],
+  [class*="-meta"],
+  [class*="-status"],
+  [class*="-count"],
+  [class*="-badge"],
+  .owner-metric-label,
+  .owner-metric-card > small
+) {
+  font-size: 12px;
 }
 
-.owner-content button:not(.owner-icon-btn),
-.owner-content [role="button"],
-.owner-content a[class*="button"],
-.owner-content a[class$="-add"] {
-  font-size: 14px !important;
+.owner-content :where(
+  button:not(.owner-icon-btn),
+  [role="button"],
+  a[class*="button"],
+  a[class$="-add"]
+) {
+  font-size: 14px;
 }
 
-.owner-content table th,
-.owner-content table td {
-  font-size: 14px !important;
+.owner-content :where(table th, table td) {
+  font-size: 14px;
 }
 
 .owner-content [class*="table-scroll"] {
   max-height: min(60vh, 560px);
-  overflow: auto;
+  overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: #9aa8be #edf1f7;
   scrollbar-width: thin;

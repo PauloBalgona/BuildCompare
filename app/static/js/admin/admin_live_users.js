@@ -8,6 +8,10 @@ document.addEventListener("DOMContentLoaded", () => {
   let socketConnected = false;
   let pendingRefresh = false;
   let updateNoticeTimer;
+  let navigationInProgress = false;
+  const loadedPageScripts = new Set(
+    Array.from(document.querySelectorAll("script[src]"), (script) => script.src)
+  );
 
   function setLiveStatus(message, hasError = false) {
     const status = document.querySelector("[data-admin-live-status]");
@@ -44,10 +48,176 @@ document.addEventListener("DOMContentLoaded", () => {
     }, 5000);
   }
 
+  function pageStyles(documentToRead, baseUrl) {
+    return Array.from(
+      documentToRead.querySelectorAll('link[rel="stylesheet"][href]'),
+      (link) => new URL(link.getAttribute("href"), baseUrl)
+    ).filter(
+      (url) =>
+        url.origin === window.location.origin &&
+        url.pathname.startsWith("/static/css/") &&
+        !url.pathname.endsWith("/adminbase.css")
+    );
+  }
+
+  async function syncPageStyles(nextDocument, baseUrl) {
+    const desiredStyles = pageStyles(nextDocument, baseUrl);
+    const desiredUrls = new Set(desiredStyles.map((url) => url.href));
+    const currentStyles = Array.from(
+      document.querySelectorAll('link[rel="stylesheet"][href]')
+    ).filter((link) => {
+      const url = new URL(link.href);
+      return (
+        url.origin === window.location.origin &&
+        url.pathname.startsWith("/static/css/") &&
+        !url.pathname.endsWith("/adminbase.css")
+      );
+    });
+
+    for (const styleUrl of desiredStyles) {
+      if (currentStyles.some((link) => link.href === styleUrl.href)) continue;
+      await new Promise((resolve, reject) => {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = styleUrl.href;
+        link.onload = resolve;
+        link.onerror = () => {
+          link.remove();
+          reject(new Error(`Could not load page stylesheet: ${styleUrl.pathname}`));
+        };
+        document.head.append(link);
+      });
+    }
+
+    currentStyles.forEach((link) => {
+      if (!desiredUrls.has(link.href)) link.remove();
+    });
+  }
+
+  function pageScripts(documentToRead, baseUrl) {
+    const sharedScripts = new Set(["admin_live_users.js"]);
+    return Array.from(
+      documentToRead.querySelectorAll("script[src]"),
+      (script) => new URL(script.getAttribute("src"), baseUrl)
+    ).filter(
+      (url) =>
+        (url.origin === window.location.origin &&
+          url.pathname.startsWith("/static/js/") &&
+          !sharedScripts.has(url.pathname.split("/").pop())) ||
+        (url.origin === "https://cdn.jsdelivr.net" &&
+          url.pathname === "/npm/chart.js@4.4.3/dist/chart.umd.min.js")
+    );
+  }
+
+  async function loadPageScripts(nextDocument, baseUrl) {
+    for (const scriptUrl of pageScripts(nextDocument, baseUrl)) {
+      if (loadedPageScripts.has(scriptUrl.href)) continue;
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = scriptUrl.href;
+        script.async = false;
+        script.onload = () => {
+          loadedPageScripts.add(scriptUrl.href);
+          resolve();
+        };
+        script.onerror = () => {
+          script.remove();
+          reject(new Error(`Could not load page script: ${scriptUrl.pathname}`));
+        };
+        document.body.append(script);
+      });
+    }
+  }
+
+  function syncAdminShell(nextDocument) {
+    const nextLinks = Array.from(nextDocument.querySelectorAll(".admin-nav-item[href]"));
+    document.querySelectorAll(".admin-sidebar .admin-nav-item[href]").forEach((link) => {
+      const nextLink = nextLinks.find(
+        (candidate) => candidate.getAttribute("href") === link.getAttribute("href")
+      );
+      const isActive = Boolean(nextLink?.classList.contains("is-active"));
+      link.classList.toggle("is-active", isActive);
+
+      const nextBadge = nextLink?.querySelector(".admin-nav-badge");
+      const currentBadge = link.querySelector(".admin-nav-badge");
+      if (nextBadge && currentBadge) currentBadge.textContent = nextBadge.textContent;
+      else if (nextBadge) link.append(nextBadge.cloneNode(true));
+      else currentBadge?.remove();
+    });
+
+    const nextSearch = nextDocument.querySelector(".admin-search-form");
+    const currentSearch = document.querySelector(".admin-search-form");
+    if (nextSearch && currentSearch) {
+      currentSearch.action = nextSearch.action;
+      const nextInput = nextSearch.querySelector("input");
+      const currentInput = currentSearch.querySelector("input");
+      if (nextInput && currentInput) {
+        currentInput.name = nextInput.name;
+        currentInput.value = nextInput.value;
+        currentInput.placeholder = nextInput.placeholder;
+      }
+    }
+  }
+
+  async function loadAdminPage(targetUrl, { updateHistory = true } = {}) {
+    if (refreshInProgress || navigationInProgress) {
+      window.location.assign(targetUrl);
+      return;
+    }
+
+    navigationInProgress = true;
+    const currentMain = mainContent();
+    currentMain?.setAttribute("aria-busy", "true");
+    try {
+      const url = new URL(targetUrl, window.location.href);
+      if (url.origin !== window.location.origin) {
+        throw new Error("Admin navigation must stay on the current site.");
+      }
+
+      const response = await fetch(url.href, {
+        cache: "no-store",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      if (response.redirected) {
+        window.location.assign(response.url);
+        return;
+      }
+      if (!response.ok) throw new Error("Could not load the selected admin page.");
+
+      const responseUrl = response.url || url.href;
+      const nextDocument = new DOMParser().parseFromString(
+        await response.text(),
+        "text/html"
+      );
+      const nextMain = nextDocument.querySelector(".admin-content");
+      if (!currentMain || !nextMain) {
+        throw new Error("The selected admin page is incomplete.");
+      }
+
+      await syncPageStyles(nextDocument, responseUrl);
+      document.dispatchEvent(new Event("admin:before-content-update"));
+      currentMain.replaceWith(nextMain);
+      nextMain.scrollTop = 0;
+      document.title = nextDocument.title;
+      syncAdminShell(nextDocument);
+      if (updateHistory) window.history.pushState({}, "", url.href);
+      latestUpdatedAt = nextMain.dataset.userVersion || "";
+      latestUserId = Number(nextMain.dataset.userId || 0);
+      await loadPageScripts(nextDocument, responseUrl);
+      if (window.lucide) window.lucide.createIcons();
+      document.dispatchEvent(new Event("admin:content-updated"));
+    } finally {
+      mainContent()?.removeAttribute("aria-busy");
+      navigationInProgress = false;
+      if (pendingRefresh) window.setTimeout(checkForUpdates, 0);
+    }
+  }
+
   async function refreshPage(targetUrl = window.location.href, pushHistory = false) {
     const currentMain = mainContent();
     if (
       refreshInProgress ||
+      navigationInProgress ||
       !currentMain ||
       hasUnsavedFormChanges(currentMain) ||
       Array.from(currentMain.querySelectorAll('[role="dialog"]')).some(
@@ -111,6 +281,7 @@ document.addEventListener("DOMContentLoaded", () => {
       currentMain.replaceWith(nextMain);
       nextMain.scrollTop = scrollTop;
       document.title = nextDocument.title;
+      syncAdminShell(nextDocument);
 
       preservedFields.forEach((field) => {
         const selector = field.id
@@ -131,6 +302,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       latestUpdatedAt = nextMain.dataset.userVersion || "";
       latestUserId = Number(nextMain.dataset.userId || 0);
+      if (window.lucide) window.lucide.createIcons();
       document.dispatchEvent(new Event("admin:content-updated"));
       showWorkspaceUpdatedNotice();
       return true;
@@ -142,8 +314,44 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   window.adminLiveRefreshPage = refreshPage;
+  document.addEventListener("click", (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const link = target.closest(".admin-sidebar a[href], .admin-dropdown-menu a[href]");
+    if (
+      !link ||
+      link.target ||
+      link.hasAttribute("download") ||
+      link.getAttribute("href") === "#" ||
+      new URL(link.href).origin !== window.location.origin
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (link.href === window.location.href) return;
+    document.getElementById("adminSidebar")?.classList.remove("is-open");
+    document.getElementById("sidebarBackdrop")?.classList.add("is-hidden");
+    loadAdminPage(link.href).catch((error) => {
+      console.error(error);
+      window.location.assign(link.href);
+    });
+  });
+
   window.addEventListener("popstate", () => {
-    refreshPage(window.location.href).catch(console.error);
+    loadAdminPage(window.location.href, { updateHistory: false }).catch((error) => {
+      console.error(error);
+      window.location.reload();
+    });
   });
 
   async function checkForUpdates() {

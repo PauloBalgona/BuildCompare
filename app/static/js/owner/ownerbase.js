@@ -30,21 +30,22 @@
         notes: "Add any relevant notes",
       };
 
-      document.querySelectorAll(".owner-shell input, .owner-shell textarea").forEach((field) => {
-        if (field.placeholder || field.type === "hidden" || field.type === "file") return;
-        const key = field.name || field.id || "";
-        const placeholder = placeholders[key];
-        if (placeholder) field.placeholder = placeholder;
-      });
+      const initializeOwnerFields = () => {
+        document.querySelectorAll(".owner-shell input, .owner-shell textarea").forEach((field) => {
+          if (field.placeholder || field.type === "hidden" || field.type === "file") return;
+          const key = field.name || field.id || "";
+          const placeholder = placeholders[key];
+          if (placeholder) field.placeholder = placeholder;
+        });
 
-      document.querySelectorAll('input[name="stock_quantity"], input[name="low_stock_threshold"]').forEach((field) => {
-        field.setAttribute("max", "2147483647");
-      });
+        document.querySelectorAll('input[name="stock_quantity"], input[name="low_stock_threshold"]').forEach((field) => {
+          field.setAttribute("max", "2147483647");
+        });
+      };
+
+      initializeOwnerFields();
+      document.addEventListener("staff:content-updated", initializeOwnerFields);
     })();
-
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) window.location.reload();
-    });
 
     function toggleOwnerSidebar(forceOpen) {
       const sidebar = document.getElementById('ownerSidebar');

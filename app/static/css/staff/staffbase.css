@@ -57,17 +57,12 @@ body.staff-body {
   text-decoration: none;
 }
 
-.staff-brand-mark {
-  display: grid;
+.staff-brand-logo {
+  display: block;
   width: 36px;
   height: 36px;
   flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid #6e7c91;
-  border-radius: 4px;
-  color: #f5f7fb;
-  font-size: 12px;
-  font-weight: 750;
+  object-fit: contain;
 }
 
 .staff-brand > span:last-child {
