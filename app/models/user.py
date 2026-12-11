@@ -43,6 +43,12 @@ class User(UserMixin, db.Model):
         server_default="0",
         nullable=False,
     )
+    team_permissions = db.Column(
+        db.JSON,
+        nullable=False,
+        default=dict,
+        server_default=db.text("'{}'"),
+    )
 
     role = db.Column(db.String(32), default=UserRole.CUSTOMER.value, nullable=False, index=True)
     account_status = db.Column(

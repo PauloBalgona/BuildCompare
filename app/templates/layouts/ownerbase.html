@@ -22,10 +22,12 @@
     {% set owner_deliveries_page = request.endpoint in ['owner.deliveries', 'owner.delivery_create', 'owner.delivery_edit', 'owner.delivery_view'] %}
     {% set owner_reports_page = request.endpoint in ['owner.reports', 'owner.report_export'] %}
     {% set owner_store_details_page = request.endpoint in ['owner.store_details', 'owner.store_details_edit'] %}
-    {% set active_owner_section = 'products' if owner_products_page else 'category' if owner_category_page else 'prices' if owner_prices_page else 'inventory' if owner_inventory_page else 'quotations' if owner_quotations_page else 'orders' if owner_orders_page else 'payments' if owner_payments_page else 'walk-in-sales' if owner_walk_in_sales_page else 'deliveries' if owner_deliveries_page else 'reports' if owner_reports_page else 'store-details' if owner_store_details_page else request.args.get('section', 'overview') %}
+    {% set owner_team_member = current_user.role in ['staff', 'delivery'] %}
+    {% set owner_team_page = request.endpoint in ['owner.team_access', 'owner.team_member_manage', 'owner.team_member_resend_invite'] %}
+    {% set active_owner_section = 'team-workspace' if request.endpoint == 'owner.team_workspace' else 'team-access' if owner_team_page else 'products' if owner_products_page else 'category' if owner_category_page else 'prices' if owner_prices_page else 'inventory' if owner_inventory_page else 'quotations' if owner_quotations_page else 'orders' if owner_orders_page else 'payments' if owner_payments_page else 'walk-in-sales' if owner_walk_in_sales_page else 'deliveries' if owner_deliveries_page else 'reports' if owner_reports_page else 'store-details' if owner_store_details_page else request.args.get('section', 'overview') %}
     <aside id="ownerSidebar" class="owner-sidebar">
       <div class="owner-brand">
-        <a href="{{ url_for('owner.dashboard') }}" class="owner-brand-link">
+        <a href="{{ url_for('owner.team_workspace') if owner_team_member else url_for('owner.dashboard') }}" class="owner-brand-link">
           <img
             src="{{ url_for('static', filename='images/bc-logo.png') }}"
             alt="BuildCompare"
@@ -33,12 +35,17 @@
           />
           <span>BuildCompare</span>
         </a>
-        <span class="owner-brand-subtitle">Hardware · Store owner</span>
+        <span class="owner-brand-subtitle">{{ "Hardware · Delivery driver" if current_user.role == "delivery" else "Hardware · Staff" if current_user.role == "staff" else "Hardware · Store owner" }}</span>
       </div>
 
       <div class="owner-nav-meta">Your workspace</div>
 
       <nav class="owner-nav" aria-label="Owner workspace">
+        {% if owner_team_member %}
+        <a href="{{ url_for('owner.team_workspace') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'team-workspace' else '' }}" {% if active_owner_section == 'team-workspace' %}aria-current="page"{% endif %}>
+          <i data-lucide="{{ 'truck' if current_user.role == 'delivery' else 'users' }}"></i><span>My workspace</span>
+        </a>
+        {% else %}
         <a href="{{ url_for('owner.dashboard', section='overview') }}#overview" class="owner-nav-item {{ 'is-active' if active_owner_section == 'overview' else '' }}" {% if active_owner_section == 'overview' %}aria-current="page"{% endif %}>
           <i data-lucide="layout-dashboard"></i><span>Overview</span>
         </a>
@@ -77,12 +84,13 @@
         <a href="{{ url_for('owner.store_details') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'store-details' else '' }}" {% if active_owner_section == 'store-details' %}aria-current="page"{% endif %}>
           <i data-lucide="store"></i><span>Store details</span>
         </a>
-        <a href="{{ url_for('owner.dashboard', section='team') }}#team" class="owner-nav-item {{ 'is-active' if active_owner_section == 'team' else '' }}" {% if active_owner_section == 'team' %}aria-current="page"{% endif %}>
+        <a href="{{ url_for('owner.team_access') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'team-access' else '' }}" {% if active_owner_section == 'team-access' %}aria-current="page"{% endif %}>
           <i data-lucide="users"></i><span>Team &amp; access</span>
         </a>
         <a href="{{ url_for('owner.dashboard', section='account-settings') }}#store-details" class="owner-nav-item {{ 'is-active' if active_owner_section == 'account-settings' else '' }}" {% if active_owner_section == 'account-settings' %}aria-current="page"{% endif %}>
           <i data-lucide="user-round"></i><span>Account settings</span>
         </a>
+        {% endif %}
       </nav>
 
       <div class="owner-sidebar-footer">
@@ -91,7 +99,7 @@
           <span>Visit the owner help center</span>
         </div>
         <div class="owner-access">
-          <span>Owner access</span>
+          <span>{{ "Team member access" if owner_team_member else "Owner access" }}</span>
           <form method="POST" action="{{ url_for('auth.logout') }}" class="owner-logout-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="owner-logout-link">Log out</button>
@@ -106,16 +114,18 @@
           <button type="button" class="owner-icon-btn owner-mobile-toggle" onclick="toggleOwnerSidebar(true)" aria-label="Open sidebar">
             <i data-lucide="menu"></i>
           </button>
-          <form action="{{ url_for('owner.products') if owner_products_page else url_for('owner.prices') if owner_prices_page else url_for('owner.inventory') if owner_inventory_page else url_for('owner.quotations') if owner_quotations_page else url_for('owner.orders') if owner_orders_page else url_for('owner.payments') if owner_payments_page else url_for('owner.walk_in_sales') if owner_walk_in_sales_page else url_for('owner.deliveries') if owner_deliveries_page else url_for('owner.reports') if owner_reports_page else url_for('owner.dashboard') }}" method="get" class="owner-search-form" role="search">
+          {% if current_user.role != 'delivery' %}
+          <form action="{{ url_for('owner.team_access') if owner_team_page else url_for('owner.products') if owner_products_page else url_for('owner.inventory') if owner_inventory_page else url_for('owner.quotations') if owner_quotations_page else url_for('owner.orders') if owner_orders_page else url_for('owner.walk_in_sales') if owner_walk_in_sales_page else url_for('owner.prices') if owner_prices_page else url_for('owner.payments') if owner_payments_page else url_for('owner.deliveries') if owner_deliveries_page else url_for('owner.reports') if owner_reports_page else url_for('owner.products') if current_user.role == 'staff' else url_for('owner.dashboard') }}" method="get" class="owner-search-form" role="search">
             <i data-lucide="search"></i>
             <input
               type="search"
               name="q"
               value="{{ search_term|default('') }}"
-              placeholder="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search deliveries, orders or customers' if owner_deliveries_page else 'Search report products' if owner_reports_page else 'Search recent orders' }}"
-              aria-label="{{ 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search deliveries, orders or customers' if owner_deliveries_page else 'Search report products' if owner_reports_page else 'Search recent orders' }}"
+              placeholder="{{ 'Search team members' if owner_team_page else 'Search products, SKU or brand' if owner_products_page else 'Search products by name or SKU' if owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search deliveries, orders or customers' if owner_deliveries_page else 'Search report products' if owner_reports_page else 'Search products by name or SKU' if current_user.role == 'staff' else 'Search recent orders' }}"
+              aria-label="{{ 'Search team members' if owner_team_page else 'Search products by name or SKU' if current_user.role == 'staff' or owner_prices_page or owner_inventory_page or owner_walk_in_sales_page else 'Search products, SKU or brand' if owner_products_page else 'Search quotations or customers' if owner_quotations_page else 'Search orders or customers' if owner_orders_page else 'Search products, orders or transactions' if owner_payments_page else 'Search deliveries, orders or customers' if owner_deliveries_page else 'Search report products' if owner_reports_page else 'Search recent orders' }}"
             />
           </form>
+            {% endif %}
         </div>
 
         <div class="owner-topbar-right">
@@ -124,12 +134,12 @@
           {% elif current_user.store_location %}
             <span class="owner-location"><i data-lucide="map-pin"></i>{{ current_user.store_location }}</span>
           {% endif %}
-          <span class="owner-workspace-label">Owner workspace</span>
+          <span class="owner-workspace-label">{{ "Team workspace" if owner_team_member else "Owner workspace" }}</span>
           <div class="owner-profile">
             <span class="owner-avatar">{{ current_user.first_name[:1]|upper }}{{ current_user.last_name[:1]|upper }}</span>
             <span class="owner-profile-meta">
               <strong>{{ current_user.full_name }}</strong>
-              <small>Store owner</small>
+              <small>{{ "Delivery driver" if current_user.role == "delivery" else "Staff" if current_user.role == "staff" else "Store owner" }}</small>
             </span>
           </div>
         </div>

@@ -1,0 +1,138 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Team &amp; access{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_team_access.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-team-page">
+  <header class="owner-team-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Team &amp; access</p>
+      <h1>Team &amp; access</h1>
+      <p class="owner-page-description">Create and manage your staff and delivery-driver accounts.</p>
+    </div>
+    <a class="owner-team-primary-button" href="{{ url_for('owner.team_access', filter=active_filter, q=search_term or none, create=1) }}">
+      <i data-lucide="user-plus"></i><span>Create account</span>
+    </a>
+  </header>
+
+  <nav class="owner-team-tabs" aria-label="Team account filters">
+    <a class="{{ 'is-active' if active_filter == 'all' else '' }}" href="{{ url_for('owner.team_access', filter='all', q=search_term or none) }}">All accounts <span>{{ counts.all }}</span></a>
+    <a class="{{ 'is-active' if active_filter == 'staff' else '' }}" href="{{ url_for('owner.team_access', filter='staff', q=search_term or none) }}">Staff <span>{{ counts.staff }}</span></a>
+    <a class="{{ 'is-active' if active_filter == 'delivery' else '' }}" href="{{ url_for('owner.team_access', filter='delivery', q=search_term or none) }}">Delivery drivers <span>{{ counts.delivery }}</span></a>
+    <a class="{{ 'is-active' if active_filter == 'invited' else '' }}" href="{{ url_for('owner.team_access', filter='invited', q=search_term or none) }}">Invited <span>{{ counts.invited }}</span></a>
+  </nav>
+
+  <aside class="owner-team-owner-note">
+    <strong>You manage who has access to your store.</strong>
+    <span>Only the store owner can create team accounts or change their roles. Invited users must accept their email invitation before signing in.</span>
+  </aside>
+
+  <section class="owner-team-card" aria-labelledby="ownerTeamTableTitle">
+    <div class="owner-team-card-heading">
+      <div>
+        <h2 id="ownerTeamTableTitle">Your team</h2>
+        <p>{{ counts.all }} accounts &middot; {{ counts.active }} active &middot; {{ counts.invited }} invitation{{ '' if counts.invited == 1 else 's' }} pending</p>
+      </div>
+    </div>
+    {% if accounts %}
+      <div class="owner-team-table-scroll">
+        <table class="owner-team-table">
+          <thead>
+            <tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Action</th></tr>
+          </thead>
+          <tbody>
+            {% for row in accounts %}
+              <tr>
+                <td>
+                  <strong>{{ row.user.full_name }}</strong>
+                  <small>{{ row.user.email }}</small>
+                </td>
+                <td>{{ "Store owner" if row.is_owner else "Staff" if row.user.role == "staff" else "Delivery driver" }}</td>
+                <td><span class="owner-team-status is-{{ row.status|lower }}">{{ row.status }}</span></td>
+                <td>
+                  {% if row.is_owner %}
+                    <span class="owner-team-you">You</span>
+                  {% elif row.status == "Invited" %}
+                    <div class="owner-team-row-actions">
+                      <a href="{{ url_for('owner.team_member_manage', member_id=row.user.id) }}">Manage</a>
+                      <form method="post" action="{{ url_for('owner.team_member_resend_invite', member_id=row.user.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                        <button type="submit">Resend invite</button>
+                      </form>
+                    </div>
+                  {% else %}
+                    <a href="{{ url_for('owner.team_member_manage', member_id=row.user.id) }}">Manage</a>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="owner-team-empty">
+        <i data-lucide="users"></i>
+        <strong>{% if search_term %}No team accounts match your search{% else %}No accounts in this view yet{% endif %}</strong>
+        <p>{% if search_term %}Try a different name, email, or role.{% else %}Create a staff or delivery-driver account to get started.{% endif %}</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="owner-team-card owner-team-access-card" aria-labelledby="ownerTeamRolesTitle">
+    <div class="owner-team-card-heading">
+      <div>
+        <h2 id="ownerTeamRolesTitle">Access that fits each role</h2>
+        <p>Team members can sign in after accepting their invitation.</p>
+      </div>
+    </div>
+    <dl class="owner-team-role-list">
+      <div><dt>Staff</dt><dd>Products, inventory, quotations, orders and walk-in sales.</dd></div>
+      <div><dt>Delivery driver</dt><dd>Assigned deliveries, delivery status and COD collection.</dd></div>
+    </dl>
+    <p class="owner-team-owner-only">Account creation, role changes and business reports remain owner-only.</p>
+  </section>
+</div>
+
+<dialog id="ownerTeamInviteDialog" class="owner-team-dialog" data-open="{{ 'true' if create_open else 'false' }}" aria-labelledby="ownerTeamInviteTitle">
+  <form method="post" action="{{ url_for('owner.team_access', filter=active_filter, q=search_term or none) }}" class="owner-team-invite-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="owner-team-dialog-heading">
+      <div><h2 id="ownerTeamInviteTitle">Create team account</h2><p>An invitation email will let them set their own password.</p></div>
+      <a href="{{ url_for('owner.team_access', filter=active_filter, q=search_term or none) }}" aria-label="Close dialog"><i data-lucide="x"></i></a>
+    </div>
+    {% if form_errors %}
+      <div class="owner-team-errors" role="alert">
+        <strong>Please review the following:</strong>
+        <ul>{% for error in form_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+    <div class="owner-team-form-grid">
+      <label><span>First name <b>*</b></span><input name="first_name" maxlength="100" value="{{ invite_values.first_name }}" placeholder="e.g. Ana" required /></label>
+      <label><span>Last name <b>*</b></span><input name="last_name" maxlength="100" value="{{ invite_values.last_name }}" placeholder="e.g. Reyes" required /></label>
+      <label class="is-wide"><span>Email address <b>*</b></span><input type="email" name="email" maxlength="255" value="{{ invite_values.email }}" placeholder="name@example.com" required /></label>
+      <label><span>Mobile number</span><input type="tel" name="phone" maxlength="30" value="{{ invite_values.phone }}" placeholder="e.g. 0917 123 4567" /></label>
+      <label><span>Role <b>*</b></span>
+        <select name="role" required>
+          <option value="staff" {{ 'selected' if invite_values.role == 'staff' else '' }}>Staff</option>
+          <option value="delivery" {{ 'selected' if invite_values.role == 'delivery' else '' }}>Delivery driver</option>
+        </select>
+      </label>
+    </div>
+    <div class="owner-team-dialog-actions">
+      <a href="{{ url_for('owner.team_access', filter=active_filter, q=search_term or none) }}">Cancel</a>
+      <button type="submit">Send invitation</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    const inviteDialog = document.getElementById("ownerTeamInviteDialog");
+    if (inviteDialog?.dataset.open === "true") inviteDialog.showModal();
+  </script>
+{% endblock %}

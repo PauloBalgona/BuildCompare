@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <body style="font-family: Arial, sans-serif; color: #253453; line-height: 1.6;">
+    <h2>Join {{ store_name }} on BuildCompare</h2>
+    <p>Hi {{ user.first_name }},</p>
+    <p>
+      {{ owner.full_name }} invited you to join <strong>{{ store_name }}</strong>
+      as a {{ role_label }}.
+    </p>
+    <p>
+      <a href="{{ invite_link }}" style="display: inline-block; padding: 11px 18px; border-radius: 6px; background: #5140ee; color: #fff; text-decoration: none; font-weight: 600;">
+        Accept invitation
+      </a>
+    </p>
+    <p>This link expires in 7 days and can only be used once.</p>
+    <p>If you were not expecting this invitation, you can ignore this message.</p>
+  </body>
+</html>
