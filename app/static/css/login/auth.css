@@ -209,24 +209,34 @@
 
 /*Register Page */
 
-@media (min-width: 992px) {
- 
+@media (min-width: 768px) {
+  .bc-auth-wrapper > .row > .bc-auth-sidebar {
+    flex: 0 0 41.666667%;
+    width: 41.666667%;
+  }
+
+  .bc-auth-wrapper > .row > .bc-auth-main {
+    flex: 0 0 58.333333%;
+    width: 58.333333%;
+  }
+
   .bc-register-layout {
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
   }
 
-  
   .bc-register-sidebar-fixed {
     position: sticky;
     top: 0;
     height: 100vh;
+    height: 100dvh;
     overflow-y: auto;
   }
 
-  
   .bc-register-right-scroll {
     height: 100vh;
+    height: 100dvh;
     overflow-y: auto;
   }
 }
@@ -336,14 +346,14 @@ body {
   border-color: #4338ca;
 }
 
-@media (min-width: 992px) {
+@media (min-width: 768px) {
   .bc-auth-sidebar {
     min-height: 100vh;
     min-height: 100dvh;
   }
 }
 
-@media (max-width: 991px) {
+@media (max-width: 767px) {
   .bc-auth-wrapper > .row {
     min-height: 100dvh;
   }

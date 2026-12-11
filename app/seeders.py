@@ -6,6 +6,7 @@ from flask import Flask, current_app
 
 from app.extensions import db
 from app.models.user import AccountStatus, User, UserRole
+from app.utils.password_validation import validate_strong_password
 
 DEMO_USERS = (
     {
@@ -42,9 +43,7 @@ def register_seed_commands(app: Flask) -> None:
                 "Set DEMO_SEED_PASSWORD to a strong password before seeding."
             )
 
-        from app.routes.auth import _validate_strong_password
-
-        password_error = _validate_strong_password(password)
+        password_error = validate_strong_password(password)
         if password_error:
             raise click.ClickException(password_error)
 

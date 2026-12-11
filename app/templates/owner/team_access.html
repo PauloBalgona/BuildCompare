@@ -3,7 +3,7 @@
 {% block title %}Team &amp; access{% endblock %}
 
 {% block extra_head %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_team_access.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/team_access.css') }}" />
 {% endblock %}
 
 {% block content %}
@@ -131,8 +131,5 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script>
-    const inviteDialog = document.getElementById("ownerTeamInviteDialog");
-    if (inviteDialog?.dataset.open === "true") inviteDialog.showModal();
-  </script>
+  <script src="{{ url_for('static', filename='js/owner/team_access.js') }}" defer></script>
 {% endblock %}

@@ -240,6 +240,24 @@ def test_prepare_quotation_is_owner_scoped_and_prefills_request(app, client):
     assert client.get(f"/owner/quotations/{foreign_id}/prepare").status_code == 404
 
 
+def test_new_quotation_lists_customers_with_existing_owner_quotations(app, client):
+    with app.app_context():
+        owner = _create_owner("quotation-new-owner@example.com")
+        customer = _create_customer("quotation-new-customer@example.com")
+        quotation = _create_quotation(owner.id, "Q-NEW-CUSTOMER", "Mia Ramos", "sent")
+        quotation.customer_id = customer.id
+        owner_id = owner.id
+        customer_id = customer.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    response = client.get("/owner/quotations/new")
+
+    assert response.status_code == 200
+    assert f'value="{customer_id}"'.encode() in response.data
+    assert b"Mia Ramos" in response.data
+
+
 def test_draft_quotation_uses_edit_labels_and_update_action(app, client):
     with app.app_context():
         owner = _create_owner("quotation-edit-owner@example.com")

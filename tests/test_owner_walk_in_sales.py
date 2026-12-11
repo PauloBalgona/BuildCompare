@@ -2,7 +2,7 @@ from decimal import Decimal
 from urllib.parse import parse_qs, urlparse
 
 from app.extensions import db
-from app.models.catalog import StockMovement
+from app.models.catalog import MeasurementUnit, StockMovement
 from app.models.commerce import WalkInSale, WalkInSaleItem
 from app.models.product import Product
 from app.models.user import AccountStatus, User, UserRole
@@ -77,6 +77,199 @@ def test_walk_in_sales_lists_only_available_products_for_owner(app, client):
     assert search_response.status_code == 200
     assert b"Portland cement" in search_response.data
     assert b"Other owner's product" not in search_response.data
+
+
+def test_walk_in_sales_hides_zero_measurement_abbreviation(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("walk-in-zero-unit-owner@example.com")
+        unit = MeasurementUnit(
+            unit_name="Zero abbreviation unit",
+            abbreviation="0",
+            measurement_type="count",
+        )
+        db.session.add(unit)
+        db.session.flush()
+        product = _create_product(owner.id, "ZERO-UNIT", "Test product", 2)
+        product.measurement_unit_id = unit.unit_id
+        owner_id = owner.id
+        product_id = product.product_id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    token = csrf_token_for(client)
+    products_response = client.get("/owner/walk-in-sales")
+    assert products_response.status_code == 200
+    assert b"per 0" not in products_response.data
+    assert b"<td>2 0</td>" not in products_response.data
+
+    add_response = client.post(
+        "/owner/walk-in-sales",
+        data={
+            "csrf_token": token,
+            "action": "add_item",
+            "product_id": str(product_id),
+        },
+    )
+    sale_id = _sale_id_from_location(add_response.location)
+    cart_response = client.get(f"/owner/walk-in-sales?sale_id={sale_id}")
+    assert cart_response.status_code == 200
+    assert b"per 0" not in cart_response.data
+
+    complete_response = client.post(
+        "/owner/walk-in-sales",
+        data={
+            "csrf_token": token,
+            "action": "complete",
+            "sale_id": str(sale_id),
+            "payment_method": "cash",
+            "amount_received": "100.00",
+        },
+    )
+    assert complete_response.status_code == 302
+    receipt_response = client.get(f"/owner/walk-in-sales?sale_id={sale_id}")
+    assert receipt_response.status_code == 200
+    assert b"<td>1 0</td>" not in receipt_response.data
+
+
+def test_walk_in_quantity_can_increase_up_to_available_stock(app, client, csrf_token_for):
+    with app.app_context():
+        owner = _create_owner("walk-in-quantity-owner@example.com")
+        product = _create_product(owner.id, "CEM-998", "Cement", 998, "500.00")
+        owner_id = owner.id
+        product_id = product.product_id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    token = csrf_token_for(client)
+    sale_id = None
+    for _ in range(3):
+        data = {
+            "csrf_token": token,
+            "action": "add_item",
+            "product_id": str(product_id),
+        }
+        if sale_id is not None:
+            data["sale_id"] = str(sale_id)
+        response = client.post("/owner/walk-in-sales", data=data)
+        assert response.status_code == 302
+        sale_id = _sale_id_from_location(response.location)
+
+    with app.app_context():
+        item_id = db.session.scalar(
+            db.select(WalkInSaleItem.sale_item_id).where(
+                WalkInSaleItem.sale_id == sale_id
+            )
+        )
+
+    update_response = client.post(
+        "/owner/walk-in-sales",
+        data={
+            "csrf_token": token,
+            "action": "update_quantity",
+            "sale_id": str(sale_id),
+            "item_id": str(item_id),
+            "quantity": "998",
+        },
+    )
+    assert update_response.status_code == 302
+    cart_response = client.get(f"/owner/walk-in-sales?sale_id={sale_id}")
+
+    assert b'value="998" min="1" max="998"' in cart_response.data
+    assert f'data-item-id="{item_id}"'.encode() in cart_response.data
+    assert b"998 available" in cart_response.data
+    assert b"per unit" in cart_response.data
+    assert b"Save" in cart_response.data
+    assert b"\xe2\x82\xb1499,000.00" in cart_response.data
+    with app.app_context():
+        product = db.session.get(Product, product_id)
+        sale = db.session.get(WalkInSale, sale_id)
+        item = db.session.scalar(
+            db.select(WalkInSaleItem).where(WalkInSaleItem.sale_id == sale_id)
+        )
+        assert product.stock_quantity == 998
+        assert sale.total_amount == Decimal("499000.00")
+        assert item.quantity == 998
+
+
+def test_walk_in_checkout_uses_current_quantity_and_enforces_stock(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("walk-in-current-quantity-owner@example.com")
+        product = _create_product(owner.id, "CEM-CHECKOUT", "Cement", 5, "100.00")
+        owner_id = owner.id
+        product_id = product.product_id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    token = csrf_token_for(client)
+    add_response = client.post(
+        "/owner/walk-in-sales",
+        data={
+            "csrf_token": token,
+            "action": "add_item",
+            "product_id": str(product_id),
+        },
+    )
+    sale_id = _sale_id_from_location(add_response.location)
+
+    with app.app_context():
+        item_id = db.session.scalar(
+            db.select(WalkInSaleItem.sale_item_id).where(
+                WalkInSaleItem.sale_id == sale_id
+            )
+        )
+
+    for quantity in ("0", "6"):
+        invalid_response = client.post(
+            "/owner/walk-in-sales",
+            data={
+                "csrf_token": token,
+                "action": "complete",
+                "sale_id": str(sale_id),
+                "payment_method": "cash",
+                "amount_received": "500.00",
+                "cart_item_id": str(item_id),
+                "cart_quantity": quantity,
+            },
+        )
+        assert invalid_response.status_code == 302
+        with app.app_context():
+            sale = db.session.get(WalkInSale, sale_id)
+            product = db.session.get(Product, product_id)
+            item = db.session.get(WalkInSaleItem, item_id)
+            assert sale.status == "unsaved"
+            assert product.stock_quantity == 5
+            assert item.quantity == 1
+
+    complete_response = client.post(
+        "/owner/walk-in-sales",
+        data={
+            "csrf_token": token,
+            "action": "complete",
+            "sale_id": str(sale_id),
+            "payment_method": "cash",
+            "amount_received": "500.00",
+            "cart_item_id": str(item_id),
+            "cart_quantity": "5",
+        },
+    )
+    assert complete_response.status_code == 302
+
+    with app.app_context():
+        sale = db.session.get(WalkInSale, sale_id)
+        product = db.session.get(Product, product_id)
+        item = db.session.get(WalkInSaleItem, item_id)
+        assert sale.status == "completed"
+        assert sale.total_amount == Decimal("500.00")
+        assert item.quantity == 5
+        assert product.stock_quantity == 0
 
 
 def test_walk_in_checkout_records_sale_and_deducts_stock_on_completion(
@@ -168,6 +361,10 @@ def test_walk_in_checkout_records_sale_and_deducts_stock_on_completion(
     assert b"Sale completed" in receipt_response.data
     assert b"Print receipt" in receipt_response.data
     assert b"Mia Ramos" in receipt_response.data
+    reloaded_receipt_response = client.get(f"/owner/walk-in-sales?sale_id={sale_id}")
+    assert reloaded_receipt_response.status_code == 200
+    assert b"Receipt" in reloaded_receipt_response.data
+    assert b"Mia Ramos" in reloaded_receipt_response.data
 
     with app.app_context():
         sale = db.session.get(WalkInSale, sale_id)

@@ -1,0 +1,113 @@
+{% extends "layouts/staffbase.html" %}
+
+{% block title %}My account{% endblock %}
+
+{% block content %}
+<section class="staff-account-page">
+  <header class="staff-dashboard-heading staff-account-heading">
+    <div>
+      <p class="staff-dashboard-eyebrow">Store staff / My account</p>
+      <h1>My account</h1>
+      <p>Manage your profile and password. Your store owner manages your role and access.</p>
+    </div>
+    <button class="staff-account-submit" type="submit" form="staffAccountForm">Update account</button>
+  </header>
+
+  {% if errors %}
+    <div class="staff-account-errors" role="alert">
+      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" class="staff-account-form" id="staffAccountForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="staff-account-layout">
+      <div class="staff-account-main">
+        <section class="staff-account-panel">
+          <div class="staff-account-panel-heading">
+            <h2>Profile details</h2>
+            <span class="staff-account-status">Active account</span>
+          </div>
+
+          <div class="staff-account-fields">
+            <label>
+              <span>Full name</span>
+              <span class="staff-account-name-inputs">
+                <input type="text" name="first_name" value="{{ form_values.first_name }}" maxlength="100" autocomplete="given-name" aria-label="First name" required />
+                <input type="text" name="last_name" value="{{ form_values.last_name }}" maxlength="100" autocomplete="family-name" aria-label="Last name" required />
+              </span>
+            </label>
+            <label>
+              <span>Email address</span>
+              <input type="email" value="{{ current_user.email }}" readonly aria-label="Email address" />
+            </label>
+            <label>
+              <span>Phone number</span>
+              <input type="tel" name="phone" value="{{ form_values.phone }}" maxlength="30" autocomplete="tel" placeholder="e.g. 0917 123 4567" />
+            </label>
+            <label>
+              <span>Store · assigned by owner</span>
+              <input type="text" value="{{ owner.store_name or 'Store not specified' }}{% if owner.store_location %} / {{ owner.store_location }}{% endif %}" readonly aria-label="Assigned store" />
+            </label>
+            <span class="staff-account-id">Account ID · #{{ current_user.id }}</span>
+          </div>
+        </section>
+
+        <section class="staff-account-panel">
+          <div class="staff-account-panel-heading">
+            <div>
+              <h2>Password &amp; security</h2>
+              <p>Leave these fields blank if you do not want to change your password.</p>
+            </div>
+          </div>
+
+          <div class="staff-password-fields">
+            <label>
+              <span>Current password</span>
+              <input type="password" name="current_password" autocomplete="current-password" />
+            </label>
+            <label>
+              <span>New password</span>
+              <input type="password" name="new_password" autocomplete="new-password" />
+            </label>
+            <label>
+              <span>Confirm new password</span>
+              <input type="password" name="confirm_password" autocomplete="new-password" />
+            </label>
+          </div>
+          <p class="staff-password-hint">Use at least 8 characters, including an uppercase letter, a lowercase letter, a number, and a special character.</p>
+        </section>
+      </div>
+
+      <aside class="staff-account-panel staff-account-permissions">
+        <div class="staff-account-panel-heading">
+          <h2>Your assigned permissions</h2>
+        </div>
+        <span class="staff-account-role">{{ "Delivery driver" if current_user.role == "delivery" else "Store associate" }}</span>
+        <p class="staff-account-permission-intro">Only access enabled for your role is available in this workspace.</p>
+
+        {% set enabled_permissions = team_permissions|dictsort %}
+        {% if team_permissions.values()|select("equalto", true)|list %}
+          <ul class="staff-account-permission-list">
+            {% for permission, enabled in enabled_permissions %}
+              {% if enabled %}
+                <li>
+                  <strong>{{ permission_labels.get(permission, permission.replace("_", " ")|title) }}</strong>
+                  <span>{{ permission_descriptions.get(permission, "Available for your role.") }}</span>
+                </li>
+              {% endif %}
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="staff-account-no-permissions">No workspace permissions are currently assigned.</p>
+        {% endif %}
+
+        <div class="staff-account-owner-note">
+          <strong>Access managed by your store owner</strong>
+          <span>Contact your store owner to request a role or permission change.</span>
+        </div>
+      </aside>
+    </div>
+  </form>
+</section>
+{% endblock %}

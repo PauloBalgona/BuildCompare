@@ -189,14 +189,14 @@
   <!-- Row 3: Recent Activities, Pending Verification & Quick Actions -->
   <div class="bc-bottom-grid">
     <!-- Recent Activities (Actual users from users table) -->
-    <div class="bc-card">
+    <div class="bc-card bc-dashboard-list-card" id="recent-activities">
       <div class="bc-card-head-row">
         <h2 class="bc-card-title">Recent activities</h2>
-        <span class="bc-link-muted">Users table &rarr;</span>
+        <a href="{{ url_for('admin.usermanagement') }}" class="bc-link-muted">Users table &rarr;</a>
       </div>
 
       {% if recent_users %}
-        <div class="bc-list">
+        <div class="bc-list bc-dashboard-list-scroll" role="region" aria-label="Recent activities" tabindex="0">
           {% for u in recent_users %}
             <div class="bc-list-item">
               <div class="bc-list-left">
@@ -221,14 +221,14 @@
     </div>
 
     <!-- Pending Verification (Actual pending owners from users table) -->
-    <div class="bc-card">
+    <div class="bc-card bc-dashboard-list-card">
       <div class="bc-card-head-row">
         <h2 class="bc-card-title">Pending verification</h2>
         <span class="bc-badge-orange">{{ pending_applications }} requests</span>
       </div>
 
       {% if pending_owners %}
-        <div class="bc-list">
+        <div class="bc-list bc-dashboard-list-scroll" role="region" aria-label="Pending verification" tabindex="0">
           {% for owner in pending_owners %}
             <div class="bc-list-item">
               <div>
@@ -251,18 +251,18 @@
       <div>
         <h2 class="bc-card-title bc-mb-14">Quick actions</h2>
         <div class="bc-quick-stack">
-          <a href="{{ url_for('admin.dashboard') }}" class="bc-btn-orange bc-btn-block">
+          <a href="{{ url_for('admin.store_management', tab='pending') }}" class="bc-btn-orange bc-btn-block">
             <span>Review applications</span>
             <span aria-hidden="true">&rarr;</span>
           </a>
 
-          <a href="{{ url_for('auth.register_admin') }}" class="bc-btn-secondary">
+          <a href="{{ url_for('admin.usermanagement') }}" class="bc-btn-secondary">
             <span>Manage users</span>
             <span aria-hidden="true">&rarr;</span>
           </a>
 
-          <a href="{{ url_for('main.landing') }}" class="bc-btn-secondary">
-            <span>Review issues</span>
+          <a href="#recent-activities" class="bc-btn-secondary">
+            <span>Recent activities</span>
             <span aria-hidden="true">&rarr;</span>
           </a>
         </div>

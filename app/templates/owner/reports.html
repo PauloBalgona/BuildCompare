@@ -82,8 +82,10 @@
             <div class="owner-report-chart-columns" style="grid-template-columns: repeat({{ report_data.weekly_sales|length }}, minmax(52px, 1fr)); min-width: {{ report_data.weekly_sales|length * 64 }}px;">
             {% for week in report_data.weekly_sales %}
               <div class="owner-report-chart-column" title="{{ week.start_date.strftime('%d %b') }}–{{ week.end_date.strftime('%d %b') }}: ₱{{ '{:,.2f}'.format(week.amount) }}">
-                <span class="owner-report-bar-value">₱{{ "{:,.0f}".format(week.amount) }}</span>
-                <div class="owner-report-bar-wrap"><span class="owner-report-bar {{ 'is-highlighted' if loop.last else '' }}" style="height: {{ week.height }}%"></span></div>
+                <div class="owner-report-bar-wrap">
+                  <span class="owner-report-bar {{ 'is-highlighted' if loop.last else '' }}" style="height: {{ week.height }}%"></span>
+                  <span class="owner-report-bar-value" style="--bar-height: {{ week.height }}%">₱{{ "{:,.0f}".format(week.amount) }}</span>
+                </div>
                 <strong>{{ week.label }}</strong>
                 <small>{{ week.start_date.strftime("%d") }}–{{ week.end_date.strftime("%d %b") }}</small>
               </div>

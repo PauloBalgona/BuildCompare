@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let refreshInProgress = false;
   let pendingRefresh = false;
   let hasConnected = false;
+  let socketConnected = false;
   let updateNoticeTimer;
 
   function hasUnsavedChanges(root) {
@@ -62,11 +63,18 @@ document.addEventListener("DOMContentLoaded", () => {
     return Boolean(
       shell &&
         content &&
+        !content.hasAttribute("aria-busy") &&
         !hasUnsavedChanges(shell) &&
         !hasOpenDialog(content) &&
         !document.querySelector(".owner-sidebar.is-open")
     );
   }
+
+  document.addEventListener("staff:content-updated", () => {
+    const shell = ownerShell();
+    if (shell?.dataset.liveVersion) latestVersion = shell.dataset.liveVersion;
+    pendingRefresh = false;
+  });
 
   async function refreshPage() {
     if (refreshInProgress || !canRefresh()) {
@@ -139,6 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
       !shell ||
       document.visibilityState !== "visible" ||
       stateCheckInProgress ||
+      socketConnected ||
       !canRefresh()
     ) {
       return;
@@ -181,20 +190,26 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (window.io) {
-    const socket = window.io("/owner");
+    const transport = ownerShell()?.dataset.liveTransport || "websocket";
+    const socket = window.io("/owner", { transports: [transport] });
     socket.on("connect", () => {
-      setLiveStatus("Live updates on");
       if (hasConnected) refreshPage().catch(console.error);
+      socketConnected = true;
+      setLiveStatus("Live updates on");
       hasConnected = true;
     });
-    socket.on("disconnect", () => setLiveStatus("Reconnecting…", true));
+    socket.on("disconnect", () => {
+      socketConnected = false;
+      setLiveStatus("WebSocket disconnected; backup polling active", true);
+    });
     socket.on("connect_error", (error) => {
       console.error(error);
-      setLiveStatus("Reconnecting…", true);
+      socketConnected = false;
+      setLiveStatus("WebSocket unavailable; backup polling active", true);
     });
     socket.on("workspace_changed", () => refreshPage().catch(console.error));
   } else {
-    setLiveStatus("Backup updates active", true);
+    setLiveStatus("WebSocket unavailable; backup polling active", true);
   }
 
   window.setInterval(checkForUpdates, 30000);

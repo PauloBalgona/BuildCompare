@@ -26,6 +26,7 @@ from werkzeug.utils import secure_filename
 from app.extensions import db, limiter
 from app.models.user import AccountStatus, User, UserRole
 from app.services.permit_verifier import compute_file_sha256, verify_business_permit
+from app.utils.password_validation import validate_strong_password
 from app.utils.smtp import resolve_smtp_ipv4
 from app.utils.team_invites import verify_team_invite_token
 
@@ -35,11 +36,6 @@ ALLOWED_PERMIT_EXTENSIONS = {"pdf", "png", "jpg", "jpeg", "webp"}
 DEFAULT_MAX_PERMIT_SIZE = 5 * 1024 * 1024  # 5 MB
 
 GMAIL_REGEX = re.compile(r"^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?@gmail\.com$")
-MIN_LENGTH_REGEX = re.compile(r"^.{8,}$")
-UPPERCASE_REGEX = re.compile(r"[A-Z]")
-LOWERCASE_REGEX = re.compile(r"[a-z]")
-DIGIT_REGEX = re.compile(r"\d")
-SPECIAL_CHAR_REGEX = re.compile(r"[!@#$%^&*()\-_=+\[\]{}|;:'\",.<>?/~`]")
 
 
 def _get_client_ip() -> str:
@@ -53,20 +49,6 @@ def _is_valid_gmail(email: str) -> bool:
     if ".." in normalized:
         return False
     return bool(GMAIL_REGEX.match(normalized))
-
-
-def _validate_strong_password(password: str) -> str | None:
-    if not MIN_LENGTH_REGEX.search(password):
-        return "Password must be at least 8 characters long."
-    if not UPPERCASE_REGEX.search(password):
-        return "Password must contain at least one uppercase letter."
-    if not LOWERCASE_REGEX.search(password):
-        return "Password must contain at least one lowercase letter."
-    if not DIGIT_REGEX.search(password):
-        return "Password must contain at least one number."
-    if not SPECIAL_CHAR_REGEX.search(password):
-        return "Password must contain at least one special character (e.g., !@#$%^&*)."
-    return None
 
 
 def _allowed_permit_file(filename: str) -> bool:
@@ -408,7 +390,7 @@ def register():
                 form_data=form_data,
             ), 400
 
-        password_error = _validate_strong_password(password)
+        password_error = validate_strong_password(password)
         if password_error:
             flash(password_error, "danger")
             return render_template(
@@ -561,7 +543,7 @@ def register_admin():
             flash("Admin email must be a valid @gmail.com address.", "danger")
             return render_template("auth/register_admin.html"), 400
 
-        password_error = _validate_strong_password(password)
+        password_error = validate_strong_password(password)
         if password_error:
             flash(password_error, "danger")
             return render_template("auth/register_admin.html"), 400
@@ -638,7 +620,7 @@ def reset_password(token: str):
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
 
-        password_error = _validate_strong_password(password)
+        password_error = validate_strong_password(password)
         if password_error:
             flash(password_error, "danger")
             return render_template("auth/reset_password.html", token=token), 400
@@ -704,7 +686,7 @@ def accept_team_invitation(token: str):
     if request.method == "POST":
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
-        password_error = _validate_strong_password(password)
+        password_error = validate_strong_password(password)
         if password_error:
             flash(password_error, "danger")
             return render_template("auth/accept_team_invitation.html", user=user, token=token), 400

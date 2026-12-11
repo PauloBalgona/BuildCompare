@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}{% endblock %} | BuildCompare</title>
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/adminbase.css') }}" />
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -157,6 +161,7 @@
         id="adminLiveConfig"
         data-admin-live-users
         data-latest-id-url="{{ url_for('admin.latest_user_id') }}"
+        data-live-transport="{{ 'polling' if config.DEBUG else 'websocket' }}"
         hidden
       ></div>
       <div class="admin-update-toast" data-admin-update-notice role="status" aria-live="polite" hidden>
@@ -195,6 +200,9 @@
         </form>
 
         <div class="admin-topbar-right">
+          <span class="admin-live-status" data-admin-live-status role="status" aria-live="polite">
+            <i></i><span>Connecting to live updates</span>
+          </span>
           <a
             href="{{ url_for('admin.notifications') if 'admin.notifications' in view_funcs else '#' }}"
             class="admin-icon-btn"
@@ -316,8 +324,7 @@
     });
   </script>
 
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
-  <script src="{{ url_for('static', filename='js/admin/admin_live_users.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/admin/admin_live_users.js') }}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

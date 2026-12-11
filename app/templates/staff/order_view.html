@@ -3,8 +3,8 @@
 {% block title %}Order {{ order.order_id }}{% endblock %}
 
 {% block extra_head %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_orders.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_order_view.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/orders.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/order_view.css') }}" />
 {% endblock %}
 
 {% block content %}
@@ -179,17 +179,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-  const initializeOrderActions = () => {
-    document.querySelectorAll("[data-cancel-order-form]").forEach((form) => {
-      form.addEventListener("submit", (event) => {
-        if (!window.confirm("Cancel this order? This action cannot be undone.")) {
-          event.preventDefault();
-        }
-      });
-    });
-  };
-  document.addEventListener("staff:content-updated", initializeOrderActions);
-  initializeOrderActions();
-</script>
+<script src="{{ url_for('static', filename='js/staff/order_view.js') }}" defer></script>
 {% endblock %}

@@ -32,12 +32,12 @@
 .owner-products-add {
   display: inline-flex;
   min-width: 128px;
-  min-height: 32px;
+  min-height: 38px;
   align-items: center;
   justify-content: center;
   gap: 6px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--owner-accent);
   padding: 0 13px;
   color: #fff;
@@ -105,7 +105,7 @@
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 30px;
+  min-height: 38px;
   align-items: center;
   border-radius: 4px;
   background: #fff;
@@ -161,13 +161,12 @@
 }
 
 .owner-product-apply {
-  min-height: 30px;
+  min-height: 38px;
   border: 1px solid #dedcf8;
-  border-radius: 4px;
+  border-radius: 6px;
   background: #fff;
-  padding: 0 10px;
+  padding: 0 14px;
   color: #5140dc;
-  font-size: 9px;
   cursor: pointer;
 }
 
@@ -246,14 +245,20 @@
 
 .owner-product-name strong {
   color: #2f3e5b;
-  font-size: 8px;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.owner-product-name span {
+.owner-product-specification {
   margin-top: 3px;
+  color: #64718a;
+  font-size: 14px;
+}
+
+.owner-product-sku {
+  margin-top: 2px;
   color: #8994a8;
-  font-size: 7px;
+  font-size: 12px;
 }
 
 .owner-stock-status {
@@ -280,27 +285,51 @@
 .owner-product-actions {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
 }
 
 .owner-product-actions a,
 .owner-product-actions button {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
   border: 0;
+  border-radius: 4px;
   background: transparent;
-  padding: 0;
+  padding: 0 6px;
   color: var(--owner-accent);
   font: inherit;
-  font-size: 8px;
+  font-size: 14px !important;
+  font-weight: 600;
+  line-height: 1.2;
   text-decoration: none;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.owner-product-actions a:hover {
+  text-decoration: underline;
 }
 
 .owner-product-actions form {
   margin: 0;
+  display: flex;
 }
 
 .owner-product-actions button {
-  color: #bd5252;
+  color: #a83232;
+}
+
+.owner-product-actions button:hover {
+  text-decoration: underline;
+}
+
+.owner-product-actions a:focus-visible,
+.owner-product-actions button:focus-visible {
+  outline: 2px solid var(--owner-accent);
+  outline-offset: 2px;
 }
 
 .owner-products-empty {

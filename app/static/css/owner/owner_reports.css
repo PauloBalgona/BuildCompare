@@ -270,9 +270,15 @@
   flex: 0 0 auto;
   flex-direction: column;
   justify-content: space-between;
-  padding: 1px 5px 37px 0;
+  padding: 1px 5px 29px 0;
   color: #8a94a6;
-  font-size: 8px;
+  font-size: 10px;
+}
+
+.owner-content .owner-report-chart-axis span {
+  font-size: 10px !important;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .owner-report-chart-scroll {
@@ -287,29 +293,52 @@
   height: 100%;
   gap: 13px;
   border-bottom: 1px solid #e8ebf2;
+}
+
+.owner-report-chart-columns::before {
+  position: absolute;
+  inset: 0 0 29px;
   background-image: linear-gradient(to bottom, #edf0f5 1px, transparent 1px);
-  background-size: 100% 33.333%;
+  background-size: 100% 50%;
   background-repeat: repeat-y;
+  content: "";
+  pointer-events: none;
 }
 
 .owner-report-chart-column {
+  position: relative;
   display: grid;
   min-width: 0;
-  grid-template-rows: 15px 1fr 16px 13px;
+  grid-template-rows: minmax(0, 1fr) 16px 13px;
   justify-items: center;
   z-index: 1;
 }
 
 .owner-report-bar-value {
+  position: absolute;
+  bottom: min(calc(var(--bar-height) + 3px), calc(100% - 12px));
+  left: 50%;
+  z-index: 2;
   overflow: hidden;
   max-width: 100%;
+  padding: 0 2px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .9);
   color: #4a5872;
-  font-size: 7px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.owner-content .owner-report-bar-value {
+  font-size: 10px !important;
+}
+
 .owner-report-bar-wrap {
+  position: relative;
   display: flex;
   width: 100%;
   height: 100%;
@@ -332,15 +361,23 @@
 .owner-report-chart-column > strong {
   align-self: end;
   color: #68758d;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 600;
+}
+
+.owner-content .owner-report-chart-column > strong {
+  font-size: 10px !important;
 }
 
 .owner-report-chart-column > small {
   align-self: end;
   color: #9aa3b2;
-  font-size: 7px;
+  font-size: 9px;
   white-space: nowrap;
+}
+
+.owner-content .owner-report-chart-column > small {
+  font-size: 9px !important;
 }
 
 .owner-report-chart-empty,
@@ -645,18 +682,26 @@
 
   .owner-report-chart-axis {
     width: 46px;
-    font-size: 7px;
+    font-size: 9px;
+  }
+
+  .owner-content .owner-report-chart-axis span {
+    font-size: 9px !important;
   }
 
   .owner-report-chart-columns {
     gap: 6px;
   }
 
-  .owner-report-bar-value {
-    font-size: 6px;
+  .owner-content .owner-report-bar-value {
+    font-size: 9px !important;
   }
 
-  .owner-report-chart-column > small {
-    font-size: 6px;
+  .owner-content .owner-report-chart-column > strong {
+    font-size: 9px !important;
+  }
+
+  .owner-content .owner-report-chart-column > small {
+    font-size: 8px !important;
   }
 }

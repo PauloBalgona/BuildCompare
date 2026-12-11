@@ -35,6 +35,34 @@ Apply database migrations before deploying updated application code:
 python -m flask --app app:create_app db upgrade
 ```
 
+# Run with Docker
+
+Docker packages the Python runtime and application dependencies so the app can
+run consistently on any device with Docker installed. The app requires a
+`SECRET_KEY`; create a local `.env` file from `.env.example`, then set a random
+secret of at least 32 characters as described in the security configuration
+above. The `.env` file is passed to the container at runtime and is not copied
+into the image.
+
+Build the image and apply database migrations:
+
+```powershell
+docker build -t buildcompare .
+docker run --rm --env-file .env -v buildcompare_instance:/app/instance -v buildcompare_uploads:/app/app/static/uploads buildcompare flask --app app:create_app db upgrade
+```
+
+Start the app:
+
+```powershell
+docker run --name buildcompare -p 5000:5000 --env-file .env -v buildcompare_instance:/app/instance -v buildcompare_uploads:/app/app/static/uploads buildcompare
+```
+
+Open `http://localhost:5000`. The named Docker volumes keep the SQLite database
+and uploaded files when the container is replaced. Back up these volumes if the
+data matters. The image is portable, but its local volumes are not shared or
+synchronized between devices; use a shared database and file storage service
+when multiple devices must access the same production data.
+
 # Realtime workspaces
 
 Staff, delivery, and owner workspace changes are delivered over Socket.IO.
@@ -43,8 +71,9 @@ small, role- and store-scoped refresh notifications only after a database
 transaction commits; browsers then reload the authorized page over HTTP.
 Existing HTTP routes remain responsible for reads, writes, validation, and
 permissions. If an owner has unsaved form changes, the refresh is deferred.
-The browser retains a 30-second HTTP fallback and refreshes after a WebSocket
-reconnect.
+The browser uses WebSocket-only transport (so a server misconfiguration cannot
+silently hold long-polling requests) and retains a 30-second HTTP fallback while
+disconnected. It refreshes after a WebSocket reconnect.
 
 Run the local app with WebSocket support using:
 

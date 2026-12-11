@@ -171,6 +171,11 @@ def test_staff_workspace_and_account_follow_owner_managed_access(
 
     account_response = client.get("/owner/team/account")
     assert account_response.status_code == 200
+    assert b"Profile details" in account_response.data
+    assert b"Password &amp; security" in account_response.data
+    assert b"Your assigned permissions" in account_response.data
+    assert b"Inventory" in account_response.data
+    assert b"Product catalog" not in account_response.data
     update_response = client.post(
         "/owner/team/account",
         data={
@@ -188,6 +193,47 @@ def test_staff_workspace_and_account_follow_owner_managed_access(
         assert staff.first_name == "Ari"
         assert staff.last_name == "Santos"
         assert staff.phone == "09171234567"
+
+
+def test_staff_can_change_password_from_account_page(app, client, csrf_token_for):
+    with app.app_context():
+        owner = _create_user("account-password-owner@example.com", UserRole.OWNER.value)
+        staff = _create_user(
+            "account-password-staff@example.com",
+            UserRole.STAFF.value,
+            owner.id,
+        )
+        staff_id = staff.id
+        db.session.commit()
+
+    _login_as(client, staff_id)
+    form_data = {
+        "first_name": "Account",
+        "last_name": "Password",
+        "phone": "",
+        "new_password": "TeamMember456!",
+        "confirm_password": "TeamMember456!",
+        "csrf_token": csrf_token_for(client),
+    }
+    incorrect_password_response = client.post(
+        "/owner/team/account",
+        data={**form_data, "current_password": "WrongPassword123!"},
+    )
+    assert incorrect_password_response.status_code == 400
+    assert b"Your current password is incorrect." in incorrect_password_response.data
+
+    update_response = client.post(
+        "/owner/team/account",
+        data={**form_data, "current_password": "Password123!"},
+    )
+    assert update_response.status_code == 302
+    assert client.get("/owner/team/account").status_code == 200
+    with client.session_transaction() as session:
+        assert session["_auth_version"] == 1
+    with app.app_context():
+        staff = db.session.get(User, staff_id)
+        assert staff.check_password("TeamMember456!")
+        assert staff.auth_version == 1
 
 
 def test_staff_live_state_serializes_walk_in_decimal_totals(app, client):

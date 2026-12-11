@@ -5,7 +5,16 @@ document.addEventListener("DOMContentLoaded", () => {
   let latestUserId = Number(mainContent()?.dataset.userId || 0);
   let refreshInProgress = false;
   let stateCheckInProgress = false;
+  let socketConnected = false;
+  let pendingRefresh = false;
   let updateNoticeTimer;
+
+  function setLiveStatus(message, hasError = false) {
+    const status = document.querySelector("[data-admin-live-status]");
+    if (!status) return;
+    status.classList.toggle("is-error", hasError);
+    status.querySelector("span").textContent = message;
+  }
 
   function hasUnsavedFormChanges(main) {
     return Array.from(main.querySelectorAll("input, textarea, select")).some(
@@ -36,7 +45,18 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function refreshPage(targetUrl = window.location.href, pushHistory = false) {
-    if (refreshInProgress) return false;
+    const currentMain = mainContent();
+    if (
+      refreshInProgress ||
+      !currentMain ||
+      hasUnsavedFormChanges(currentMain) ||
+      Array.from(currentMain.querySelectorAll('[role="dialog"]')).some(
+        (dialog) => dialog.getClientRects().length > 0
+      )
+    ) {
+      pendingRefresh = true;
+      return false;
+    }
 
     const url = new URL(targetUrl, window.location.href);
     if (url.origin !== window.location.origin) {
@@ -44,10 +64,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     refreshInProgress = true;
-    const currentMain = mainContent();
     if (currentMain) currentMain.setAttribute("aria-busy", "true");
 
     try {
+      pendingRefresh = false;
       const response = await fetch(url.href, {
         cache: "no-store",
         headers: { "X-Requested-With": "XMLHttpRequest" },
@@ -117,6 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } finally {
       mainContent()?.removeAttribute("aria-busy");
       refreshInProgress = false;
+      if (pendingRefresh) window.setTimeout(checkForUpdates, 0);
     }
   }
 
@@ -146,6 +167,13 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
+    if (pendingRefresh) {
+      await refreshPage();
+      return;
+    }
+
+    if (socketConnected) return;
+
     stateCheckInProgress = true;
     try {
       const response = await fetch(config.dataset.latestIdUrl, {
@@ -173,10 +201,30 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (window.io) {
-    const socket = window.io("/admin");
-    socket.on("connect", checkForUpdates);
-    socket.on("admin_data_changed", checkForUpdates);
-    socket.on("connect_error", (error) => console.error(error));
+    const transport = liveConfig()?.dataset.liveTransport || "websocket";
+    const socket = window.io("/admin", { transports: [transport] });
+    socket.on("connect", () => {
+      setLiveStatus("Live updates on");
+      checkForUpdates();
+      socketConnected = true;
+    });
+    socket.on("disconnect", () => {
+      socketConnected = false;
+      setLiveStatus("WebSocket disconnected; backup polling active", true);
+    });
+    socket.on("admin_data_changed", () => {
+      refreshPage().catch((error) => {
+        console.error(error);
+        setLiveStatus("Live update failed; retrying", true);
+      });
+    });
+    socket.on("connect_error", (error) => {
+      console.error(error);
+      socketConnected = false;
+      setLiveStatus("WebSocket unavailable; backup polling active", true);
+    });
+  } else {
+    setLiveStatus("WebSocket unavailable; backup polling active", true);
   }
 
   window.setInterval(checkForUpdates, 30000);
