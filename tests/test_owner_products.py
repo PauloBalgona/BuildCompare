@@ -91,6 +91,8 @@ def test_products_page_is_owner_scoped_searchable_and_paginated(app, client):
     response = client.get("/owner/products")
 
     assert response.status_code == 200
+    assert response.data.count(b'class="owner-sidebar"') == 1
+    assert response.data.count(b'class="owner-topbar"') == 1
     assert b'href="/owner/products" class="owner-nav-item is-active"' in response.data
     assert b"All products <span>9</span>" in response.data
     assert b"Portland cement 8" in response.data

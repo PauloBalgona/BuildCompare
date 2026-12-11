@@ -164,6 +164,7 @@ def test_staff_workspace_and_account_follow_owner_managed_access(
     workspace_response = client.get("/owner/team/workspace")
     assert workspace_response.status_code == 200
     assert b"Northside Hardware" in workspace_response.data
+    assert b'/static/images/bc-logo.png' in workspace_response.data
     assert b"Inventory" in workspace_response.data
     assert b"Product catalog" not in workspace_response.data
     assert b"Orders needing attention" not in workspace_response.data
