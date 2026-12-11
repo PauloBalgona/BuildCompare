@@ -35,6 +35,42 @@ Apply database migrations before deploying updated application code:
 python -m flask --app app:create_app db upgrade
 ```
 
+# Realtime staff workspace
+
+Staff and delivery workspace changes are delivered over Socket.IO. The server
+publishes a small owner-scoped refresh notification only after a database
+transaction commits; the browser then reloads the authorized page over HTTP.
+Existing HTTP routes remain responsible for reads, writes, validation, and
+permissions.
+
+Run the local app with WebSocket support using:
+
+```powershell
+python run.py
+```
+
+For the already-deployed Render **Web Service**:
+
+1. Push the updated branch to the repository connected to Render and deploy it.
+2. In **Settings → Build & Deploy**, set the build command to
+   `pip install -r requirements.txt`.
+3. Set the start command to:
+
+```text
+gunicorn --worker-class gthread --workers 1 --threads 100 wsgi:app
+```
+
+4. Keep the service at one instance for now. WebSockets use the same HTTPS host
+   and connect securely as WSS; no extra public port is needed.
+5. To scale to multiple instances later, add a shared Redis/Valkey service and
+   set `SOCKETIO_MESSAGE_QUEUE` (or `REDIS_URL`) to its private connection URL.
+   Multi-instance Socket.IO also needs load-balancer sticky sessions.
+
+The threading server needs `simple-websocket`, which is included in
+`requirements.txt`. Without Redis/Valkey, notifications are local to one server
+process. The browser retains a 30-second HTTP fallback if the WebSocket
+connection cannot be established.
+
 The current migration adds an authentication version used to invalidate password
 reset links after use and revoke sessions created before a password reset.
 

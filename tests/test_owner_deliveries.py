@@ -97,6 +97,38 @@ def test_deliveries_page_filters_owner_data_and_links_actions(app, client):
     assert b"ORD-DLV-1001" in scheduled_response.data
 
 
+def test_driver_availability_hides_unactivated_and_deactivated_accounts(app, client):
+    with app.app_context():
+        owner = _create_owner("delivery-active-filter-owner@example.com")
+        inactive_user = User(
+            first_name="Pending",
+            last_name="Driver",
+            email="pending-driver@example.com",
+            role=UserRole.DELIVERY.value,
+            account_status=AccountStatus.PENDING.value,
+            owner_id=owner.id,
+            is_active=False,
+        )
+        inactive_user.set_password("Password123!")
+        db.session.add(inactive_user)
+        db.session.flush()
+        db.session.add(
+            Driver(
+                owner_id=owner.id,
+                user_id=inactive_user.id,
+                driver_name="Pending Driver",
+                availability_status="available",
+            )
+        )
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    response = client.get("/owner/deliveries")
+    assert response.status_code == 200
+    assert b"Pending Driver" not in response.data
+
+
 def test_scheduling_delivery_copies_order_items_and_owner_driver(app, client, csrf_token_for):
     with app.app_context():
         owner = _create_owner("delivery-create-owner@example.com")

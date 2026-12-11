@@ -6,6 +6,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.routes.admin import admin_bp
 from app.routes.owner import owner_bp
+from app.utils.team_permissions import team_permissions_for
 from app.utils.user_live import get_admin_user_live_state
 
 from .extensions import db, limiter, login_manager, migrate
@@ -32,6 +33,9 @@ def create_app(config_overrides=None):
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)
+    from app.realtime import init_realtime
+
+    init_realtime(app)
     limiter.init_app(app)
     CSRFProtect(app)
     login_manager.login_view = "auth.login"
@@ -50,6 +54,15 @@ def create_app(config_overrides=None):
             )
             context["admin_live_user_id"] = live_user_id
         return context
+
+    @app.context_processor
+    def inject_team_permissions():
+        if (
+            current_user.is_authenticated
+            and getattr(current_user, "role", None) in {"staff", "delivery"}
+        ):
+            return {"team_permissions": team_permissions_for(current_user)}
+        return {"team_permissions": {}}
 
     load_dotenv()
 

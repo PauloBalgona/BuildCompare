@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}Inventory{% endblock %}
 
@@ -255,7 +255,7 @@
 
 {% block extra_js %}
   <script>
-    (() => {
+    const initializeInventoryControls = () => {
       const dialog = document.getElementById("ownerInventoryDialog");
       if (!dialog) return;
       if (dialog.dataset.autoOpen === "true") dialog.showModal();
@@ -284,6 +284,8 @@
       dialog.addEventListener("click", (event) => {
         if (event.target === dialog) window.location.assign(dialog.dataset.returnUrl);
       });
-    })();
+    };
+    document.addEventListener("staff:content-updated", initializeInventoryControls);
+    initializeInventoryControls();
   </script>
 {% endblock %}

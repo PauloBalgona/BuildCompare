@@ -1,6 +1,6 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
-{% block title %}Deliveries{% endblock %}
+{% block title %}{{ "Delivery coordination" if current_user.role == "staff" else "Deliveries" }}{% endblock %}
 
 {% block extra_head %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_deliveries.css') }}" />
@@ -10,8 +10,8 @@
 <div class="owner-deliveries-page">
   <header class="owner-deliveries-heading">
     <div>
-      <p class="owner-eyebrow">Store owner / Operations</p>
-      <h1>Deliveries</h1>
+      <p class="owner-eyebrow">{{ "Your workspace / Delivery coordination" if current_user.role == "staff" else "Store owner / Operations" }}</p>
+      <h1>{{ "Delivery coordination" if current_user.role == "staff" else "Deliveries" }}</h1>
       <p class="owner-page-description">Schedule orders, assign drivers, and keep every drop-off on track.</p>
     </div>
     <a class="owner-delivery-primary-button" href="{{ url_for('owner.delivery_create') }}">

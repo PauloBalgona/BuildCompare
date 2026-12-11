@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 from datetime import UTC, date, datetime, timedelta, timezone
 from datetime import time as datetime_time
@@ -13,6 +14,8 @@ from flask import (
     abort,
     current_app,
     flash,
+    g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -53,6 +56,7 @@ from app.utils.team_invites import generate_team_invite_token
 from app.utils.team_permissions import (
     DELIVERY_PERMISSION_KEYS,
     STAFF_PERMISSION_KEYS,
+    TEAM_PERMISSION_DESCRIPTIONS,
     TEAM_PERMISSION_LABELS,
     default_team_permissions,
     has_team_permission,
@@ -60,6 +64,19 @@ from app.utils.team_permissions import (
 )
 
 owner_bp = Blueprint("owner", __name__, url_prefix="/owner")
+
+
+@owner_bp.app_errorhandler(403)
+def handle_disabled_staff_permission(error):
+    if not getattr(g, "disabled_staff_permission", None):
+        return error
+    flash(
+        "Your access to this section was updated. Choose an available feature from your workspace.",
+        "warning",
+    )
+    return redirect(url_for("owner.team_workspace"))
+
+
 PRODUCT_PAGE_SIZE = 7
 PRICE_PREVIEW_SIZE = 5
 PRICE_PAGE_SIZE = 10
@@ -165,6 +182,7 @@ def _require_approved_store_staff(permission=None):
     if owner is None:
         abort(403)
     if permission and not has_team_permission(current_user, permission):
+        g.disabled_staff_permission = permission
         abort(403)
     return owner.id
 
@@ -1111,10 +1129,13 @@ def team_member_manage(member_id):
             selected_permissions = set(request.form.getlist("permission"))
             if selected_permissions - set(permission_keys):
                 abort(400)
-            member.team_permissions = {
+            updated_permissions = {
                 permission: permission in selected_permissions
                 for permission in permission_keys
             }
+            if team_permissions_for(member) != updated_permissions:
+                member.auth_version += 1
+            member.team_permissions = updated_permissions
         elif action in {"deactivate", "activate"}:
             if member.account_status != AccountStatus.APPROVED.value:
                 flash("Pending invitations must be accepted before access can be changed.", "warning")
@@ -1174,6 +1195,7 @@ def team_member_manage(member_id):
         {
             "key": permission,
             "label": TEAM_PERMISSION_LABELS[permission],
+            "description": TEAM_PERMISSION_DESCRIPTIONS[permission],
             "enabled": permission in default_team_permissions(member.role),
             "checked": member_permissions.get(permission, False),
         }
@@ -1227,17 +1249,355 @@ def team_member_resend_invite(member_id):
     return redirect(url_for("owner.team_access", filter="invited"))
 
 
+def _staff_live_version(owner_id, member):
+    permissions = team_permissions_for(member)
+    expressions = [
+        db.select(User.updated_at).where(User.id == member.id).scalar_subquery(),
+        db.select(User.role).where(User.id == member.id).scalar_subquery(),
+        db.select(User.account_status).where(User.id == member.id).scalar_subquery(),
+        db.select(User.is_active).where(User.id == member.id).scalar_subquery(),
+    ]
+    add_store_state = db.select(
+        func.max(StoreDetails.updated_at)
+    ).where(StoreDetails.owner_id == owner_id).scalar_subquery()
+    expressions.append(add_store_state)
+
+    def add_owner_model_state(
+        model,
+        primary_key,
+        timestamp_column=None,
+        extra_filter=None,
+    ):
+        state_columns = [
+            func.count(primary_key),
+            func.max(primary_key),
+        ]
+        if timestamp_column is not None:
+            state_columns.append(func.max(timestamp_column))
+        filters = [model.owner_id == owner_id]
+        if extra_filter is not None:
+            filters.append(extra_filter)
+        aggregate = db.select(*state_columns).where(*filters).subquery()
+        expressions.extend(
+            db.select(aggregate.c[column_index]).scalar_subquery()
+            for column_index in range(len(state_columns))
+        )
+
+    if permissions.get("products") or permissions.get("inventory"):
+        add_owner_model_state(Product, Product.product_id, Product.updated_at)
+    if permissions.get("orders"):
+        add_owner_model_state(Order, Order.order_id, Order.updated_at)
+    elif permissions.get("delivery_coordinations"):
+        add_owner_model_state(
+            Order,
+            Order.order_id,
+            Order.updated_at,
+            Order.order_id.in_(
+                db.select(Delivery.order_id).where(Delivery.owner_id == owner_id)
+            ),
+        )
+    elif member.role == UserRole.DELIVERY.value and permissions.get("assigned_deliveries"):
+        driver_id = db.session.scalar(
+            db.select(Driver.driver_id).where(
+                Driver.owner_id == owner_id,
+                Driver.user_id == member.id,
+            )
+        )
+        if driver_id is not None:
+            add_owner_model_state(
+                Order,
+                Order.order_id,
+                Order.updated_at,
+                Order.order_id.in_(
+                    db.select(Delivery.order_id).where(
+                        Delivery.owner_id == owner_id,
+                        Delivery.driver_id == driver_id,
+                    )
+                ),
+            )
+
+    if permissions.get("quotations"):
+        add_owner_model_state(
+            Quotation,
+            Quotation.quotation_id,
+            Quotation.updated_at,
+        )
+    if permissions.get("payments"):
+        add_owner_model_state(Payment, Payment.payment_id, Payment.created_at)
+    if permissions.get("delivery_coordinations"):
+        add_owner_model_state(Delivery, Delivery.delivery_id, Delivery.updated_at)
+        active_driver_filter = or_(
+            Driver.user_id.is_(None),
+            and_(
+                User.role == UserRole.DELIVERY.value,
+                User.account_status == AccountStatus.APPROVED.value,
+                User.is_active.is_(True),
+            ),
+        )
+        expressions.extend(
+            db.select(func.count(Driver.driver_id))
+            .outerjoin(User, Driver.user_id == User.id)
+            .where(
+                Driver.owner_id == owner_id,
+                active_driver_filter,
+                Driver.availability_status == status,
+            )
+            .scalar_subquery()
+            for status in ("available", "on_delivery", "offline")
+        )
+    elif member.role == UserRole.DELIVERY.value and permissions.get("assigned_deliveries"):
+        driver_id = db.session.scalar(
+            db.select(Driver.driver_id).where(
+                Driver.owner_id == owner_id,
+                Driver.user_id == member.id,
+            )
+        )
+        if driver_id is not None:
+            add_owner_model_state(
+                Delivery,
+                Delivery.delivery_id,
+                Delivery.updated_at,
+                Delivery.driver_id == driver_id,
+            )
+
+    if permissions.get("inventory"):
+        movement_state = (
+            db.select(
+                func.count(StockMovement.movement_id),
+                func.max(StockMovement.movement_id),
+                func.max(StockMovement.created_at),
+            )
+            .join(Product, Product.product_id == StockMovement.product_id)
+            .where(Product.owner_id == owner_id)
+            .subquery()
+        )
+        expressions.extend(
+            db.select(movement_state.c[column_index]).scalar_subquery()
+            for column_index in range(3)
+        )
+
+    if permissions.get("walk_in_sales"):
+        add_owner_model_state(
+            WalkInSale,
+            WalkInSale.sale_id,
+            WalkInSale.created_at,
+        )
+        expressions.extend(
+            db.select(func.sum(column))
+            .where(WalkInSale.owner_id == owner_id)
+            .scalar_subquery()
+            for column in (
+                WalkInSale.total_amount,
+                WalkInSale.amount_received,
+                WalkInSale.change_due,
+            )
+        )
+        sale_item_state = (
+            db.select(
+                func.count(WalkInSaleItem.sale_item_id),
+                func.max(WalkInSaleItem.sale_item_id),
+                func.sum(WalkInSaleItem.quantity),
+                func.sum(WalkInSaleItem.line_total),
+            )
+            .join(WalkInSale, WalkInSale.sale_id == WalkInSaleItem.sale_id)
+            .where(WalkInSale.owner_id == owner_id)
+            .subquery()
+        )
+        expressions.extend(
+            db.select(sale_item_state.c[column_index]).scalar_subquery()
+            for column_index in range(4)
+        )
+        expressions.extend(
+            db.select(
+                func.sum(case((WalkInSale.status == status, 1), else_=0))
+            )
+            .where(WalkInSale.owner_id == owner_id)
+            .scalar_subquery()
+            for status in ("unsaved", "completed", "cancelled")
+        )
+
+    values = db.session.execute(db.select(*expressions)).one()
+    serialized_values = [
+        (
+            value.isoformat()
+            if hasattr(value, "isoformat")
+            else str(value)
+            if isinstance(value, Decimal)
+            else value
+        )
+        for value in values
+    ]
+    return json.dumps(
+        {
+            "member": {
+                "permissions": permissions,
+                "name": member.full_name,
+                "phone": member.phone,
+                "updated_at": (
+                    member.updated_at.isoformat() if member.updated_at else None
+                ),
+                "role": member.role,
+                "account_status": member.account_status,
+                "is_active": member.is_active,
+            },
+            "owner_data": serialized_values,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+@owner_bp.get("/team/live-state")
+@login_required
+def team_live_state():
+    if current_user.role not in {UserRole.STAFF.value, UserRole.DELIVERY.value}:
+        abort(403)
+    owner_id = _require_approved_store_staff()
+    return jsonify(version=_staff_live_version(owner_id, current_user))
+
+
 @owner_bp.get("/team/workspace")
 @login_required
 def team_workspace():
     if current_user.role == UserRole.STAFF.value:
         owner_id = _require_approved_store_staff()
+        permissions = team_permissions_for(current_user)
+        search_term = request.args.get("q", "").strip()[:100]
+        today = datetime.now(REPORT_TIMEZONE).date()
+        today_start = datetime.combine(
+            today,
+            datetime_time.min,
+            tzinfo=REPORT_TIMEZONE,
+        ).astimezone(timezone.utc)
+        tomorrow_start = today_start + timedelta(days=1)
+
+        open_orders = []
+        open_order_count = 0
+        if permissions.get("orders"):
+            order_query = db.select(Order).where(
+                Order.owner_id == owner_id,
+                Order.order_status.in_(Order.OPEN_STATUSES),
+            )
+            if search_term:
+                escaped_search = (
+                    search_term.replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_")
+                )
+                search_pattern = f"%{escaped_search}%"
+                order_query = order_query.where(
+                    or_(
+                        Order.order_id.ilike(search_pattern, escape="\\"),
+                        Order.customer_name.ilike(search_pattern, escape="\\"),
+                    )
+                )
+            open_order_count = db.session.scalar(
+                db.select(func.count(Order.order_id)).where(
+                    Order.owner_id == owner_id,
+                    Order.order_status.in_(Order.OPEN_STATUSES),
+                )
+            ) or 0
+            open_orders = db.session.scalars(
+                order_query.order_by(
+                    Order.created_at.desc(),
+                    Order.order_id.desc(),
+                ).limit(5)
+            ).all()
+
+        low_stock_products = []
+        low_stock_count = 0
+        if permissions.get("inventory"):
+            low_stock_filter = (
+                Product.owner_id == owner_id,
+                Product.product_status == "active",
+                Product.stock_quantity <= Product.low_stock_threshold,
+            )
+            low_stock_count = db.session.scalar(
+                db.select(func.count(Product.product_id)).where(*low_stock_filter)
+            ) or 0
+            low_stock_products = db.session.scalars(
+                db.select(Product)
+                .options(joinedload(Product.measurement_unit))
+                .where(*low_stock_filter)
+                .order_by(
+                    Product.stock_quantity.asc(),
+                    Product.product_name.asc(),
+                )
+                .limit(5)
+            ).all()
+
+        pending_quotations_count = (
+            db.session.scalar(
+                db.select(func.count(Quotation.quotation_id)).where(
+                    Quotation.owner_id == owner_id,
+                    Quotation.status == "to_review",
+                )
+            )
+            or 0
+            if permissions.get("quotations")
+            else 0
+        )
+        walk_in_sales_today = (
+            db.session.scalar(
+                db.select(func.count(WalkInSale.sale_id)).where(
+                    WalkInSale.owner_id == owner_id,
+                    WalkInSale.status == "completed",
+                    WalkInSale.created_at >= today_start,
+                    WalkInSale.created_at < tomorrow_start,
+                )
+            )
+            or 0
+            if permissions.get("walk_in_sales")
+            else 0
+        )
+        payment_records_today = (
+            db.session.scalar(
+                db.select(func.count(Payment.payment_id)).where(
+                    Payment.owner_id == owner_id,
+                    Payment.created_at >= today_start,
+                    Payment.created_at < tomorrow_start,
+                )
+            )
+            or 0
+            if permissions.get("payments")
+            else 0
+        )
+        active_delivery_count = (
+            db.session.scalar(
+                db.select(func.count(Delivery.delivery_id)).where(
+                    Delivery.owner_id == owner_id,
+                    Delivery.status.in_(("scheduled", "out_for_delivery")),
+                )
+            )
+            or 0
+            if permissions.get("delivery_coordinations")
+            else 0
+        )
+        store = db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+        )
+        layout_context = {
+            "current_year": datetime.now(UTC).year,
+            "store": store,
+            "staff_live_version": _staff_live_version(owner_id, current_user),
+        }
         return render_template(
             "owner/team_workspace.html",
-            **_owner_layout_context(owner_id),
+            **layout_context,
             role="staff",
-            permissions=team_permissions_for(current_user),
+            permissions=permissions,
             deliveries=[],
+            search_term=search_term,
+            dashboard_date=datetime.now(REPORT_TIMEZONE).strftime("%A, %d %B %Y"),
+            dashboard_date_iso=datetime.now(REPORT_TIMEZONE).date().isoformat(),
+            open_order_count=open_order_count,
+            open_orders=open_orders,
+            low_stock_count=low_stock_count,
+            low_stock_products=low_stock_products,
+            pending_quotations_count=pending_quotations_count,
+            walk_in_sales_today=walk_in_sales_today,
+            payment_records_today=payment_records_today,
+            active_delivery_count=active_delivery_count,
         )
     if (
         current_user.role != UserRole.DELIVERY.value
@@ -1264,24 +1624,104 @@ def team_workspace():
     if owner is None or driver is None:
         abort(403)
     permissions = team_permissions_for(current_user)
-    if not permissions.get("assigned_deliveries", False):
-        abort(403)
-    deliveries = db.session.scalars(
-        db.select(Delivery)
-        .options(joinedload(Delivery.order))
-        .where(
-            Delivery.owner_id == owner.id,
-            Delivery.driver_id == driver.driver_id,
-            Delivery.status.in_(("scheduled", "out_for_delivery")),
-        )
-        .order_by(Delivery.delivery_date, Delivery.delivery_id)
-    ).all()
+    deliveries = []
+    if permissions.get("assigned_deliveries", False):
+        deliveries = db.session.scalars(
+            db.select(Delivery)
+            .options(joinedload(Delivery.order))
+            .where(
+                Delivery.owner_id == owner.id,
+                Delivery.driver_id == driver.driver_id,
+                Delivery.status.in_(("scheduled", "out_for_delivery")),
+            )
+            .order_by(Delivery.delivery_date, Delivery.delivery_id)
+        ).all()
     return render_template(
         "owner/team_workspace.html",
         **_owner_layout_context(owner.id),
         role="delivery",
         permissions=permissions,
         deliveries=deliveries,
+    )
+
+
+@owner_bp.route("/team/account", methods=["GET", "POST"])
+@login_required
+def team_account():
+    if (
+        current_user.role not in {UserRole.STAFF.value, UserRole.DELIVERY.value}
+        or current_user.account_status != AccountStatus.APPROVED.value
+        or not current_user.is_active
+        or current_user.owner_id is None
+    ):
+        abort(403)
+    owner = db.session.scalar(
+        db.select(User).where(
+            User.id == current_user.owner_id,
+            User.role == UserRole.OWNER.value,
+            User.account_status == AccountStatus.APPROVED.value,
+            User.is_active.is_(True),
+        )
+    )
+    if owner is None:
+        abort(403)
+
+    errors = []
+    form_values = {
+        "first_name": current_user.first_name,
+        "last_name": current_user.last_name,
+        "phone": current_user.phone or "",
+    }
+    if request.method == "POST":
+        form_values = {
+            "first_name": request.form.get("first_name", "").strip(),
+            "last_name": request.form.get("last_name", "").strip(),
+            "phone": request.form.get("phone", "").strip(),
+        }
+        if not form_values["first_name"] or len(form_values["first_name"]) > 100:
+            errors.append("First name is required and must be 100 characters or fewer.")
+        if not form_values["last_name"] or len(form_values["last_name"]) > 100:
+            errors.append("Last name is required and must be 100 characters or fewer.")
+        if len(form_values["phone"]) > 30:
+            errors.append("Phone number must be 30 characters or fewer.")
+        if errors:
+            return render_template(
+                "owner/team_account.html",
+                **_owner_layout_context(owner.id),
+                form_values=form_values,
+                errors=errors,
+            ), 400
+
+        current_user.first_name = form_values["first_name"]
+        current_user.last_name = form_values["last_name"]
+        current_user.phone = form_values["phone"] or None
+        if current_user.role == UserRole.DELIVERY.value:
+            driver = db.session.scalar(
+                db.select(Driver).where(
+                    Driver.user_id == current_user.id,
+                    Driver.owner_id == owner.id,
+                )
+            )
+            if driver:
+                driver.driver_name = current_user.full_name
+                driver.phone_number = current_user.phone
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            current_app.logger.exception(
+                "Team account profile update failed | user_id=%s",
+                current_user.id,
+            )
+            raise
+        flash("Your account details were updated.", "success")
+        return redirect(url_for("owner.team_account"))
+
+    return render_template(
+        "owner/team_account.html",
+        **_owner_layout_context(owner.id),
+        form_values=form_values,
+        errors=errors,
     )
 
 
@@ -3657,7 +4097,7 @@ def _render_payments_page(
 
 
 def _owner_layout_context(owner_id):
-    return {
+    context = {
         "current_year": datetime.now(UTC).year,
         "store": db.session.scalar(
             db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
@@ -3674,6 +4114,15 @@ def _owner_layout_context(owner_id):
         )
         or 0,
     }
+    if current_user.is_authenticated and current_user.role in {
+        UserRole.STAFF.value,
+        UserRole.DELIVERY.value,
+    }:
+        context["staff_live_version"] = _staff_live_version(
+            owner_id,
+            current_user,
+        )
+    return context
 
 
 def _delivery_form_values(delivery=None):
@@ -3907,7 +4356,7 @@ def _refresh_delivery_driver(owner_id, driver_id):
 @owner_bp.get("/deliveries")
 @login_required
 def deliveries():
-    owner_id = _require_approved_owner()
+    owner_id = _require_approved_store_staff("delivery_coordinations")
     search_term = request.args.get("q", "").strip()[:100]
     status_filter = request.args.get("status", "all").strip().lower()
     valid_status_filters = {"all", *DELIVERY_STATUS_LABELS}
@@ -3997,17 +4446,28 @@ def deliveries():
         delivery_query.limit(page_size)
     ).unique().all()
 
+    active_driver_filter = or_(
+        Driver.user_id.is_(None),
+        and_(
+            User.role == UserRole.DELIVERY.value,
+            User.account_status == AccountStatus.APPROVED.value,
+            User.is_active.is_(True),
+        ),
+    )
     driver_counts = {
         status: count
         for status, count in db.session.execute(
             db.select(Driver.availability_status, func.count(Driver.driver_id))
+            .outerjoin(User, Driver.user_id == User.id)
             .where(Driver.owner_id == owner_id)
+            .where(active_driver_filter)
             .group_by(Driver.availability_status)
         )
     }
     driver_rows = db.session.scalars(
         db.select(Driver)
-        .where(Driver.owner_id == owner_id)
+        .outerjoin(User, Driver.user_id == User.id)
+        .where(Driver.owner_id == owner_id, active_driver_filter)
         .order_by(
             case(
                 (Driver.availability_status == "available", 0),
@@ -4051,7 +4511,7 @@ def deliveries():
 @owner_bp.route("/deliveries/new", methods=["GET", "POST"])
 @login_required
 def delivery_create():
-    owner_id = _require_approved_owner()
+    owner_id = _require_approved_store_staff("delivery_coordinations")
     form_values = _delivery_form_values()
     if request.method == "POST":
         values, order, delivery_date, delivery_fee, driver, errors = (
@@ -4136,7 +4596,7 @@ def delivery_create():
 @owner_bp.route("/deliveries/<int:delivery_id>/edit", methods=["GET", "POST"])
 @login_required
 def delivery_edit(delivery_id):
-    owner_id = _require_approved_owner()
+    owner_id = _require_approved_store_staff("delivery_coordinations")
     delivery = db.session.scalar(
         db.select(Delivery)
         .options(joinedload(Delivery.order), joinedload(Delivery.driver))
@@ -4200,7 +4660,7 @@ def delivery_edit(delivery_id):
 @owner_bp.route("/deliveries/<int:delivery_id>/view", methods=["GET", "POST"])
 @login_required
 def delivery_view(delivery_id):
-    owner_id = _require_approved_owner()
+    owner_id = _require_approved_store_staff("delivery_coordinations")
     delivery = db.session.scalar(
         db.select(Delivery)
         .options(
@@ -4289,7 +4749,7 @@ def delivery_view(delivery_id):
 @owner_bp.route("/payments", methods=["GET", "POST"])
 @login_required
 def payments():
-    owner_id = _require_approved_owner()
+    owner_id = _require_approved_store_staff("payments")
     search_term = request.values.get("q", "").strip()[:100]
     status_filter = request.values.get("status", "all").strip().lower()
     valid_status_filters = {"all", "paid", "awaiting_payment", "cod", "in_store"}

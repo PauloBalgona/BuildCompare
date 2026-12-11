@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}{{ "Edit product" if product else "Add product" }}{% endblock %}
 
@@ -347,7 +347,7 @@
 
 {% block extra_js %}
   <script>
-    (() => {
+    const initializeProductForm = () => {
       const form = document.querySelector('.owner-product-form');
       const imageInput = document.getElementById('productImageInput');
       const imagePreview = document.getElementById('productImagePreview');
@@ -473,6 +473,8 @@
       });
 
       updateImageActions();
-    })();
+    };
+    document.addEventListener("staff:content-updated", initializeProductForm);
+    initializeProductForm();
   </script>
 {% endblock %}

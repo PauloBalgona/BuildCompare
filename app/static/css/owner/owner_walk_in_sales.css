@@ -51,6 +51,11 @@
   background: #4332dc;
 }
 
+.owner-walk-in-primary-button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
 .owner-walk-in-secondary-button {
   border-color: #e2e6ef;
   background: #fff;
@@ -422,6 +427,12 @@
   justify-content: space-between;
   gap: 12px;
   color: #69768d;
+  font-size: 10px;
+}
+
+.owner-walk-in-quantity-hint {
+  margin: -5px 0 0;
+  color: #77839a;
   font-size: 10px;
 }
 

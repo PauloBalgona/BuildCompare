@@ -1,6 +1,6 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
-{% block title %}Payments{% endblock %}
+{% block title %}{{ "Payment records" if current_user.role == "staff" else "Payments" }}{% endblock %}
 
 {% block extra_head %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_payments.css') }}" />
@@ -10,9 +10,9 @@
 <div class="owner-payments-page">
   <header class="owner-payments-heading">
     <div>
-      <p class="owner-eyebrow">Store owner / Payments</p>
-      <h1>Payments</h1>
-      <p class="owner-page-description">Track collections, balances and payment status.</p>
+      <p class="owner-eyebrow">{{ "Your workspace / Payment records" if current_user.role == "staff" else "Store owner / Payments" }}</p>
+      <h1>{{ "Payment records" if current_user.role == "staff" else "Payments" }}</h1>
+      <p class="owner-page-description">Track collections, balances and payment status. Record only funds you have received or verified.</p>
     </div>
     <a class="owner-payment-primary-button" href="{{ url_for('owner.payments', record='1', status=status_filter, q=search_term or none) }}">
       <i data-lucide="plus"></i><span>Record payment</span>
@@ -83,7 +83,7 @@
             {% for row in payment_rows %}
               <tr>
                 <td class="owner-payment-reference">
-                  {% if row.order_id %}
+                  {% if row.order_id and (current_user.role == "owner" or team_permissions.get("orders")) %}
                     <a href="{{ url_for('owner.order_view', order_id=row.order_id) }}">{{ row.reference }}</a>
                   {% else %}
                     <strong>{{ row.reference }}</strong>
@@ -269,9 +269,10 @@
 
 {% block extra_js %}
   <script>
-    const paymentOrderSelect = document.getElementById('paymentOrder');
-    const paymentAmountInput = document.getElementById('paymentAmount');
-    if (paymentOrderSelect && paymentAmountInput) {
+      const initializePaymentForm = () => {
+        const paymentOrderSelect = document.getElementById('paymentOrder');
+        const paymentAmountInput = document.getElementById('paymentAmount');
+        if (!paymentOrderSelect || !paymentAmountInput) return;
       const fullAmountButton = document.querySelector('[data-payment-mode="full"]');
       const partialAmountButton = document.querySelector('[data-payment-mode="partial"]');
       const balanceDue = document.getElementById('paymentBalanceDue');
@@ -344,6 +345,8 @@
       });
       paymentOrderSelect.addEventListener('change', updateSelectedOrder);
       updateAmountState();
-    }
+    };
+    document.addEventListener("staff:content-updated", initializePaymentForm);
+    initializePaymentForm();
   </script>
 {% endblock %}

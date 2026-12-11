@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}{{ "New quotation" if is_new_quotation else "Edit quotation" if quotation.status == "draft" else "Prepare quotation" }}{% endblock %}
 
@@ -274,7 +274,7 @@
 
 {% block extra_js %}
 <script>
-  (() => {
+  const initializeQuotationPrepare = () => {
     const form = document.getElementById("ownerQuotationPrepareForm");
     const materials = document.getElementById("ownerQuotationMaterials");
     const materialTemplate = document.getElementById("ownerQuotationMaterialTemplate");
@@ -379,6 +379,8 @@
     });
     updateSummary();
     updateDeliveryCard();
-  })();
+  };
+  document.addEventListener("staff:content-updated", initializeQuotationPrepare);
+  initializeQuotationPrepare();
 </script>
 {% endblock %}

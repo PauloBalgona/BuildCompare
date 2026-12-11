@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}Products{% endblock %}
 
@@ -308,7 +308,7 @@
 
 {% block extra_js %}
   <script>
-    (() => {
+    const initializeProductDeleteControls = () => {
       const dialog = document.getElementById('ownerProductDeleteDialog');
       const deleteForm = document.getElementById('ownerProductDeleteForm');
       const productImage = document.getElementById('deleteProductImage');
@@ -350,6 +350,8 @@
       document.querySelectorAll('[data-close-product-delete]').forEach((button) => {
         button.addEventListener('click', () => dialog.close());
       });
-    })();
+    };
+    document.addEventListener("staff:content-updated", initializeProductDeleteControls);
+    initializeProductDeleteControls();
   </script>
 {% endblock %}

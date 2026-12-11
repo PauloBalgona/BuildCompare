@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}Walk-in sales{% endblock %}
 
@@ -209,11 +209,11 @@
                       <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
                       <input type="hidden" name="item_id" value="{{ item.sale_item_id }}" />
                       <input type="hidden" name="q" value="{{ search_term }}" />
-                      <input type="number" name="quantity" value="{{ item.quantity }}" min="1" step="1" aria-label="Quantity for {{ item.product_name }}" required />
+                      <input type="number" name="quantity" value="{{ item.quantity }}" min="1" max="{{ item.product.stock_quantity if item.product else 2147483647 }}" step="1" data-unit-price="{{ '%.2f'|format(item.unit_price) }}" aria-label="Quantity for {{ item.product_name }}" required />
                       <button type="submit" class="owner-walk-in-icon-button" aria-label="Update {{ item.product_name }} quantity"><i data-lucide="check"></i></button>
                     </form>
                   </td>
-                  <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
+                  <td data-walk-in-line-total>₱{{ "{:,.2f}".format(item.line_total) }}</td>
                   <td>
                     <form method="post">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -233,8 +233,11 @@
         <div class="owner-walk-in-checkout">
           <div class="owner-walk-in-total">
             <span>Transaction total</span>
-            <strong>₱{{ "{:,.2f}".format(active_sale.total_amount) }}</strong>
+            <strong data-walk-in-total aria-live="polite">₱{{ "{:,.2f}".format(active_sale.total_amount) }}</strong>
           </div>
+          <p class="owner-walk-in-quantity-hint" data-walk-in-quantity-hint>
+            Totals update as you change quantities. Save each changed quantity with its check button before completing the sale.
+          </p>
           <form method="post" class="owner-walk-in-checkout-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="action" value="complete" />
@@ -260,7 +263,7 @@
                 <input type="number" name="amount_received" min="{{ active_sale.total_amount }}" max="9999999999.99" step="0.01" required />
               </label>
             </div>
-            <button type="submit" class="owner-walk-in-primary-button owner-walk-in-complete-button">Complete sale</button>
+            <button type="submit" class="owner-walk-in-primary-button owner-walk-in-complete-button" data-walk-in-complete-button>Complete sale</button>
           </form>
           <form method="post" class="owner-walk-in-cancel-form" data-cancel-walk-in-form>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -300,26 +303,77 @@
 
 {% block extra_js %}
 <script>
-  const paymentMethod = document.querySelector("[data-payment-method]");
-  const cashAmount = document.querySelector("[data-cash-amount]");
-  if (paymentMethod && cashAmount) {
-    const toggleCashAmount = () => {
-      const isCash = paymentMethod.value === "cash";
-      cashAmount.hidden = !isCash;
-      cashAmount.querySelector("input").required = isCash;
-    };
-    paymentMethod.addEventListener("change", toggleCashAmount);
-    toggleCashAmount();
-  }
-
-  document.querySelectorAll("[data-cancel-walk-in-form]").forEach((form) => {
-    form.addEventListener("submit", (event) => {
-      if (!window.confirm("Cancel this draft transaction? No stock will be deducted.")) {
-        event.preventDefault();
+  const initializeWalkInSales = () => {
+    const paymentMethod = document.querySelector("[data-payment-method]");
+    const cashAmount = document.querySelector("[data-cash-amount]");
+    if (paymentMethod && cashAmount) {
+      const toggleCashAmount = () => {
+        const isCash = paymentMethod.value === "cash";
+        cashAmount.hidden = !isCash;
+        cashAmount.querySelector("input").required = isCash;
+      };
+      if (!paymentMethod.dataset.cashToggleBound) {
+        paymentMethod.addEventListener("change", toggleCashAmount);
+        paymentMethod.dataset.cashToggleBound = "true";
       }
-    });
-  });
+      toggleCashAmount();
+    }
 
-  document.querySelector("[data-print-receipt]")?.addEventListener("click", () => window.print());
+    const quantityInputs = [...document.querySelectorAll(".owner-walk-in-quantity-form [name='quantity']")];
+    const transactionTotal = document.querySelector("[data-walk-in-total]");
+    const completeButton = document.querySelector("[data-walk-in-complete-button]");
+    const quantityHint = document.querySelector("[data-walk-in-quantity-hint]");
+    if (quantityInputs.length && transactionTotal) {
+      const formatCurrency = (amount) =>
+        `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const updateTotals = () => {
+        let total = 0;
+        quantityInputs.forEach((input) => {
+          const quantity = Math.max(0, Math.floor(Number(input.value) || 0));
+          const unitPrice = Number(input.dataset.unitPrice) || 0;
+          const lineTotal = unitPrice * quantity;
+          total += lineTotal;
+          const lineTotalCell = input.closest("tr")?.querySelector("[data-walk-in-line-total]");
+          if (lineTotalCell) lineTotalCell.textContent = formatCurrency(lineTotal);
+        });
+        transactionTotal.textContent = formatCurrency(total);
+
+        const hasUnsavedQuantity = quantityInputs.some((input) => input.value !== input.defaultValue);
+        if (completeButton) completeButton.disabled = hasUnsavedQuantity;
+        if (quantityHint) {
+          quantityHint.textContent = hasUnsavedQuantity
+            ? "Preview updated. Save each changed quantity with its check button before completing the sale."
+            : "Totals update as you change quantities. Save each changed quantity with its check button before completing the sale.";
+        }
+        const cashInput = cashAmount?.querySelector("input");
+        if (cashInput) cashInput.min = total.toFixed(2);
+      };
+
+      quantityInputs.forEach((input) => {
+        if (input.dataset.totalPreviewBound) return;
+        input.addEventListener("input", updateTotals);
+        input.addEventListener("change", updateTotals);
+        input.dataset.totalPreviewBound = "true";
+      });
+      updateTotals();
+    }
+
+    document.querySelectorAll("[data-cancel-walk-in-form]").forEach((form) => {
+      if (form.dataset.confirmationBound) return;
+      form.addEventListener("submit", (event) => {
+        if (!window.confirm("Cancel this draft transaction? No stock will be deducted.")) {
+          event.preventDefault();
+        }
+      });
+      form.dataset.confirmationBound = "true";
+    });
+    const printButton = document.querySelector("[data-print-receipt]");
+    if (printButton && !printButton.dataset.printBound) {
+      printButton.addEventListener("click", () => window.print());
+      printButton.dataset.printBound = "true";
+    }
+  };
+  document.addEventListener("staff:content-updated", initializeWalkInSales);
+  initializeWalkInSales();
 </script>
 {% endblock %}

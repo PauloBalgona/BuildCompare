@@ -4,7 +4,7 @@ from decimal import Decimal
 from urllib.parse import urlsplit
 
 from app.extensions import db
-from app.models.commerce import Delivery, Driver, Order, Payment
+from app.models.commerce import Delivery, Driver, Order, Payment, WalkInSale
 from app.models.user import AccountStatus, User, UserRole
 
 
@@ -24,9 +24,14 @@ def _create_user(email, role, owner_id=None):
 
 
 def _login_as(client, user_id):
+    with client.application.app_context():
+        user = db.session.get(User, user_id)
+        assert user is not None
+        auth_version = user.auth_version
     with client.session_transaction() as session:
         session["_user_id"] = str(user_id)
         session["_fresh"] = True
+        session["_auth_version"] = auth_version
 
 
 def _invite_path(email_body):
@@ -129,6 +134,126 @@ def test_owner_can_invite_and_invited_member_can_activate_account(
     assert invitee.get(invite_path).status_code == 302
 
 
+def test_staff_workspace_and_account_follow_owner_managed_access(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_user("dashboard-owner@example.com", UserRole.OWNER.value)
+        owner.store_name = "Northside Hardware"
+        staff = _create_user(
+            "dashboard-staff@example.com",
+            UserRole.STAFF.value,
+            owner.id,
+        )
+        staff.team_permissions = {
+            "products": False,
+            "inventory": True,
+            "quotations": False,
+            "orders": False,
+            "walk_in_sales": False,
+        }
+        staff_id = staff.id
+        db.session.commit()
+
+    _login_as(client, staff_id)
+    live_state_response = client.get("/owner/team/live-state")
+    assert live_state_response.status_code == 200
+    initial_version = live_state_response.json["version"]
+    workspace_response = client.get("/owner/team/workspace")
+    assert workspace_response.status_code == 200
+    assert b"Northside Hardware" in workspace_response.data
+    assert b"Inventory" in workspace_response.data
+    assert b"Product catalog" not in workspace_response.data
+    assert b"Orders needing attention" not in workspace_response.data
+    assert b"Owner-managed access" in workspace_response.data
+
+    account_response = client.get("/owner/team/account")
+    assert account_response.status_code == 200
+    update_response = client.post(
+        "/owner/team/account",
+        data={
+            "first_name": "Ari",
+            "last_name": "Santos",
+            "phone": "09171234567",
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert update_response.status_code == 302
+    updated_version = client.get("/owner/team/live-state").json["version"]
+    assert updated_version != initial_version
+    with app.app_context():
+        staff = db.session.get(User, staff_id)
+        assert staff.first_name == "Ari"
+        assert staff.last_name == "Santos"
+        assert staff.phone == "09171234567"
+
+
+def test_staff_live_state_serializes_walk_in_decimal_totals(app, client):
+    with app.app_context():
+        owner = _create_user("walkin-live-owner@example.com", UserRole.OWNER.value)
+        staff = _create_user(
+            "walkin-live-staff@example.com",
+            UserRole.STAFF.value,
+            owner.id,
+        )
+        db.session.add(
+            WalkInSale(
+                owner_id=owner.id,
+                transaction_code="WI-LIVE-001",
+                total_amount=Decimal("125.50"),
+                amount_received=Decimal("150.00"),
+                change_due=Decimal("24.50"),
+                status="completed",
+            )
+        )
+        staff_id = staff.id
+        db.session.commit()
+
+    _login_as(client, staff_id)
+    response = client.get("/owner/team/live-state")
+
+    assert response.status_code == 200
+    assert response.json["version"]
+    assert client.get("/owner/team/workspace").status_code == 200
+
+
+def test_staff_permission_changes_force_reauthentication(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_user("live-owner@example.com", UserRole.OWNER.value)
+        staff = _create_user("live-staff@example.com", UserRole.STAFF.value, owner.id)
+        owner_id = owner.id
+        staff_id = staff.id
+        db.session.commit()
+
+    _login_as(client, staff_id)
+    assert client.get("/owner/team/live-state").status_code == 200
+
+    owner_client = app.test_client()
+    _login_as(owner_client, owner_id)
+    response = owner_client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "save_permissions",
+            "permission": ["products", "payments", "orders"],
+            "csrf_token": csrf_token_for(owner_client),
+        },
+    )
+    assert response.status_code == 302
+
+    expired_session_response = client.get("/owner/team/live-state")
+    assert expired_session_response.status_code == 302
+    assert "/auth/login" in expired_session_response.headers["Location"]
+    login_response = client.get(expired_session_response.headers["Location"])
+    assert login_response.status_code == 200
+    assert b"Your account access or security settings changed" in login_response.data
+
+
 def test_owner_can_manage_delivery_role_and_staff_access_is_scoped(
     app,
     client,
@@ -143,7 +268,10 @@ def test_owner_can_manage_delivery_role_and_staff_access_is_scoped(
 
     staff_client = app.test_client()
     _login_as(staff_client, staff_id)
-    assert staff_client.get("/owner/products").status_code == 200
+    staff_products_response = staff_client.get("/owner/products")
+    assert staff_products_response.status_code == 200
+    assert b"Store staff portal" in staff_products_response.data
+    assert b"Owner workspace" not in staff_products_response.data
     assert staff_client.get("/owner/inventory").status_code == 200
     assert staff_client.get("/owner/orders").status_code == 200
     assert staff_client.get("/owner/quotations").status_code == 200
@@ -238,6 +366,10 @@ def test_owner_can_save_staff_permissions_and_disabled_routes_are_denied(
     assert b"Inventory" in manage_response.data
     assert b"Save changes" in manage_response.data
 
+    staff_client = app.test_client()
+    _login_as(staff_client, staff_id)
+    assert staff_client.get("/owner/products").status_code == 200
+
     save_response = client.post(
         f"/owner/team/{staff_id}",
         data={
@@ -260,15 +392,137 @@ def test_owner_can_save_staff_permissions_and_disabled_routes_are_denied(
             "quotations": True,
             "orders": True,
             "walk_in_sales": True,
+            "payments": False,
+            "delivery_coordinations": False,
         }
 
-    staff_client = app.test_client()
-    _login_as(staff_client, staff_id)
-    assert staff_client.get("/owner/products").status_code == 403
+    expired_session_response = staff_client.get("/owner/products")
+    assert expired_session_response.status_code == 302
+    login_response = staff_client.get(expired_session_response.headers["Location"])
+    assert b"Your account access or security settings changed" in login_response.data
+    reauthentication_response = staff_client.post(
+        "/auth/login",
+        data={
+            "email": "team-permissions-staff@example.com",
+            "password": "Password123!",
+            "csrf_token": csrf_token_for(staff_client),
+        },
+    )
+    assert reauthentication_response.status_code == 302
+
+    denied_products_response = staff_client.get("/owner/products")
+    assert denied_products_response.status_code == 302
+    assert denied_products_response.headers["Location"].endswith(
+        "/owner/team/workspace"
+    )
+    workspace_response = staff_client.get(denied_products_response.headers["Location"])
+    assert workspace_response.status_code == 200
+    assert b"Your access to this section was updated" in workspace_response.data
     assert staff_client.get("/owner/inventory").status_code == 200
     assert staff_client.get("/owner/quotations").status_code == 200
     assert staff_client.get("/owner/orders").status_code == 200
     assert staff_client.get("/owner/walk-in-sales").status_code == 200
+
+    restore_products_response = client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "save_permissions",
+            "permission": ["products"],
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert restore_products_response.status_code == 302
+    expired_session_response = staff_client.get("/owner/products")
+    assert expired_session_response.status_code == 302
+    login_response = staff_client.get(expired_session_response.headers["Location"])
+    assert b"Your account access or security settings changed" in login_response.data
+    reauthentication_response = staff_client.post(
+        "/auth/login",
+        data={
+            "email": "team-permissions-staff@example.com",
+            "password": "Password123!",
+            "csrf_token": csrf_token_for(staff_client),
+        },
+    )
+    assert reauthentication_response.status_code == 302
+    assert staff_client.get("/owner/products").status_code == 200
+
+
+def test_staff_payment_and_delivery_access_is_owner_managed(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_user("team-finance-owner@example.com", UserRole.OWNER.value)
+        staff = _create_user(
+            "team-finance-staff@example.com",
+            UserRole.STAFF.value,
+            owner.id,
+        )
+        owner_id = owner.id
+        staff_id = staff.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    manage_response = client.get(f"/owner/team/{staff_id}")
+    assert manage_response.status_code == 200
+    assert b"Payment records" in manage_response.data
+    assert b"Delivery coordination" in manage_response.data
+    assert b"record verified order payments" in manage_response.data
+
+    staff_client = app.test_client()
+    _login_as(staff_client, staff_id)
+    assert staff_client.get("/owner/payments").status_code == 302
+    assert staff_client.get("/owner/deliveries").status_code == 302
+    assert staff_client.get("/owner/deliveries/new").status_code == 302
+
+    enable_features_response = client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "save_permissions",
+            "permission": ["payments", "delivery_coordinations"],
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert enable_features_response.status_code == 302
+    expired_session_response = staff_client.get("/owner/team/workspace")
+    assert expired_session_response.status_code == 302
+    login_response = staff_client.get(expired_session_response.headers["Location"])
+    assert b"Your account access or security settings changed" in login_response.data
+    reauthentication_response = staff_client.post(
+        "/auth/login",
+        data={
+            "email": "team-finance-staff@example.com",
+            "password": "Password123!",
+            "csrf_token": csrf_token_for(staff_client),
+        },
+    )
+    assert reauthentication_response.status_code == 302
+
+    workspace_response = staff_client.get("/owner/team/workspace")
+    assert workspace_response.status_code == 200
+    assert b"Payment records today" in workspace_response.data
+    assert b"Active deliveries" in workspace_response.data
+    assert b"Payment records" in workspace_response.data
+    assert b"Delivery coordination" in workspace_response.data
+    assert b"Store staff portal" in staff_client.get("/owner/payments").data
+    assert staff_client.get("/owner/deliveries").status_code == 200
+    assert staff_client.get("/owner/deliveries/new").status_code == 200
+
+    disable_features_response = client.post(
+        f"/owner/team/{staff_id}",
+        data={
+            "action": "save_permissions",
+            "csrf_token": csrf_token_for(client),
+        },
+    )
+    assert disable_features_response.status_code == 302
+    expired_session_response = staff_client.get("/owner/payments")
+    assert expired_session_response.status_code == 302
+    login_response = staff_client.get(expired_session_response.headers["Location"])
+    assert b"Your account access or security settings changed" in login_response.data
+    assert staff_client.get("/owner/deliveries").status_code == 302
 
 
 def test_delivery_permissions_separately_control_assignment_status_and_cod(
@@ -334,7 +588,9 @@ def test_delivery_permissions_separately_control_assignment_status_and_cod(
 
     driver_client = app.test_client()
     _login_as(driver_client, driver_user_id)
-    assert driver_client.get("/owner/team/workspace").status_code == 403
+    workspace_response = driver_client.get("/owner/team/workspace")
+    assert workspace_response.status_code == 200
+    assert b"Delivery access is not enabled" in workspace_response.data
 
     _login_as(client, owner_id)
     enable_assignment_disable_status = client.post(

@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}Delivery {{ delivery.order_id }}{% endblock %}
 
@@ -20,7 +20,7 @@
       <p class="owner-page-description">Scheduled for {{ delivery.delivery_date.strftime("%A, %d %B %Y") }} &middot; {{ delivery.time_slot }}</p>
     </div>
     <div class="owner-delivery-detail-actions">
-      <a class="owner-delivery-secondary-button" href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}"><i data-lucide="receipt-text"></i>View order</a>
+      {% if current_user.role == "owner" or team_permissions.get("orders") %}<a class="owner-delivery-secondary-button" href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}"><i data-lucide="receipt-text"></i>View order</a>{% endif %}
       <a class="owner-delivery-primary-button" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}"><i data-lucide="pencil"></i>Edit delivery</a>
     </div>
   </header>
@@ -54,7 +54,7 @@
       <section class="owner-delivery-detail-card">
         <div class="owner-delivery-detail-card-heading">
           <div><span class="owner-delivery-detail-icon"><i data-lucide="package"></i></span><div><h2>Items in this delivery</h2><p>{{ delivery.items|length }} item{% if delivery.items|length != 1 %}s{% endif %} from order {{ delivery.order_id }}</p></div></div>
-          <a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">View order</a>
+          {% if current_user.role == "owner" or team_permissions.get("orders") %}<a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">View order</a>{% endif %}
         </div>
         {% if delivery.items %}
           <div class="owner-delivery-items-table-scroll">
@@ -92,7 +92,7 @@
       </section>
 
       <section class="owner-delivery-detail-card owner-delivery-total-card">
-        <div class="owner-delivery-detail-card-heading"><div><span class="owner-delivery-detail-icon"><i data-lucide="receipt"></i></span><div><h2>Order summary</h2><p><a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">{{ delivery.order_id }}</a></p></div></div></div>
+        <div class="owner-delivery-detail-card-heading"><div><span class="owner-delivery-detail-icon"><i data-lucide="receipt"></i></span><div><h2>Order summary</h2><p>{% if current_user.role == "owner" or team_permissions.get("orders") %}<a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">{{ delivery.order_id }}</a>{% else %}{{ delivery.order_id }}{% endif %}</p></div></div></div>
         <div class="owner-delivery-total-line"><span>Order total</span><strong>₱{{ "{:,.2f}".format(delivery.total_amount) }}</strong></div>
         <div class="owner-delivery-total-line"><span>Delivery fee</span><strong>₱{{ "{:,.2f}".format(delivery.delivery_fee) }}</strong></div>
         <p class="owner-delivery-total-note">The delivery fee is tracked separately and does not change the order payment total.</p>

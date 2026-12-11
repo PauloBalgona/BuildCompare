@@ -319,6 +319,12 @@ def login():
     if current_user.is_authenticated:
         return redirect(_role_redirect_url(current_user.role))
 
+    if session.pop("_reauth_required", False):
+        flash(
+            "Your account access or security settings changed. Please sign in again.",
+            "info",
+        )
+
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
