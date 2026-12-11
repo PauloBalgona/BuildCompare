@@ -4,9 +4,24 @@ TEAM_PERMISSION_LABELS = {
     "quotations": "Quotations",
     "orders": "Orders",
     "walk_in_sales": "Walk-in sales",
+    "payments": "Payment records",
+    "delivery_coordinations": "Delivery coordination",
     "assigned_deliveries": "Assigned deliveries",
     "delivery_status": "Delivery status",
     "cod_collection": "COD collection",
+}
+
+TEAM_PERMISSION_DESCRIPTIONS = {
+    "products": "View and maintain the store product catalog.",
+    "inventory": "Review stock levels and record inventory updates.",
+    "quotations": "Review and prepare customer quotations.",
+    "orders": "Review and process customer orders.",
+    "walk_in_sales": "Create and review in-store sales.",
+    "payments": "View payment records and record verified order payments.",
+    "delivery_coordinations": "Schedule deliveries, assign drivers, and update delivery progress.",
+    "assigned_deliveries": "View deliveries assigned to this driver.",
+    "delivery_status": "Allow this driver to update delivery status.",
+    "cod_collection": "Allow this driver to collect and record COD payments.",
 }
 
 STAFF_PERMISSION_KEYS = (
@@ -15,6 +30,8 @@ STAFF_PERMISSION_KEYS = (
     "quotations",
     "orders",
     "walk_in_sales",
+    "payments",
+    "delivery_coordinations",
 )
 
 DELIVERY_PERMISSION_KEYS = (
@@ -36,7 +53,11 @@ def default_team_permissions(role):
             "walk_in_sales": False,
         }
     if role == "staff":
-        return {key: True for key in STAFF_PERMISSION_KEYS}
+        return {
+            **{key: True for key in STAFF_PERMISSION_KEYS[:5]},
+            "payments": False,
+            "delivery_coordinations": False,
+        }
     return {}
 
 

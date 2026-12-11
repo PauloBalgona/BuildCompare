@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}{% endblock %} | BuildCompare</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/staffbase.css') }}" />
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="staff-body">
+  {% set staff_name = current_user.owner.store_name if current_user.owner and current_user.owner.store_name else current_user.owner.full_name if current_user.owner else "Your store" %}
+  {% set staff_location = current_user.owner.store_location if current_user.owner and current_user.owner.store_location else "" %}
+  {% set staff_endpoint = request.endpoint or "" %}
+  {% set staff_active_section = "overview" if staff_endpoint == "owner.team_workspace" else "products" if staff_endpoint in ["owner.products", "owner.product_create", "owner.product_edit"] else "inventory" if staff_endpoint == "owner.inventory" else "quotations" if staff_endpoint in ["owner.quotations", "owner.quotation_prepare", "owner.quotation_view"] else "orders" if staff_endpoint in ["owner.orders", "owner.order_view"] else "walk-in-sales" if staff_endpoint == "owner.walk_in_sales" else "payments" if staff_endpoint == "owner.payments" else "deliveries" if staff_endpoint in ["owner.deliveries", "owner.delivery_create", "owner.delivery_edit", "owner.delivery_view"] else "account" if staff_endpoint == "owner.team_account" else "" %}
+  {% set staff_search_endpoint = "owner.products" if staff_active_section == "products" else "owner.inventory" if staff_active_section == "inventory" else "owner.quotations" if staff_active_section == "quotations" else "owner.orders" if staff_active_section == "orders" else "owner.walk_in_sales" if staff_active_section == "walk-in-sales" else "owner.payments" if staff_active_section == "payments" else "owner.deliveries" if staff_active_section == "deliveries" else "owner.team_workspace" %}
+
+  <div class="staff-sidebar-backdrop" id="staffSidebarBackdrop" onclick="toggleStaffSidebar(false)"></div>
+  <div
+    class="staff-shell"
+    data-staff-live
+    data-live-state-url="{{ url_for('owner.team_live_state') }}"
+    data-live-version="{{ staff_live_version|default('') }}"
+  >
+    <aside class="staff-sidebar" id="staffSidebar">
+      <a class="staff-brand" href="{{ url_for('owner.team_workspace') }}">
+        <span class="staff-brand-mark">BC</span>
+        <span><strong>BUILDCOMPARE</strong><small>Store staff portal</small></span>
+      </a>
+
+      <div class="staff-store-card">
+        <span>Hardware store</span>
+        <strong>{{ staff_name }}</strong>
+        {% if staff_location %}<small>{{ staff_location }}</small>{% endif %}
+      </div>
+
+      <nav class="staff-navigation" aria-label="Staff workspace">
+        <span class="staff-nav-caption">Your workspace</span>
+        {% if current_user.role == 'staff' %}
+          <a href="{{ url_for('owner.team_workspace') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'overview' else '' }}" {% if staff_active_section == 'overview' %}aria-current="page"{% endif %}>
+            <i data-lucide="layout-dashboard"></i><span>Overview</span>
+          </a>
+        {% endif %}
+        {% if team_permissions.get('products') %}
+          <a href="{{ url_for('owner.products') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'products' else '' }}" {% if staff_active_section == 'products' %}aria-current="page"{% endif %}>
+            <i data-lucide="package"></i><span>Product catalog</span>
+          </a>
+        {% endif %}
+        {% if team_permissions.get('inventory') %}
+          <a href="{{ url_for('owner.inventory') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'inventory' else '' }}" {% if staff_active_section == 'inventory' %}aria-current="page"{% endif %}>
+            <i data-lucide="archive"></i><span>Inventory</span>
+          </a>
+        {% endif %}
+        {% if team_permissions.get('quotations') %}
+          <a href="{{ url_for('owner.quotations') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'quotations' else '' }}" {% if staff_active_section == 'quotations' %}aria-current="page"{% endif %}>
+            <i data-lucide="file-text"></i><span>Quotations</span>
+          </a>
+        {% endif %}
+        {% if team_permissions.get('orders') %}
+          <a href="{{ url_for('owner.orders') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'orders' else '' }}" {% if staff_active_section == 'orders' %}aria-current="page"{% endif %}>
+            <i data-lucide="clipboard-check"></i><span>Orders</span>
+          </a>
+        {% endif %}
+        {% if team_permissions.get('walk_in_sales') %}
+          <a href="{{ url_for('owner.walk_in_sales') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'walk-in-sales' else '' }}" {% if staff_active_section == 'walk-in-sales' %}aria-current="page"{% endif %}>
+            <i data-lucide="shopping-cart"></i><span>Walk-in sales</span>
+          </a>
+        {% endif %}
+        {% if team_permissions.get('payments') %}
+          <a href="{{ url_for('owner.payments') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'payments' else '' }}" {% if staff_active_section == 'payments' %}aria-current="page"{% endif %}>
+            <i data-lucide="credit-card"></i><span>Payment records</span>
+          </a>
+        {% endif %}
+        {% if team_permissions.get('delivery_coordinations') %}
+          <a href="{{ url_for('owner.deliveries') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'deliveries' else '' }}" {% if staff_active_section == 'deliveries' %}aria-current="page"{% endif %}>
+            <i data-lucide="truck"></i><span>Delivery coordination</span>
+          </a>
+        {% endif %}
+
+        {% if current_user.role == 'delivery' and team_permissions.get('assigned_deliveries') %}
+          <a href="{{ url_for('owner.team_workspace') }}" class="staff-nav-item {{ 'is-active' if staff_active_section == 'overview' else '' }}" {% if staff_active_section == 'overview' %}aria-current="page"{% endif %}>
+            <i data-lucide="truck"></i><span>My deliveries</span>
+          </a>
+        {% endif %}
+      </nav>
+
+      <div class="staff-sidebar-bottom">
+        <div class="staff-help-card"><strong>Need a hand?</strong><span>Contact your store owner for access or account help.</span></div>
+        <a href="{{ url_for('owner.team_account') }}" class="staff-account-link {{ 'is-active' if staff_active_section == 'account' else '' }}">
+          <i data-lucide="user-round"></i><span>My account</span>
+        </a>
+        <div class="staff-access-label">Owner-managed access</div>
+        <form method="post" action="{{ url_for('auth.logout') }}" class="staff-logout-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit"><i data-lucide="log-out"></i><span>Log out</span></button>
+        </form>
+      </div>
+    </aside>
+
+    <div class="staff-main">
+      <header class="staff-topbar">
+        <div class="staff-topbar-left">
+          <button class="staff-mobile-toggle" type="button" aria-label="Open menu" onclick="toggleStaffSidebar(true)">
+            <i data-lucide="menu"></i>
+          </button>
+          {% if current_user.role == 'staff' %}
+            <form action="{{ url_for(staff_search_endpoint) }}" method="get" class="staff-search" role="search">
+              <i data-lucide="search"></i>
+              <input type="search" name="q" value="{{ search_term|default('') }}" placeholder="{{ 'Search products by name or SKU' if staff_active_section in ['products', 'inventory'] else 'Search quotations or customers' if staff_active_section == 'quotations' else 'Search orders or customers' if staff_active_section == 'orders' else 'Search products, orders or transactions' if staff_active_section == 'walk-in-sales' else 'Search payment records or customers' if staff_active_section == 'payments' else 'Search deliveries, orders or customers' if staff_active_section == 'deliveries' else 'Search open orders by ID or customer' }}" aria-label="Search current workspace" />
+            </form>
+          {% endif %}
+        </div>
+        <div class="staff-topbar-meta">
+          {% if staff_location %}<span class="staff-location"><i data-lucide="map-pin"></i>{{ staff_location }}</span>{% endif %}
+          <span class="staff-live-status" data-staff-live-status role="status" aria-live="polite" title="Changes from your owner appear automatically; no refresh is needed."><i></i><span>Connecting to live updates</span></span>
+          <span class="staff-workspace-label">{{ "Delivery workspace" if current_user.role == "delivery" else "Staff workspace" }}</span>
+          <a class="staff-profile" href="{{ url_for('owner.team_account') }}">
+            <span class="staff-avatar">{{ current_user.first_name[:1]|upper }}{{ current_user.last_name[:1]|upper }}</span>
+            <span><strong>{{ current_user.full_name }}</strong><small>{{ "Delivery driver" if current_user.role == "delivery" else "Store associate · On duty" }}</small></span>
+            <i data-lucide="chevron-right"></i>
+          </a>
+        </div>
+      </header>
+
+      <div class="staff-update-toast" data-staff-update-notice role="status" aria-live="polite" hidden>
+        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        <span><strong>Workspace updated.</strong> The latest store changes are now available.</span>
+      </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="staff-flash-container">
+            {% for category, message in messages %}
+              <div class="staff-flash is-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <main class="staff-content">{% block content %}{% endblock %}</main>
+      <footer class="staff-footer">
+        <span>&copy; {{ current_year|default(2026) }} BuildCompare &middot; Store staff portal</span>
+        <div><a href="{{ url_for('main.landing') }}">Help center</a><a href="{{ url_for('owner.team_account') }}">My account</a></div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    if (window.lucide) lucide.createIcons();
+    function toggleStaffSidebar(open) {
+      const sidebar = document.getElementById("staffSidebar");
+      const backdrop = document.getElementById("staffSidebarBackdrop");
+      const shouldOpen = open === undefined ? !sidebar.classList.contains("is-open") : open;
+      sidebar.classList.toggle("is-open", shouldOpen);
+      backdrop.classList.toggle("is-open", shouldOpen);
+    }
+  </script>
+  <script src="{{ url_for('static', filename='js/owner/staff_live_updates.js') }}" defer></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

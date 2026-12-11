@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}Quotations{% endblock %}
 

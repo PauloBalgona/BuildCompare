@@ -43,6 +43,9 @@ class Config:
     # Rate Limiter Settings
     RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
     RATELIMIT_HEADERS_ENABLED = True
+    SOCKETIO_MESSAGE_QUEUE = os.getenv("SOCKETIO_MESSAGE_QUEUE") or os.getenv(
+        "REDIS_URL"
+    )
 
     # Auth Route Rate Limits
     AUTH_LOGIN_LIMIT = os.getenv("AUTH_LOGIN_LIMIT", "10 per minute; 50 per hour")

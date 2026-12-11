@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if role in ["staff", "delivery"] else "layouts/ownerbase.html" %}
 
 {% block title %}My workspace{% endblock %}
 
@@ -10,31 +10,123 @@
 <div class="owner-team-page">
   <header class="owner-team-heading">
     <div>
-      <p class="owner-eyebrow">{{ store.store_name if store else current_user.owner.store_name or current_user.owner.full_name }} / Team workspace</p>
-      <h1>{{ "Staff workspace" if role == "staff" else "Delivery workspace" }}</h1>
+      <p class="owner-eyebrow">{{ (store.store_name if store else current_user.owner.store_name or current_user.owner.full_name) ~ " / " if role == "staff" else "" }}{{ "Overview" if role == "staff" else "My deliveries" }}</p>
+      <h1>{{ "Good morning, " ~ current_user.first_name }}</h1>
       <p class="owner-page-description">
-        {{ "Your account has access to the store tools enabled by your owner." if role == "staff" else "View and update deliveries assigned to you." }}
+        {{ "Here’s what needs your attention at " ~ (store.store_name if store else current_user.owner.store_name or current_user.owner.full_name) ~ " today." if role == "staff" else "View and update deliveries assigned to you." }}
       </p>
     </div>
+    {% if role == "staff" %}<time class="staff-dashboard-date" datetime="{{ dashboard_date_iso }}">{{ dashboard_date }}</time>{% endif %}
   </header>
 
   {% if role == "staff" %}
-    <section class="owner-team-card owner-team-work-links" aria-label="Staff tools">
-      <h2>Your store tools</h2>
-      <div>
-        {% if permissions.products %}<a href="{{ url_for('owner.products') }}"><i data-lucide="package"></i><span>Products</span></a>{% endif %}
-        {% if permissions.inventory %}<a href="{{ url_for('owner.inventory') }}"><i data-lucide="boxes"></i><span>Inventory</span></a>{% endif %}
-        {% if permissions.quotations %}<a href="{{ url_for('owner.quotations') }}"><i data-lucide="file-text"></i><span>Quotations</span></a>{% endif %}
-        {% if permissions.orders %}<a href="{{ url_for('owner.orders') }}"><i data-lucide="clipboard-check"></i><span>Orders</span></a>{% endif %}
-        {% if permissions.walk_in_sales %}<a href="{{ url_for('owner.walk_in_sales') }}"><i data-lucide="shopping-cart"></i><span>Walk-in sales</span></a>{% endif %}
-      </div>
+    <section class="staff-dashboard-banner">
+      <div><h2>Keep the store moving.</h2><p>Work on the tasks enabled for your account.</p></div>
+      {% if permissions.walk_in_sales %}<a href="{{ url_for('owner.walk_in_sales') }}"><i data-lucide="plus"></i><span>New walk-in sale</span></a>{% endif %}
     </section>
+
+    <section class="staff-dashboard-metrics" aria-label="Your work summary">
+      {% if permissions.orders %}
+        <a class="staff-dashboard-metric" href="{{ url_for('owner.orders', status='to_process') }}">
+          <span>Orders to process</span><strong>{{ open_order_count }}</strong><small>Open orders needing attention</small>
+        </a>
+      {% endif %}
+      {% if permissions.quotations %}
+        <a class="staff-dashboard-metric" href="{{ url_for('owner.quotations', status='to_review') }}">
+          <span>Quotation requests</span><strong>{{ pending_quotations_count }}</strong><small>Awaiting a response</small>
+        </a>
+      {% endif %}
+      {% if permissions.inventory %}
+        <a class="staff-dashboard-metric" href="{{ url_for('owner.inventory', stock='low') }}">
+          <span>Low-stock products</span><strong>{{ low_stock_count }}</strong><small>Review stock levels today</small>
+        </a>
+      {% endif %}
+      {% if permissions.walk_in_sales %}
+        <a class="staff-dashboard-metric" href="{{ url_for('owner.walk_in_sales') }}">
+          <span>Walk-in sales today</span><strong>{{ walk_in_sales_today }}</strong><small>Completed transactions</small>
+        </a>
+      {% endif %}
+      {% if permissions.payments %}
+        <a class="staff-dashboard-metric" href="{{ url_for('owner.payments') }}">
+          <span>Payment records today</span><strong>{{ payment_records_today }}</strong><small>Verified order collections recorded today</small>
+        </a>
+      {% endif %}
+      {% if permissions.delivery_coordinations %}
+        <a class="staff-dashboard-metric" href="{{ url_for('owner.deliveries') }}">
+          <span>Active deliveries</span><strong>{{ active_delivery_count }}</strong><small>Scheduled or currently on the way</small>
+        </a>
+      {% endif %}
+    </section>
+
+    <div class="staff-dashboard-grid">
+      {% if permissions.orders %}
+        <section class="staff-dashboard-panel staff-orders-panel">
+          <div class="staff-dashboard-panel-heading">
+            <div><h2>Orders needing attention</h2><p>Orders assigned to your store</p></div>
+            <a href="{{ url_for('owner.orders') }}">View all orders <i data-lucide="arrow-up-right"></i></a>
+          </div>
+          {% if open_orders %}
+            <div class="staff-dashboard-table-scroll">
+              <table class="staff-dashboard-orders">
+                <thead><tr><th>Order / Customer</th><th>Fulfillment</th><th>Total</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                  {% for order in open_orders %}
+                    <tr>
+                      <td><strong>{{ order.order_id }}</strong><small>{{ order.customer_name }}</small></td>
+                      <td>{{ order.fulfillment_method|default("Not set", true)|replace("_", " ")|title }}</td>
+                      <td>₱{{ "{:,.2f}".format(order.amount) }}</td>
+                      <td><span class="staff-order-status is-{{ order.order_status|replace("_", "-") }}">{{ order.order_status|replace("_", " ")|title }}</span></td>
+                      <td><a href="{{ url_for('owner.order_view', order_id=order.order_id) }}">Open <i data-lucide="arrow-up-right"></i></a></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="staff-dashboard-empty"><i data-lucide="inbox"></i><strong>{% if search_term %}No matching orders{% else %}No orders need attention{% endif %}</strong><p>{% if search_term %}Try another order number or customer name.{% else %}New open orders will appear here.{% endif %}</p></div>
+          {% endif %}
+        </section>
+      {% endif %}
+
+      {% if permissions.inventory %}
+        <section class="staff-dashboard-panel staff-stock-panel">
+          <div class="staff-dashboard-panel-heading">
+            <div><h2>Low-stock watchlist</h2><p>{{ low_stock_count }} products to review</p></div>
+            <a href="{{ url_for('owner.inventory', stock='low') }}">Review inventory <i data-lucide="arrow-up-right"></i></a>
+          </div>
+          {% if low_stock_products %}
+            <ul class="staff-stock-list">
+              {% for product in low_stock_products %}
+                <li>
+                  <span><strong>{{ product.product_name }}</strong><small>{{ product.specification }}</small></span>
+                  <span>{{ product.stock_quantity }} / {{ product.low_stock_threshold }}{% if product.measurement_unit %} {{ product.measurement_unit.abbreviation }}{% endif %}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <div class="staff-dashboard-empty"><i data-lucide="package-check"></i><strong>Stock levels look good</strong><p>Products needing a restock will appear here.</p></div>
+          {% endif %}
+        </section>
+      {% endif %}
+    </div>
+
+    {% if not permissions.products and not permissions.inventory and not permissions.quotations and not permissions.orders and not permissions.walk_in_sales and not permissions.payments and not permissions.delivery_coordinations %}
+      <section class="staff-no-access">
+        <i data-lucide="shield-check"></i>
+        <strong>Your workspace is ready</strong>
+        <p>Your store owner has not enabled any work areas for your account yet. Contact them if you think you should have access.</p>
+      </section>
+    {% else %}
+      <p class="staff-owner-managed-note"><i data-lucide="shield-check"></i>Your access is assigned by the store owner. Only your enabled work areas are shown here.</p>
+    {% endif %}
   {% else %}
     <section class="owner-team-card" aria-labelledby="ownerAssignedDeliveriesTitle">
       <div class="owner-team-card-heading">
         <div><h2 id="ownerAssignedDeliveriesTitle">My assigned deliveries</h2><p>{{ deliveries|length }} active assignment{{ '' if deliveries|length == 1 else 's' }}</p></div>
       </div>
-      {% if deliveries %}
+      {% if not permissions.assigned_deliveries %}
+        <div class="owner-team-empty"><i data-lucide="shield-check"></i><strong>Delivery access is not enabled</strong><p>Contact your store owner to request delivery access.</p></div>
+      {% elif deliveries %}
         <div class="owner-team-delivery-list">
           {% for delivery in deliveries %}
             <article>

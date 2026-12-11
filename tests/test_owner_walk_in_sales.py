@@ -86,7 +86,7 @@ def test_walk_in_checkout_records_sale_and_deducts_stock_on_completion(
 ):
     with app.app_context():
         owner = _create_owner("walk-in-checkout-owner@example.com")
-        product = _create_product(owner.id, "BOLT-01", "Bolt pack", 5, "100.00")
+        product = _create_product(owner.id, "BOLT-01", "Bolt pack", 5, "500.00")
         owner_id = owner.id
         product_id = product.product_id
         db.session.commit()
@@ -121,6 +121,7 @@ def test_walk_in_checkout_records_sale_and_deducts_stock_on_completion(
     assert b"Current transaction" in cart_response.data
     assert b"Bolt pack" in cart_response.data
     assert b"Complete sale" in cart_response.data
+    assert b'data-unit-price="500.00"' in cart_response.data
 
     with app.app_context():
         item_id = db.session.scalar(
@@ -143,8 +144,13 @@ def test_walk_in_checkout_records_sale_and_deducts_stock_on_completion(
         product = db.session.get(Product, product_id)
         sale = db.session.get(WalkInSale, sale_id)
         assert product.stock_quantity == 5
-        assert sale.total_amount == Decimal("200.00")
+        assert sale.total_amount == Decimal("1000.00")
 
+    updated_cart_response = client.get(f"/owner/walk-in-sales?sale_id={sale_id}")
+    assert (
+        'data-walk-in-total aria-live="polite">₱1,000.00'.encode()
+        in updated_cart_response.data
+    )
     complete_response = client.post(
         "/owner/walk-in-sales",
         data={
@@ -153,7 +159,7 @@ def test_walk_in_checkout_records_sale_and_deducts_stock_on_completion(
             "sale_id": str(sale_id),
             "customer_label": "Mia Ramos",
             "payment_method": "cash",
-            "amount_received": "250.00",
+            "amount_received": "1250.00",
         },
     )
     assert complete_response.status_code == 302
@@ -177,10 +183,10 @@ def test_walk_in_checkout_records_sale_and_deducts_stock_on_completion(
         )
         assert sale.status == "completed"
         assert sale.customer_label == "Mia Ramos"
-        assert sale.total_amount == Decimal("200.00")
+        assert sale.total_amount == Decimal("1000.00")
         assert sale.payment_method == "cash"
-        assert sale.amount_received == Decimal("250.00")
-        assert sale.change_due == Decimal("50.00")
+        assert sale.amount_received == Decimal("1250.00")
+        assert sale.change_due == Decimal("250.00")
         assert item.quantity == 2
         assert product.stock_quantity == 3
         assert movement.quantity_change == -2

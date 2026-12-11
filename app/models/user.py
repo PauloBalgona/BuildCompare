@@ -101,11 +101,16 @@ class User(UserMixin, db.Model):
 @login_manager.user_loader
 def load_user(user_id: str):
     user = db.session.get(User, int(user_id))
+    auth_version_changed = (
+        user is not None and session.get("_auth_version", 0) != user.auth_version
+    )
+    if auth_version_changed:
+        session["_reauth_required"] = True
     if (
         user is None
         or not user.is_active
         or user.account_status != AccountStatus.APPROVED.value
-        or session.get("_auth_version", 0) != user.auth_version
+        or auth_version_changed
     ):
         session.pop("_user_id", None)
         session.pop("_fresh", None)

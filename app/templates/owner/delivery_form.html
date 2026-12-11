@@ -1,4 +1,4 @@
-{% extends "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" if current_user.role == "staff" else "layouts/ownerbase.html" %}
 
 {% block title %}{{ "Edit delivery" if is_edit else "Schedule delivery" }}{% endblock %}
 
@@ -131,10 +131,11 @@
 {% block extra_js %}
 {% if not is_edit %}
 <script>
-  const deliveryOrderSelect = document.getElementById("deliveryOrder");
-  const deliveryCustomerInput = document.getElementById("deliveryCustomerName");
-  const deliveryOrderAmount = document.getElementById("deliveryOrderAmount");
-  if (deliveryOrderSelect) {
+  const initializeDeliveryOrderSummary = () => {
+    const deliveryOrderSelect = document.getElementById("deliveryOrder");
+    const deliveryCustomerInput = document.getElementById("deliveryCustomerName");
+    const deliveryOrderAmount = document.getElementById("deliveryOrderAmount");
+    if (!deliveryOrderSelect || !deliveryCustomerInput || !deliveryOrderAmount) return;
     const updateOrderSummary = (replaceCustomer) => {
       const option = deliveryOrderSelect.selectedOptions[0];
       if (!option || !option.value) {
@@ -149,7 +150,9 @@
     };
     deliveryOrderSelect.addEventListener("change", () => updateOrderSummary(true));
     updateOrderSummary(false);
-  }
+  };
+  document.addEventListener("staff:content-updated", initializeDeliveryOrderSummary);
+  initializeDeliveryOrderSummary();
 </script>
 {% endif %}
 {% endblock %}

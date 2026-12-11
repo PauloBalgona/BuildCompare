@@ -50,7 +50,7 @@
         <tbody>
           {% for permission in permission_rows %}
             <tr>
-              <th scope="row">{{ permission.label }}</th>
+              <th scope="row">{{ permission.label }}<small>{{ permission.description }}</small></th>
               <td>
                 <label class="owner-team-permission-toggle {{ 'is-disabled' if not permission.enabled else '' }}">
                   <input
@@ -76,7 +76,7 @@
     <div class="owner-team-manage-secondary">
       <div class="owner-team-access-summary">
         <strong>{{ "Staff access" if member.role == "staff" else "Delivery-driver access" }}</strong>
-        <p>{{ "Products, inventory, quotations, orders and walk-in sales." if member.role == "staff" else "Assigned deliveries, delivery status and COD collection." }}</p>
+        <p>{{ "Products, inventory, quotations, orders, walk-in sales, payment records and delivery coordination. New financial and delivery-management access is off until you enable it above." if member.role == "staff" else "Assigned deliveries, delivery status and COD collection." }}</p>
       </div>
       <form method="post" class="owner-team-role-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
