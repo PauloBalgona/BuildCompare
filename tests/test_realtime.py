@@ -28,7 +28,7 @@ def _login_as(client, user_id):
         session["_auth_version"] = 0
 
 
-def test_staff_websocket_receives_only_its_store_change_notifications(app):
+def test_websocket_notifications_are_authorized_and_store_scoped(app):
     with app.app_context():
         owner = _create_user("realtime-owner@example.com", UserRole.OWNER.value)
         other_owner = _create_user(
@@ -45,15 +45,22 @@ def test_staff_websocket_receives_only_its_store_change_notifications(app):
             UserRole.STAFF.value,
             other_owner.id,
         )
+        admin = _create_user("realtime-admin@example.com", UserRole.ADMIN.value)
         owner_id = owner.id
+        owner_user_id = owner.id
         staff_id = staff.id
         other_staff_id = other_staff.id
+        admin_id = admin.id
         db.session.commit()
 
     staff_flask_client = app.test_client()
     other_staff_flask_client = app.test_client()
+    owner_flask_client = app.test_client()
+    admin_flask_client = app.test_client()
     _login_as(staff_flask_client, staff_id)
     _login_as(other_staff_flask_client, other_staff_id)
+    _login_as(owner_flask_client, owner_user_id)
+    _login_as(admin_flask_client, admin_id)
     workspace_response = staff_flask_client.get("/owner/team/workspace")
     assert workspace_response.status_code == 200
     assert b"data-staff-update-notice" in workspace_response.data
@@ -68,10 +75,34 @@ def test_staff_websocket_receives_only_its_store_change_notifications(app):
         flask_test_client=other_staff_flask_client,
         namespace="/staff",
     )
+    owner_socket = socketio.test_client(
+        app,
+        flask_test_client=owner_flask_client,
+        namespace="/owner",
+    )
+    unauthorized_owner_socket = socketio.test_client(
+        app,
+        flask_test_client=staff_flask_client,
+        namespace="/owner",
+    )
+    admin_socket = socketio.test_client(
+        app,
+        flask_test_client=admin_flask_client,
+        namespace="/admin",
+    )
+    unauthorized_admin_socket = socketio.test_client(
+        app,
+        flask_test_client=owner_flask_client,
+        namespace="/admin",
+    )
     anonymous_socket = socketio.test_client(app, namespace="/staff")
 
     assert staff_socket.is_connected("/staff")
     assert other_staff_socket.is_connected("/staff")
+    assert owner_socket.is_connected("/owner")
+    assert admin_socket.is_connected("/admin")
+    assert not unauthorized_owner_socket.is_connected("/owner")
+    assert not unauthorized_admin_socket.is_connected("/admin")
     assert not anonymous_socket.is_connected("/staff")
 
     with app.app_context():
@@ -91,8 +122,31 @@ def test_staff_websocket_receives_only_its_store_change_notifications(app):
 
     staff_events = staff_socket.get_received("/staff")
     other_store_events = other_staff_socket.get_received("/staff")
+    owner_events = owner_socket.get_received("/owner")
+    admin_events = admin_socket.get_received("/admin")
     assert [event["name"] for event in staff_events] == ["workspace_changed"]
     assert other_store_events == []
+    assert [event["name"] for event in owner_events] == ["workspace_changed"]
+    assert admin_events == []
+
+    with app.app_context():
+        db.session.add(
+            _create_user(
+                "realtime-new-staff@example.com",
+                UserRole.STAFF.value,
+                owner_id,
+            )
+        )
+        db.session.commit()
+
+    assert [event["name"] for event in admin_socket.get_received("/admin")] == [
+        "admin_data_changed"
+    ]
+    assert [event["name"] for event in owner_socket.get_received("/owner")] == [
+        "workspace_changed"
+    ]
 
     staff_socket.disconnect(namespace="/staff")
     other_staff_socket.disconnect(namespace="/staff")
+    owner_socket.disconnect(namespace="/owner")
+    admin_socket.disconnect(namespace="/admin")

@@ -35,13 +35,16 @@ Apply database migrations before deploying updated application code:
 python -m flask --app app:create_app db upgrade
 ```
 
-# Realtime staff workspace
+# Realtime workspaces
 
-Staff and delivery workspace changes are delivered over Socket.IO. The server
-publishes a small owner-scoped refresh notification only after a database
-transaction commits; the browser then reloads the authorized page over HTTP.
+Staff, delivery, and owner workspace changes are delivered over Socket.IO.
+Platform user changes notify connected administrators. The server publishes
+small, role- and store-scoped refresh notifications only after a database
+transaction commits; browsers then reload the authorized page over HTTP.
 Existing HTTP routes remain responsible for reads, writes, validation, and
-permissions.
+permissions. If an owner has unsaved form changes, the refresh is deferred.
+The browser retains a 30-second HTTP fallback and refreshes after a WebSocket
+reconnect.
 
 Run the local app with WebSocket support using:
 
