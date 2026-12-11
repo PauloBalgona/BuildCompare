@@ -3,11 +3,12 @@
 {% block title %}Walk-in sales{% endblock %}
 
 {% block extra_head %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_walk_in_sales.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/walk_in_sales.css') }}" />
 {% endblock %}
 
 {% block content %}
 <div class="owner-walk-in-page">
+  <p class="owner-walk-in-ajax-error" data-walk-in-ajax-error role="alert" hidden></p>
   <header class="owner-walk-in-heading">
     <div>
       <p class="owner-eyebrow">Store owner / Walk-in sales</p>
@@ -69,9 +70,10 @@
           <thead><tr><th scope="col">Product</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Total</th></tr></thead>
           <tbody>
             {% for item in receipt_sale.items %}
+              {% set item_unit = item.unit|trim %}
               <tr>
                 <td><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></td>
-                <td>{{ item.quantity }} {{ item.unit }}</td>
+                <td>{{ item.quantity }}{% if item_unit and item_unit != "0" %} {{ item_unit }}{% endif %}</td>
                 <td>₱{{ "{:,.2f}".format(item.unit_price) }}</td>
                 <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
               </tr>
@@ -133,15 +135,16 @@
             </thead>
             <tbody>
               {% for product in available_products %}
+                {% set product_unit = product.measurement_unit.abbreviation|trim if product.measurement_unit else "" %}
                 <tr>
                   <td class="owner-walk-in-product">
                     <strong>{{ product.product_name }}{% if product.specification %} · {{ product.specification }}{% endif %}</strong>
                     <small>SKU {{ product.sku }}</small>
                   </td>
-                  <td>₱{{ "{:,.2f}".format(product.retail_price) }}{% if product.measurement_unit %} / {{ product.measurement_unit.abbreviation }}{% endif %}</td>
-                  <td>{{ product.stock_quantity }}{% if product.measurement_unit %} {{ product.measurement_unit.abbreviation }}{% endif %}</td>
+                  <td>₱{{ "{:,.2f}".format(product.retail_price) }}{% if product_unit and product_unit != "0" %} per {{ product_unit }}{% endif %}</td>
+                  <td>{{ product.stock_quantity }}{% if product_unit and product_unit != "0" %} {{ product_unit }}{% endif %}</td>
                   <td class="owner-walk-in-add-cell">
-                    <form method="post">
+                    <form method="post" data-walk-in-ajax-form>
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                       <input type="hidden" name="action" value="add_item" />
                       <input type="hidden" name="product_id" value="{{ product.product_id }}" />
@@ -199,23 +202,25 @@
             <thead><tr><th scope="col">Product</th><th scope="col">Unit price</th><th scope="col">Quantity</th><th scope="col">Total</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {% for item in active_sale.items %}
+                {% set item_unit = item.unit|trim %}
                 <tr>
                   <td><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></td>
-                  <td>₱{{ "{:,.2f}".format(item.unit_price) }} / {{ item.unit }}</td>
+                  <td>₱{{ "{:,.2f}".format(item.unit_price) }}{% if item_unit and item_unit != "0" %} per {{ item_unit }}{% endif %}</td>
                   <td>
-                    <form method="post" class="owner-walk-in-quantity-form">
+                    <form method="post" class="owner-walk-in-quantity-form" data-walk-in-ajax-form>
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                       <input type="hidden" name="action" value="update_quantity" />
                       <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
                       <input type="hidden" name="item_id" value="{{ item.sale_item_id }}" />
                       <input type="hidden" name="q" value="{{ search_term }}" />
-                      <input type="number" name="quantity" value="{{ item.quantity }}" min="1" max="{{ item.product.stock_quantity if item.product else 2147483647 }}" step="1" data-unit-price="{{ '%.2f'|format(item.unit_price) }}" aria-label="Quantity for {{ item.product_name }}" required />
-                      <button type="submit" class="owner-walk-in-icon-button" aria-label="Update {{ item.product_name }} quantity"><i data-lucide="check"></i></button>
+                      <input type="number" name="quantity" value="{{ item.quantity }}" min="1" max="{{ item.product.stock_quantity if item.product else 2147483647 }}" step="1" data-item-id="{{ item.sale_item_id }}" data-unit-price="{{ '%.2f'|format(item.unit_price) }}" aria-label="Quantity for {{ item.product_name }}" required />
+                      <button type="submit" class="owner-walk-in-icon-button" aria-label="Save {{ item.product_name }} quantity"><i data-lucide="check"></i><span>Save</span></button>
                     </form>
+                    <small class="owner-walk-in-stock-limit">{{ item.product.stock_quantity if item.product else 0 }} available</small>
                   </td>
                   <td data-walk-in-line-total>₱{{ "{:,.2f}".format(item.line_total) }}</td>
                   <td>
-                    <form method="post">
+                    <form method="post" data-walk-in-ajax-form>
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                       <input type="hidden" name="action" value="remove_item" />
                       <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
@@ -236,13 +241,14 @@
             <strong data-walk-in-total aria-live="polite">₱{{ "{:,.2f}".format(active_sale.total_amount) }}</strong>
           </div>
           <p class="owner-walk-in-quantity-hint" data-walk-in-quantity-hint>
-            Totals update as you change quantities. Save each changed quantity with its check button before completing the sale.
+            Set quantities up to the available stock. The latest values are used when you complete the sale.
           </p>
-          <form method="post" class="owner-walk-in-checkout-form">
+          <form method="post" class="owner-walk-in-checkout-form" data-walk-in-checkout-form>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <input type="hidden" name="action" value="complete" />
             <input type="hidden" name="sale_id" value="{{ active_sale.sale_id }}" />
             <input type="hidden" name="q" value="{{ search_term }}" />
+            <div data-walk-in-checkout-quantities hidden></div>
             <div class="owner-walk-in-checkout-fields">
               <label>
                 <span>Customer (optional)</span>
@@ -302,78 +308,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-  const initializeWalkInSales = () => {
-    const paymentMethod = document.querySelector("[data-payment-method]");
-    const cashAmount = document.querySelector("[data-cash-amount]");
-    if (paymentMethod && cashAmount) {
-      const toggleCashAmount = () => {
-        const isCash = paymentMethod.value === "cash";
-        cashAmount.hidden = !isCash;
-        cashAmount.querySelector("input").required = isCash;
-      };
-      if (!paymentMethod.dataset.cashToggleBound) {
-        paymentMethod.addEventListener("change", toggleCashAmount);
-        paymentMethod.dataset.cashToggleBound = "true";
-      }
-      toggleCashAmount();
-    }
-
-    const quantityInputs = [...document.querySelectorAll(".owner-walk-in-quantity-form [name='quantity']")];
-    const transactionTotal = document.querySelector("[data-walk-in-total]");
-    const completeButton = document.querySelector("[data-walk-in-complete-button]");
-    const quantityHint = document.querySelector("[data-walk-in-quantity-hint]");
-    if (quantityInputs.length && transactionTotal) {
-      const formatCurrency = (amount) =>
-        `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      const updateTotals = () => {
-        let total = 0;
-        quantityInputs.forEach((input) => {
-          const quantity = Math.max(0, Math.floor(Number(input.value) || 0));
-          const unitPrice = Number(input.dataset.unitPrice) || 0;
-          const lineTotal = unitPrice * quantity;
-          total += lineTotal;
-          const lineTotalCell = input.closest("tr")?.querySelector("[data-walk-in-line-total]");
-          if (lineTotalCell) lineTotalCell.textContent = formatCurrency(lineTotal);
-        });
-        transactionTotal.textContent = formatCurrency(total);
-
-        const hasUnsavedQuantity = quantityInputs.some((input) => input.value !== input.defaultValue);
-        if (completeButton) completeButton.disabled = hasUnsavedQuantity;
-        if (quantityHint) {
-          quantityHint.textContent = hasUnsavedQuantity
-            ? "Preview updated. Save each changed quantity with its check button before completing the sale."
-            : "Totals update as you change quantities. Save each changed quantity with its check button before completing the sale.";
-        }
-        const cashInput = cashAmount?.querySelector("input");
-        if (cashInput) cashInput.min = total.toFixed(2);
-      };
-
-      quantityInputs.forEach((input) => {
-        if (input.dataset.totalPreviewBound) return;
-        input.addEventListener("input", updateTotals);
-        input.addEventListener("change", updateTotals);
-        input.dataset.totalPreviewBound = "true";
-      });
-      updateTotals();
-    }
-
-    document.querySelectorAll("[data-cancel-walk-in-form]").forEach((form) => {
-      if (form.dataset.confirmationBound) return;
-      form.addEventListener("submit", (event) => {
-        if (!window.confirm("Cancel this draft transaction? No stock will be deducted.")) {
-          event.preventDefault();
-        }
-      });
-      form.dataset.confirmationBound = "true";
-    });
-    const printButton = document.querySelector("[data-print-receipt]");
-    if (printButton && !printButton.dataset.printBound) {
-      printButton.addEventListener("click", () => window.print());
-      printButton.dataset.printBound = "true";
-    }
-  };
-  document.addEventListener("staff:content-updated", initializeWalkInSales);
-  initializeWalkInSales();
-</script>
+<script src="{{ url_for('static', filename='js/staff/walk_in_sales.js') }}" defer></script>
 {% endblock %}

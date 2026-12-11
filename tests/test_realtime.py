@@ -61,10 +61,20 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     _login_as(other_staff_flask_client, other_staff_id)
     _login_as(owner_flask_client, owner_user_id)
     _login_as(admin_flask_client, admin_id)
+    app.config["DEBUG"] = False
     workspace_response = staff_flask_client.get("/owner/team/workspace")
     assert workspace_response.status_code == 200
+    assert b'data-live-transport="websocket"' in workspace_response.data
     assert b"data-staff-update-notice" in workspace_response.data
     assert b"latest store changes are now available" in workspace_response.data
+    app.config["DEBUG"] = True
+    debug_workspace_response = staff_flask_client.get("/owner/team/workspace")
+    assert debug_workspace_response.status_code == 200
+    assert b'data-live-transport="polling"' in debug_workspace_response.data
+    polling_handshake = staff_flask_client.get(
+        "/socket.io/?EIO=4&transport=polling"
+    )
+    assert polling_handshake.status_code == 200
     staff_socket = socketio.test_client(
         app,
         flask_test_client=staff_flask_client,
@@ -127,7 +137,7 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     assert [event["name"] for event in staff_events] == ["workspace_changed"]
     assert other_store_events == []
     assert [event["name"] for event in owner_events] == ["workspace_changed"]
-    assert admin_events == []
+    assert [event["name"] for event in admin_events] == ["admin_data_changed"]
 
     with app.app_context():
         db.session.add(

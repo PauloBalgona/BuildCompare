@@ -3,6 +3,16 @@
   gap: 14px;
 }
 
+.owner-walk-in-ajax-error {
+  margin: 0;
+  border: 1px solid #f1d8dd;
+  border-radius: 7px;
+  background: #fff8f8;
+  padding: 10px 12px;
+  color: #a94454;
+  font-size: 12px;
+}
+
 .owner-walk-in-heading,
 .owner-walk-in-card-heading,
 .owner-walk-in-receipt-heading {
@@ -386,16 +396,29 @@
   font-size: 9px;
 }
 
+.owner-walk-in-stock-limit {
+  display: block;
+  margin-top: 3px;
+  color: #78849a;
+  font-size: 9px;
+}
+
 .owner-walk-in-icon-button {
-  display: grid;
-  width: 26px;
+  display: inline-flex;
+  min-width: 62px;
   height: 26px;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   border: 1px solid #e1e6ef;
   border-radius: 5px;
   background: #fff;
+  padding: 0 7px;
   color: #5140ee;
   cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 650;
 }
 
 .owner-walk-in-icon-button svg {

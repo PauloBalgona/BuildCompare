@@ -1,9 +1,9 @@
-{% extends "layouts/staffbase.html" if role in ["staff", "delivery"] else "layouts/ownerbase.html" %}
+{% extends "layouts/staffbase.html" %}
 
 {% block title %}My workspace{% endblock %}
 
 {% block extra_head %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_team_access.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/team_access.css') }}" />
 {% endblock %}
 
 {% block content %}
@@ -19,7 +19,6 @@
     {% if role == "staff" %}<time class="staff-dashboard-date" datetime="{{ dashboard_date_iso }}">{{ dashboard_date }}</time>{% endif %}
   </header>
 
-  {% if role == "staff" %}
     <section class="staff-dashboard-banner">
       <div><h2>Keep the store moving.</h2><p>Work on the tasks enabled for your account.</p></div>
       {% if permissions.walk_in_sales %}<a href="{{ url_for('owner.walk_in_sales') }}"><i data-lucide="plus"></i><span>New walk-in sale</span></a>{% endif %}
@@ -119,46 +118,5 @@
     {% else %}
       <p class="staff-owner-managed-note"><i data-lucide="shield-check"></i>Your access is assigned by the store owner. Only your enabled work areas are shown here.</p>
     {% endif %}
-  {% else %}
-    <section class="owner-team-card" aria-labelledby="ownerAssignedDeliveriesTitle">
-      <div class="owner-team-card-heading">
-        <div><h2 id="ownerAssignedDeliveriesTitle">My assigned deliveries</h2><p>{{ deliveries|length }} active assignment{{ '' if deliveries|length == 1 else 's' }}</p></div>
-      </div>
-      {% if not permissions.assigned_deliveries %}
-        <div class="owner-team-empty"><i data-lucide="shield-check"></i><strong>Delivery access is not enabled</strong><p>Contact your store owner to request delivery access.</p></div>
-      {% elif deliveries %}
-        <div class="owner-team-delivery-list">
-          {% for delivery in deliveries %}
-            <article>
-              <div class="owner-team-delivery-copy">
-                <strong>{{ delivery.order_id }} &middot; {{ delivery.customer_name }}</strong>
-                <span>{{ delivery.delivery_address }}</span>
-                <small>{{ delivery.delivery_date.strftime("%d %b %Y") }} &middot; {{ delivery.time_slot }} &middot; {{ delivery.status|replace("_", " ")|title }}</small>
-              </div>
-              <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                {% if not permissions.delivery_status %}
-                  <span class="owner-team-readonly">Status updates are disabled. Contact your store owner.</span>
-                {% elif delivery.status == "scheduled" %}
-                  <input type="hidden" name="action" value="start" />
-                  <button type="submit">Start delivery</button>
-                {% elif delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" and permissions.cod_collection %}
-                  <input type="hidden" name="action" value="complete_cod" />
-                  <button type="submit">Collect COD &amp; mark delivered</button>
-                {% elif delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" %}
-                  <span class="owner-team-readonly">COD collection is disabled. Contact your store owner.</span>
-                {% else %}
-                  <input type="hidden" name="action" value="complete" />
-                  <button type="submit">Mark delivered</button>
-                {% endif %}
-              </form>
-            </article>
-          {% endfor %}
-        </div>
-      {% else %}
-        <div class="owner-team-empty"><i data-lucide="truck"></i><strong>No active deliveries assigned</strong><p>New assignments from your store will appear here.</p></div>
-      {% endif %}
-    </section>
-  {% endif %}
 </div>
 {% endblock %}

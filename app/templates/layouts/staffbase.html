@@ -4,7 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{% block title %}{% endblock %} | BuildCompare</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/staffbase.css') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/staffbase.css') }}" />
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   {% block extra_head %}{% endblock %}
@@ -16,12 +19,13 @@
   {% set staff_active_section = "overview" if staff_endpoint == "owner.team_workspace" else "products" if staff_endpoint in ["owner.products", "owner.product_create", "owner.product_edit"] else "inventory" if staff_endpoint == "owner.inventory" else "quotations" if staff_endpoint in ["owner.quotations", "owner.quotation_prepare", "owner.quotation_view"] else "orders" if staff_endpoint in ["owner.orders", "owner.order_view"] else "walk-in-sales" if staff_endpoint == "owner.walk_in_sales" else "payments" if staff_endpoint == "owner.payments" else "deliveries" if staff_endpoint in ["owner.deliveries", "owner.delivery_create", "owner.delivery_edit", "owner.delivery_view"] else "account" if staff_endpoint == "owner.team_account" else "" %}
   {% set staff_search_endpoint = "owner.products" if staff_active_section == "products" else "owner.inventory" if staff_active_section == "inventory" else "owner.quotations" if staff_active_section == "quotations" else "owner.orders" if staff_active_section == "orders" else "owner.walk_in_sales" if staff_active_section == "walk-in-sales" else "owner.payments" if staff_active_section == "payments" else "owner.deliveries" if staff_active_section == "deliveries" else "owner.team_workspace" %}
 
-  <div class="staff-sidebar-backdrop" id="staffSidebarBackdrop" onclick="toggleStaffSidebar(false)"></div>
+  <div class="staff-sidebar-backdrop" id="staffSidebarBackdrop" data-staff-sidebar-close></div>
   <div
     class="staff-shell"
     data-staff-live
     data-live-state-url="{{ url_for('owner.team_live_state') }}"
     data-live-version="{{ staff_live_version|default('') }}"
+    data-live-transport="{{ 'polling' if config.DEBUG else 'websocket' }}"
   >
     <aside class="staff-sidebar" id="staffSidebar">
       <a class="staff-brand" href="{{ url_for('owner.team_workspace') }}">
@@ -101,7 +105,7 @@
     <div class="staff-main">
       <header class="staff-topbar">
         <div class="staff-topbar-left">
-          <button class="staff-mobile-toggle" type="button" aria-label="Open menu" onclick="toggleStaffSidebar(true)">
+          <button class="staff-mobile-toggle" type="button" data-staff-sidebar-open aria-label="Open menu">
             <i data-lucide="menu"></i>
           </button>
           {% if current_user.role == 'staff' %}
@@ -146,17 +150,8 @@
     </div>
   </div>
 
-  <script>
-    if (window.lucide) lucide.createIcons();
-    function toggleStaffSidebar(open) {
-      const sidebar = document.getElementById("staffSidebar");
-      const backdrop = document.getElementById("staffSidebarBackdrop");
-      const shouldOpen = open === undefined ? !sidebar.classList.contains("is-open") : open;
-      sidebar.classList.toggle("is-open", shouldOpen);
-      backdrop.classList.toggle("is-open", shouldOpen);
-    }
-  </script>
-  <script src="{{ url_for('static', filename='js/owner/staff_live_updates.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/staff/staffbase.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/staff/team_live_updates.js') }}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

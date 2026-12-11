@@ -4,18 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}{% endblock %} | BuildCompare</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/ownerbase.css') }}" />
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="owner-body">
-  <div id="ownerSidebarBackdrop" class="owner-backdrop is-hidden" onclick="toggleOwnerSidebar(false)"></div>
+  <div id="ownerSidebarBackdrop" class="owner-backdrop is-hidden" data-owner-sidebar-close></div>
   <div
     class="owner-shell"
     data-owner-live
     data-live-state-url="{{ url_for('owner.owner_live_state') }}"
     data-live-version="{{ owner_live_version|default('') }}"
+    data-live-transport="{{ 'polling' if config.DEBUG else 'websocket' }}"
   >
     {% set owner_products_page = request.endpoint in ['owner.products', 'owner.product_create', 'owner.product_edit'] %}
     {% set owner_category_page = request.endpoint in ['owner.categories', 'owner.catalog_item_create', 'owner.catalog_item_edit'] %}
@@ -110,7 +114,7 @@
     <div class="owner-main-wrapper">
       <header class="owner-topbar">
         <div class="owner-topbar-left">
-          <button type="button" class="owner-icon-btn owner-mobile-toggle" onclick="toggleOwnerSidebar(true)" aria-label="Open sidebar">
+          <button type="button" class="owner-icon-btn owner-mobile-toggle" data-owner-sidebar-open aria-label="Open sidebar">
             <i data-lucide="menu"></i>
           </button>
           {% if current_user.role != 'delivery' %}
@@ -169,63 +173,8 @@
     </div>
   </div>
 
-  <script>
-    if (window.lucide) lucide.createIcons();
-
-    (() => {
-      const placeholders = {
-        first_name: "e.g. Juan",
-        last_name: "e.g. Dela Cruz",
-        email: "e.g. owner@example.com",
-        phone_number: "e.g. +63 912 345 6789",
-        address: "Building number, street, and barangay",
-        search: "Search...",
-        sku: "Auto-generated when saved",
-        product_name: "e.g. Portland Cement",
-        brand: "e.g. Republic",
-        specification: "e.g. 40 kg bag",
-        description: "Enter useful product or item details",
-        retail_price: "0.00",
-        stock_quantity: "e.g. 100",
-        low_stock_threshold: "e.g. 10",
-        quantity: "e.g. 50",
-        "quantity[]": "Enter quantity",
-        reason: "e.g. Supplier delivery",
-        reference_notes: "Delivery receipt or purchase reference",
-        customer_name: "Customer full name",
-        customer_phone: "e.g. +63 912 345 6789",
-        category_name: "e.g. Cement",
-        unit_name: "e.g. Bag",
-        abbreviation: "e.g. bag",
-        classification_name: "e.g. Construction",
-        operating_days: "e.g. Monday-Saturday",
-        notes: "Add any relevant notes",
-      };
-
-      document.querySelectorAll(".owner-shell input, .owner-shell textarea").forEach((field) => {
-        if (field.placeholder || field.type === "hidden" || field.type === "file") return;
-        const key = field.name || field.id || "";
-        const placeholder = placeholders[key];
-        if (placeholder) field.placeholder = placeholder;
-      });
-
-      document.querySelectorAll('input[name="stock_quantity"], input[name="low_stock_threshold"]').forEach((field) => {
-        field.setAttribute("max", "2147483647");
-      });
-    })();
-
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) window.location.reload();
-    });
-
-    function toggleOwnerSidebar(forceOpen) {
-      const sidebar = document.getElementById('ownerSidebar');
-      const backdrop = document.getElementById('ownerSidebarBackdrop');
-      const shouldOpen = forceOpen === undefined ? !sidebar.classList.contains('is-open') : forceOpen;
-      sidebar.classList.toggle('is-open', shouldOpen);
-      backdrop.classList.toggle('is-hidden', !shouldOpen);
-    }
-  </script>
+  <script src="{{ url_for('static', filename='js/owner/ownerbase.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/owner/category_forms.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/owner/owner_live_updates.js') }}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>

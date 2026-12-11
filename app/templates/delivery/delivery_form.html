@@ -3,7 +3,7 @@
 {% block title %}{{ "Edit delivery" if is_edit else "Schedule delivery" }}{% endblock %}
 
 {% block extra_head %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_deliveries.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/deliveries.css') }}" />
 {% endblock %}
 
 {% block content %}
@@ -130,29 +130,6 @@
 
 {% block extra_js %}
 {% if not is_edit %}
-<script>
-  const initializeDeliveryOrderSummary = () => {
-    const deliveryOrderSelect = document.getElementById("deliveryOrder");
-    const deliveryCustomerInput = document.getElementById("deliveryCustomerName");
-    const deliveryOrderAmount = document.getElementById("deliveryOrderAmount");
-    if (!deliveryOrderSelect || !deliveryCustomerInput || !deliveryOrderAmount) return;
-    const updateOrderSummary = (replaceCustomer) => {
-      const option = deliveryOrderSelect.selectedOptions[0];
-      if (!option || !option.value) {
-        deliveryOrderAmount.textContent = "Choose an order";
-        return;
-      }
-      if (replaceCustomer || !deliveryCustomerInput.value) {
-        deliveryCustomerInput.value = option.dataset.customer || "";
-      }
-      const amount = Number(option.dataset.amount || 0);
-      deliveryOrderAmount.textContent = `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    };
-    deliveryOrderSelect.addEventListener("change", () => updateOrderSummary(true));
-    updateOrderSummary(false);
-  };
-  document.addEventListener("staff:content-updated", initializeDeliveryOrderSummary);
-  initializeDeliveryOrderSummary();
-</script>
+<script src="{{ url_for('static', filename='js/delivery/delivery_form.js') }}" defer></script>
 {% endif %}
 {% endblock %}

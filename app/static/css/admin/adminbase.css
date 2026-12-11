@@ -370,6 +370,28 @@ body.admin-body {
   gap: 14px;
 }
 
+.admin-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--admin-text-sub);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.admin-live-status > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #21a366;
+  box-shadow: 0 0 0 3px rgb(33 163 102 / 12%);
+}
+
+.admin-live-status.is-error > i {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgb(217 119 6 / 12%);
+}
+
 .admin-update-toast {
   position: fixed;
   right: 22px;
@@ -597,6 +619,10 @@ button.admin-dropdown-link {
     gap: 8px;
   }
 
+  .admin-live-status {
+    display: none;
+  }
+
   .admin-update-toast {
     right: 12px;
     bottom: 12px;
@@ -619,4 +645,105 @@ button.admin-dropdown-link {
   .admin-profile-btn {
     padding-right: 0;
   }
+}
+
+.admin-content {
+  font-size: 14px;
+}
+
+.admin-content svg:not([data-lucide="plus"]) {
+  color: #6b7280 !important;
+  stroke: currentColor !important;
+}
+
+.admin-content button svg:not([data-lucide="plus"]),
+.admin-content [role="button"] svg:not([data-lucide="plus"]),
+.admin-content a[class*="button"] svg:not([data-lucide="plus"]),
+.admin-content a[class$="-add"] svg:not([data-lucide="plus"]),
+.admin-content a[class*="btn"] svg:not([data-lucide="plus"]) {
+  color: #d1d5db !important;
+}
+
+.admin-update-toast > svg {
+  color: #6b7280 !important;
+}
+
+.admin-content h1,
+.admin-content h2,
+.admin-content h3,
+.admin-content h4,
+.admin-content h5,
+.admin-content h6 {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.admin-content [class*="heading"] p {
+  font-size: 13px !important;
+}
+
+.admin-content p,
+.admin-content label,
+.admin-content small,
+.admin-content .small,
+.admin-content li,
+.admin-content a:not([aria-label]),
+.admin-content th,
+.admin-content td,
+.admin-content dt,
+.admin-content dd,
+.admin-content .form-text,
+.admin-content [class*="-label"],
+.admin-content [class*="-description"],
+.admin-content [class*="-subtitle"] {
+  font-size: 14px !important;
+}
+
+.admin-content [class*="-hint"],
+.admin-content [class*="-note"],
+.admin-content [class*="-meta"],
+.admin-content [class*="-status"],
+.admin-content [class*="-count"],
+.admin-content [class*="-badge"],
+.admin-content [class*="-caption"],
+.admin-content [class*="-stat-label"],
+.admin-content .bc-kpi-label {
+  font-size: 12px !important;
+}
+
+.admin-content button:not(.admin-icon-btn),
+.admin-content [role="button"] {
+  font-size: 14px !important;
+}
+
+.admin-content [class*="table-responsive"],
+.admin-content [class*="table-scroll"] {
+  max-height: min(60vh, 560px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #94a3b8 #edf1f7;
+  scrollbar-width: thin;
+}
+
+.admin-content table thead th {
+  border-color: #334155 !important;
+  background-color: var(--admin-sidebar-bg) !important;
+  color: #fff !important;
+  font-weight: 650 !important;
+  letter-spacing: .035em;
+}
+
+.admin-content [class*="table-responsive"] thead th,
+.admin-content [class*="table-scroll"] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.admin-content table tbody tr:nth-child(even) {
+  background-color: #f6f8fc;
+}
+
+.admin-content table tbody tr:hover {
+  background-color: #eef2f8;
 }

@@ -7,6 +7,7 @@
 
 <form
   class="owner-category-compact-form owner-managed-catalog-form"
+  data-catalog-type="{{ modal_catalog_type }}"
   method="post"
   action="{{ modal_form_action }}"
 >
@@ -134,33 +135,3 @@
     </button>
   </div>
 </form>
-
-<script>
-  (() => {
-    const statusValue = document.getElementById('{{ modal_catalog_type }}StatusValue');
-    const statusToggle = document.getElementById('{{ modal_catalog_type }}StatusToggle');
-    const statusLabel = document.getElementById('{{ modal_catalog_type }}StatusLabel');
-
-    statusToggle.addEventListener('change', () => {
-      statusValue.value = statusToggle.checked ? 'active' : 'inactive';
-      statusLabel.textContent = statusToggle.checked ? 'Active' : 'Inactive';
-    });
-
-    if ('{{ modal_catalog_type }}' === 'classification') {
-      const selectionLabel = document.getElementById('classificationCategorySelectionLabel');
-      const categoryOptions = document.querySelectorAll(
-        '#classificationDialog input[name="category_ids"]'
-      );
-      const updateCategorySelection = () => {
-        const selectedNames = Array.from(categoryOptions)
-          .filter((option) => option.checked)
-          .map((option) => option.parentElement.querySelector('span').textContent.trim());
-        selectionLabel.textContent = selectedNames.join(', ') || 'Select categories';
-      };
-
-      categoryOptions.forEach((option) => {
-        option.addEventListener('change', updateCategorySelection);
-      });
-    }
-  })();
-</script>

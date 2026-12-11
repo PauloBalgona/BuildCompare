@@ -19,6 +19,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 from flask_login import current_user, login_required
@@ -52,6 +53,7 @@ from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 from app.utils.email import send_platform_email
+from app.utils.password_validation import validate_strong_password
 from app.utils.team_invites import generate_team_invite_token
 from app.utils.team_permissions import (
     DELIVERY_PERMISSION_KEYS,
@@ -637,7 +639,7 @@ def _render_product_form(product=None, values=None, errors=None, status=200):
         ).strftime("%d %b %Y, %I:%M %p")
     return (
         render_template(
-            "owner/product_form.html",
+            "staff/product_form.html",
             current_year=datetime.now(timezone.utc).year,
             pending_quotations_count=db.session.scalar(
                 db.select(func.count(Quotation.quotation_id)).where(
@@ -1625,7 +1627,7 @@ def team_workspace():
             "staff_live_version": _staff_live_version(owner_id, current_user),
         }
         return render_template(
-            "owner/team_workspace.html",
+            "staff/team_workspace.html",
             **layout_context,
             role="staff",
             permissions=permissions,
@@ -1680,7 +1682,7 @@ def team_workspace():
             .order_by(Delivery.delivery_date, Delivery.delivery_id)
         ).all()
     return render_template(
-        "owner/team_workspace.html",
+        "delivery/team_workspace.html",
         **_owner_layout_context(owner.id),
         role="delivery",
         permissions=permissions,
@@ -1715,6 +1717,7 @@ def team_account():
         "last_name": current_user.last_name,
         "phone": current_user.phone or "",
     }
+    password_updated = False
     if request.method == "POST":
         form_values = {
             "first_name": request.form.get("first_name", "").strip(),
@@ -1727,17 +1730,39 @@ def team_account():
             errors.append("Last name is required and must be 100 characters or fewer.")
         if len(form_values["phone"]) > 30:
             errors.append("Phone number must be 30 characters or fewer.")
+        current_password = request.form.get("current_password", "")
+        new_password = request.form.get("new_password", "")
+        confirm_password = request.form.get("confirm_password", "")
+        password_fields = (current_password, new_password, confirm_password)
+        password_updated = any(password_fields)
+        if password_updated:
+            if not all(password_fields):
+                errors.append("Complete all password fields to change your password.")
+            elif not current_user.check_password(current_password):
+                errors.append("Your current password is incorrect.")
+            else:
+                password_error = validate_strong_password(new_password)
+                if password_error:
+                    errors.append(password_error)
+                elif new_password != confirm_password:
+                    errors.append("New passwords do not match.")
         if errors:
             return render_template(
-                "owner/team_account.html",
+                "staff/account.html",
                 **_owner_layout_context(owner.id),
+                owner=owner,
                 form_values=form_values,
                 errors=errors,
+                permission_labels=TEAM_PERMISSION_LABELS,
+                permission_descriptions=TEAM_PERMISSION_DESCRIPTIONS,
             ), 400
 
         current_user.first_name = form_values["first_name"]
         current_user.last_name = form_values["last_name"]
         current_user.phone = form_values["phone"] or None
+        if password_updated:
+            current_user.set_password(new_password)
+            current_user.auth_version += 1
         if current_user.role == UserRole.DELIVERY.value:
             driver = db.session.scalar(
                 db.select(Driver).where(
@@ -1757,14 +1782,24 @@ def team_account():
                 current_user.id,
             )
             raise
-        flash("Your account details were updated.", "success")
+        if password_updated:
+            session["_auth_version"] = current_user.auth_version
+        flash(
+            "Your account and password were updated."
+            if password_updated
+            else "Your account details were updated.",
+            "success",
+        )
         return redirect(url_for("owner.team_account"))
 
     return render_template(
-        "owner/team_account.html",
+        "staff/account.html",
         **_owner_layout_context(owner.id),
+        owner=owner,
         form_values=form_values,
         errors=errors,
+        permission_labels=TEAM_PERMISSION_LABELS,
+        permission_descriptions=TEAM_PERMISSION_DESCRIPTIONS,
     )
 
 
@@ -2878,7 +2913,46 @@ def walk_in_sales():
                 )
             )
 
-        total_amount = _walk_in_sale_total(sale)
+        checkout_quantities = {
+            item.sale_item_id: item.quantity for item in sale.items
+        }
+        submitted_item_ids = request.form.getlist("cart_item_id")
+        submitted_quantities = request.form.getlist("cart_quantity")
+        if submitted_item_ids or submitted_quantities:
+            try:
+                parsed_item_ids = [int(value) for value in submitted_item_ids]
+                parsed_quantities = [int(value) for value in submitted_quantities]
+            except ValueError:
+                parsed_item_ids = []
+                parsed_quantities = []
+
+            if (
+                len(parsed_item_ids) != len(checkout_quantities)
+                or len(parsed_quantities) != len(checkout_quantities)
+                or len(set(parsed_item_ids)) != len(parsed_item_ids)
+                or set(parsed_item_ids) != set(checkout_quantities)
+                or any(quantity < 1 for quantity in parsed_quantities)
+            ):
+                flash(
+                    "Enter a valid quantity for every product before completing the sale.",
+                    "warning",
+                )
+                return redirect(
+                    url_for(
+                        "owner.walk_in_sales",
+                        sale_id=sale.sale_id,
+                        q=search_term or None,
+                    )
+                )
+            checkout_quantities = dict(zip(parsed_item_ids, parsed_quantities))
+
+        total_amount = sum(
+            (
+                Decimal(item.unit_price) * checkout_quantities[item.sale_item_id]
+                for item in sale.items
+            ),
+            Decimal("0.00"),
+        ).quantize(Decimal("0.01"))
         if total_amount > MAX_WALK_IN_AMOUNT:
             flash("The transaction total is too large to record.", "warning")
             return redirect(
@@ -2939,7 +3013,8 @@ def walk_in_sales():
                     )
                 )
             quantities_by_product[item.product_id] = (
-                quantities_by_product.get(item.product_id, 0) + item.quantity
+                    quantities_by_product.get(item.product_id, 0)
+                    + checkout_quantities[item.sale_item_id]
             )
         products_by_id = {
             product.product_id: product
@@ -2978,6 +3053,10 @@ def walk_in_sales():
                         q=search_term or None,
                     )
                 )
+
+        for item in sale.items:
+            item.quantity = checkout_quantities[item.sale_item_id]
+            item.line_total = item.unit_price * item.quantity
 
         for product_id, quantity in quantities_by_product.items():
             product = products_by_id[product_id]
@@ -3058,7 +3137,7 @@ def walk_in_sales():
     )
 
     return render_template(
-        "owner/walk_in_sales.html",
+        "staff/walk_in_sales.html",
         current_year=datetime.now(timezone.utc).year,
         search_term=search_term,
         sale=sale,
@@ -3164,7 +3243,7 @@ def products():
     ).all()
 
     return render_template(
-        "owner/products.html",
+        "staff/products.html",
         current_year=datetime.now(timezone.utc).year,
         products=product_rows,
         categories=categories,
@@ -3782,7 +3861,7 @@ def orders():
         )
 
     return render_template(
-        "owner/orders.html",
+        "staff/orders.html",
         current_year=now.year,
         search_term=search_term,
         status_filter=status_filter,
@@ -4093,7 +4172,7 @@ def _render_payments_page(
     values.setdefault("payment_reference", "")
 
     return render_template(
-        "owner/payments.html",
+        "staff/payments.html",
         current_year=now.year,
         store=store,
         search_term=search_term,
@@ -4249,7 +4328,7 @@ def _render_delivery_form(
         drivers_query.order_by(Driver.driver_name.asc())
     ).all()
     return render_template(
-        "owner/delivery_form.html",
+        "delivery/delivery_form.html",
         **_owner_layout_context(owner_id),
         is_edit=is_edit,
         delivery=delivery,
@@ -4523,7 +4602,7 @@ def deliveries():
     ).all()
 
     return render_template(
-        "owner/deliveries.html",
+        "delivery/deliveries.html",
         **_owner_layout_context(owner_id),
         search_term=search_term,
         status_filter=status_filter,
@@ -4773,7 +4852,7 @@ def delivery_view(delivery_id):
         return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
 
     return render_template(
-        "owner/delivery_view.html",
+        "delivery/delivery_view.html",
         **_owner_layout_context(owner_id),
         delivery=delivery,
         status_label=DELIVERY_STATUS_LABELS.get(delivery.status, "Unknown"),
@@ -5066,7 +5145,7 @@ def order_view(order_id):
         "failed": "Payment failed",
     }
     return render_template(
-        "owner/order_view.html",
+        "staff/order_view.html",
         current_year=now.year,
         pending_quotations_count=db.session.scalar(
             db.select(func.count(Quotation.quotation_id)).where(
@@ -5203,7 +5282,7 @@ def quotations():
         )
 
     return render_template(
-        "owner/quotations.html",
+        "staff/quotations.html",
         current_year=now.year,
         pending_quotations_count=tab_counts["to_review"],
         search_term=search_term,
@@ -5259,12 +5338,14 @@ def _render_quotation_prepare(
     product_by_id = {product.product_id: product for product in products}
     customers = db.session.scalars(
         db.select(User)
-        .join(Quotation, Quotation.customer_id == User.id)
         .where(
-            Quotation.owner_id == owner_id,
             User.role == UserRole.CUSTOMER.value,
+            User.id.in_(
+                db.select(Quotation.customer_id).where(
+                    Quotation.owner_id == owner_id
+                )
+            ),
         )
-        .distinct()
         .order_by(User.first_name, User.last_name, User.id)
     ).all()
     unit_options = db.session.scalars(
@@ -5348,7 +5429,7 @@ def _render_quotation_prepare(
 
     return (
         render_template(
-            "owner/quotation_prepare.html",
+            "staff/quotation_prepare.html",
             current_year=now.year,
             pending_quotations_count=db.session.scalar(
                 db.select(func.count(Quotation.quotation_id)).where(
@@ -5803,7 +5884,7 @@ def quotation_view(quotation_id):
     }
 
     return render_template(
-        "owner/quotation_view.html",
+        "staff/quotation_view.html",
         current_year=_owner_local_time(datetime.now(timezone.utc)).year,
         pending_quotations_count=db.session.scalar(
             db.select(func.count(Quotation.quotation_id)).where(
@@ -6023,7 +6104,7 @@ def _render_inventory_page(
         modal_product = selected_product
     return (
         render_template(
-            "owner/inventory.html",
+            "staff/inventory.html",
             current_year=now.year,
             pending_quotations_count=db.session.scalar(
                 db.select(func.count(Quotation.quotation_id)).where(

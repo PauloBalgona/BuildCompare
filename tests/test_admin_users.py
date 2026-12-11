@@ -99,6 +99,11 @@ def test_admin_user_list_detects_new_registration(app, csrf_token_for):
     assert dashboard.status_code == 200
     assert b"newcustomer@gmail.com" in dashboard.data
     assert b"data-admin-live-users" in dashboard.data
+    assert b'href="/admin/stores?tab=pending"' in dashboard.data
+    assert b'href="/admin/users"' in dashboard.data
+    assert b'id="recent-activities"' in dashboard.data
+    assert b'href="#recent-activities"' in dashboard.data
+    assert admin_client.get("/admin/stores?tab=pending").status_code == 200
 
 
 def test_disabling_user_expires_existing_session(app, csrf_token_for):

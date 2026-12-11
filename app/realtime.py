@@ -36,6 +36,8 @@ def _collect_changed_owners(session, flush_context, instances):
             changed_owners.add(owner_id)
     if admin_data_changed:
         session.info["realtime_admin_data_changed"] = True
+    if changed_owners:
+        session.info["realtime_admin_data_changed"] = True
 
 
 def _publish_workspace_changes(session):
