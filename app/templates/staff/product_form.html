@@ -172,13 +172,20 @@
             autocomplete="off"
           />
         </label>
-        <label>
-          <span>Category{% if categories %} <b aria-hidden="true">*</b>{% else %} <small>(optional until configured)</small>{% endif %}</span>
+        <div class="owner-product-field">
+          <label for="productCategoryInput">Category{% if categories %} <b aria-hidden="true">*</b>{% else %} <small>(optional until configured)</small>{% endif %}</label>
           <select
+            id="productCategoryInput"
             name="category_id"
+            data-searchable-select
+            data-search-input-id="productCategorySearch"
+            data-search-label="Category"
+            data-search-placeholder="{{ 'Search categories...' if categories else 'No categories available' }}"
             {% if categories %}required{% endif %}
           >
-            <option value="">Uncategorized</option>
+            <option value="">
+              {{ "Choose a category" if categories else "No categories available" }}
+            </option>
             {% for category in categories %}
               <option
                 value="{{ category.category_id }}"
@@ -190,14 +197,23 @@
               </option>
             {% endfor %}
           </select>
-        </label>
-        <label>
-          <span>Classification <small>(optional)</small></span>
-          <select name="classification_id">
-            <option value="">Select classification</option>
+        </div>
+        <div class="owner-product-field">
+          <label for="productClassificationInput">Classification <small>(optional)</small></label>
+          <select
+            id="productClassificationInput"
+            name="classification_id"
+            data-searchable-select
+            data-search-input-id="productClassificationSearch"
+            data-search-label="Classification"
+            data-search-placeholder="Search classifications..."
+            data-category-filter-select="productCategoryInput"
+          >
+            <option value="">Choose a classification</option>
             {% for classification in classifications %}
               <option
                 value="{{ classification.classification_id }}"
+                data-category-ids="{{ classification_category_ids.get(classification.classification_id, [])|join(',') }}"
                 {% if form_values.get('classification_id', '')|string == classification.classification_id|string %}
                   selected
                 {% endif %}
@@ -206,7 +222,7 @@
               </option>
             {% endfor %}
           </select>
-        </label>
+        </div>
         <label>
           <span>Specification / variant <b aria-hidden="true">*</b></span>
           <input
@@ -218,18 +234,33 @@
             placeholder="e.g. 40 kg bag"
           />
         </label>
-        <label>
-          <span>Measurement unit{% if measurement_units %} <b aria-hidden="true">*</b>{% else %} <small>(optional until configured)</small>{% endif %}</span>
+        <div class="owner-product-field">
+          <label for="productUnitInput">
+            Measurement unit{% if measurement_units %}
+              <b data-required-indicator aria-hidden="true">*</b>
+              <small data-optional-indicator hidden>(optional for this category)</small>
+            {% else %}
+              <small>(optional until configured)</small>
+            {% endif %}
+          </label>
           <select
             id="productUnitInput"
             name="measurement_unit_id"
+            data-searchable-select
+            data-search-input-id="productUnitSearch"
+            data-search-label="Measurement unit"
+            data-search-placeholder="{{ 'Search measurement units...' if measurement_units else 'No units available' }}"
+            data-category-filter-select="productCategoryInput"
             {% if measurement_units %}required{% endif %}
           >
-            <option value="">Select unit</option>
+            <option value="">
+              {{ "Choose a measurement unit" if measurement_units else "No units available" }}
+            </option>
             {% for unit in measurement_units %}
               <option
                 value="{{ unit.unit_id }}"
                 data-abbreviation="{{ unit.abbreviation }}"
+                data-category-ids="{{ measurement_unit_category_ids.get(unit.unit_id, [])|join(',') }}"
                 {% if form_values.get('measurement_unit_id', '')|string == unit.unit_id|string %}
                   selected
                 {% endif %}
@@ -238,7 +269,7 @@
               </option>
             {% endfor %}
           </select>
-        </label>
+        </div>
         <label class="owner-product-form-wide">
           <span>Description</span>
           <textarea
@@ -312,7 +343,7 @@
             name="sku"
             maxlength="50"
             value="{{ form_values.get('sku', '') }}"
-            placeholder="Auto-generated when saved"
+            placeholder="Leave blank to auto-generate"
             autocomplete="off"
           />
         </label>

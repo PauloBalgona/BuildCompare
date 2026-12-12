@@ -1,0 +1,110 @@
+{% extends "pages/marketplace/listing_base.html" %}
+{% from "pages/marketplace/_cards.html" import product_card %}
+
+{% block title %}All Materials | BuildCompare{% endblock %}
+{% block breadcrumb_label %}All Materials{% endblock %}
+{% block page_heading %}Find All Materials{% endblock %}
+{% block page_intro %}Compare active, in-stock construction materials from verified local hardware stores.{% endblock %}
+{% block collection_heading %}Materials from Local Stores{% endblock %}
+{% block collection_intro %}Search or filter the available listings, then compare prices across stores.{% endblock %}
+
+{% block collection_tools %}
+  <form class="bc-marketplace-filter card border-light-subtle mb-4" method="get" action="{{ url_for('main.all_materials') }}">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-lg-4">
+        <label class="form-label small fw-semibold" for="allMaterialsSearch">Search materials</label>
+        <input
+          id="allMaterialsSearch"
+          class="form-control"
+          type="search"
+          name="q"
+          value="{{ search_term }}"
+          maxlength="100"
+          placeholder="Cement, steel bars, plywood..."
+        >
+      </div>
+      <div class="col-6 col-lg-3">
+        <label class="form-label small fw-semibold" for="allMaterialsCategory">Category</label>
+        <select id="allMaterialsCategory" class="form-select" name="category">
+          <option value="">All Categories</option>
+          {% for cat in categories %}
+            <option value="{{ cat.id }}" {% if selected_category == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-lg-3">
+        <label class="form-label small fw-semibold" for="allMaterialsStore">Store</label>
+        <select id="allMaterialsStore" class="form-select" name="store">
+          <option value="">All stores</option>
+          {% for store in featured_stores %}
+            <option value="{{ store.id }}" {% if selected_store_id == store.id %}selected{% endif %}>{{ store.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-lg-2 d-flex gap-2">
+        <button class="btn bc-btn-orange fw-semibold flex-grow-1" type="submit">
+          <i class="bi bi-search me-1" aria-hidden="true"></i>Search
+        </button>
+        {% if search_term or selected_category or selected_store_id %}
+          <a class="btn btn-outline-secondary" href="{{ url_for('main.all_materials') }}">Clear</a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+{% endblock %}
+
+{% block collection_content %}
+  {% if popular_materials %}
+    <div class="row row-cols-2 row-cols-lg-3 row-cols-xxl-4 g-3 bc-marketplace-card-grid bc-marketplace-card-grid--materials">
+      {% for item in popular_materials %}
+        <div class="col">
+          {{ product_card(item) }}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="bc-empty-box rounded-3 p-5 text-center">
+      <i class="bi bi-box-seam fs-2 text-secondary opacity-50 d-block mb-2"></i>
+      <p class="fw-semibold text-secondary mb-1">
+        {{ "No products match these filters" if search_term or selected_category or selected_store_id else "No in-stock materials listed yet" }}
+      </p>
+      {% if search_term or selected_category or selected_store_id %}
+        <a class="btn btn-outline-secondary btn-sm mt-2" href="{{ url_for('main.all_materials') }}">Clear filters</a>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if product_page_count > 1 %}
+    <nav class="mt-4" aria-label="All materials pages">
+      <ul class="pagination justify-content-center mb-0">
+        <li class="page-item {{ 'disabled' if product_page <= 1 else '' }}">
+          <a
+            class="page-link"
+            href="{{ url_for(
+              'main.all_materials',
+              q=search_term or none,
+              category=selected_category or none,
+              store=selected_store_id or none,
+              page=product_page - 1
+            ) }}"
+            aria-label="Previous page"
+          >Previous</a>
+        </li>
+        <li class="page-item disabled"><span class="page-link">Page {{ product_page }} of {{ product_page_count }}</span></li>
+        <li class="page-item {{ 'disabled' if product_page >= product_page_count else '' }}">
+          <a
+            class="page-link"
+            href="{{ url_for(
+              'main.all_materials',
+              q=search_term or none,
+              category=selected_category or none,
+              store=selected_store_id or none,
+              page=product_page + 1
+            ) }}"
+            aria-label="Next page"
+          >Next</a>
+        </li>
+      </ul>
+    </nav>
+  {% endif %}
+{% endblock %}

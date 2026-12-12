@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 from flask import (
     Flask,
+    Response,
     current_app,
     flash,
     redirect,
@@ -18,8 +19,9 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from app.routes.admin import admin_bp
 from app.routes.owner import owner_bp
 from app.services.product_image_storage import (
+    ProductImageStorageError,
+    download_product_image,
     is_supabase_product_image,
-    public_product_image_url,
 )
 from app.utils.team_permissions import team_permissions_for
 from app.utils.user_live import get_admin_user_live_state
@@ -86,11 +88,27 @@ def create_app(config_overrides=None):
         if image_reference.startswith(("http://", "https://")):
             return image_reference
         if is_supabase_product_image(image_reference):
-            return public_product_image_url(image_reference) or url_for(
-                "static",
-                filename="images/product-placeholder.svg",
-            )
+            image_path = image_reference[len("supabase:") :]
+            return url_for("supabase_product_image", image_path=image_path)
         return url_for("static", filename=image_reference)
+
+    @app.get("/product-images/<path:image_path>")
+    def supabase_product_image(image_path):
+        image_reference = f"supabase:{image_path}"
+        try:
+            image_bytes, content_type = download_product_image(image_reference)
+        except ProductImageStorageError as exc:
+            current_app.logger.error(
+                "Supabase product image could not be retrieved | image_path=%s error=%s",
+                image_path,
+                exc,
+            )
+            return "Product image could not be loaded.", 502
+
+        response = Response(image_bytes, mimetype=content_type)
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @app.get("/static/uploads/products/<path:filename>")
     def legacy_product_image(filename):

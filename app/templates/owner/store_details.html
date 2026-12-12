@@ -34,6 +34,15 @@
             <p>Shown to customers looking for participating hardware stores.</p>
           </div>
         </div>
+        {% if store_details.store_image_url %}
+          <div class="owner-store-image-preview">
+            <img
+              src="{{ store_details.store_image_url|product_image_src }}"
+              alt="Photo of {{ store_details.store_name }}"
+              loading="lazy"
+            />
+          </div>
+        {% endif %}
         <dl class="owner-store-fields">
           <div class="owner-store-field owner-store-field-wide">
             <dt>Store name</dt>
@@ -66,6 +75,16 @@
           <div class="owner-store-field">
             <dt>Postal code</dt>
             <dd>{{ store_details.postal_code or "Not provided" }}</dd>
+          </div>
+          <div class="owner-store-field">
+            <dt>Map coordinates</dt>
+            <dd>
+              {% if store_details.latitude is not none and store_details.longitude is not none %}
+                {{ "%.6f"|format(store_details.latitude) }}, {{ "%.6f"|format(store_details.longitude) }}
+              {% else %}
+                Not set
+              {% endif %}
+            </dd>
           </div>
         </dl>
       </section>

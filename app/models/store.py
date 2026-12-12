@@ -22,12 +22,15 @@ class StoreDetails(db.Model):
         nullable=False,
         default="Hardware & Construction Supply",
     )
+    store_image_url = db.Column(db.String(500), nullable=True)
     tin_registration_no = db.Column(db.String(50), nullable=True)
     street_address = db.Column(db.String(255), nullable=False)
     barangay = db.Column(db.String(100), nullable=True)
     city_municipality = db.Column(db.String(100), nullable=False)
     province = db.Column(db.String(100), nullable=False)
     postal_code = db.Column(db.String(20), nullable=True)
+    latitude = db.Column(db.Float, nullable=True)
+    longitude = db.Column(db.Float, nullable=True)
     phone_number = db.Column(db.String(50), nullable=False)
     email_address = db.Column(db.String(150), nullable=False)
     operating_days = db.Column(db.String(100), nullable=True)

@@ -73,6 +73,42 @@ def public_product_image_url(image_reference: str) -> str | None:
     )
 
 
+def download_product_image(image_reference: str) -> tuple[bytes, str]:
+    path = _storage_path(image_reference)
+    extension = os.path.splitext(path)[1].lower()
+    content_type = _PRODUCT_IMAGE_MIME_TYPES.get(extension)
+    if content_type is None:
+        raise ProductImageStorageError("Unsupported product image format.")
+
+    supabase_url, bucket, service_key = _storage_settings()
+    object_url = (
+        f"{supabase_url}/storage/v1/object/"
+        f"{quote(bucket, safe='')}/{quote(path, safe='/')}"
+    )
+    storage_request = Request(
+        object_url,
+        headers={
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+        },
+        method="GET",
+    )
+    try:
+        with urlopen(
+            storage_request,
+            timeout=current_app.config.get("SUPABASE_STORAGE_TIMEOUT_SECONDS", 15),
+        ) as response:
+            return response.read(), content_type
+    except HTTPError as exc:
+        raise ProductImageStorageError(
+            f"Supabase Storage image retrieval failed with HTTP {exc.code}."
+        ) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise ProductImageStorageError(
+            "Could not reach Supabase Storage to retrieve a product image."
+        ) from exc
+
+
 def _send_storage_request(request: Request, action: str) -> None:
     timeout = current_app.config.get("SUPABASE_STORAGE_TIMEOUT_SECONDS", 15)
     try:

@@ -55,7 +55,25 @@ document.addEventListener("DOMContentLoaded", function () {
   const prefersReducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)"
   ).matches;
-  document.querySelectorAll("[data-auto-carousel]").forEach((carousel) => {
+  const updateCarouselViewAllLinks = (scope = document) => {
+    scope.querySelectorAll("[data-carousel-view-all]").forEach((link) => {
+      const carousel = link
+        .closest("section")
+        ?.querySelector(
+          "[data-auto-carousel][data-carousel-name], [data-manual-carousel][data-carousel-name]"
+        );
+      const track = carousel?.querySelector("[data-carousel-track]");
+      link.hidden = !track || track.scrollWidth <= track.clientWidth + 2;
+    });
+  };
+  updateCarouselViewAllLinks();
+  window.addEventListener("resize", () => updateCarouselViewAllLinks(), {
+    passive: true,
+  });
+
+  document
+    .querySelectorAll("[data-auto-carousel], [data-manual-carousel]")
+    .forEach((carousel) => {
     const track = carousel.querySelector("[data-carousel-track]");
     if (!track) return;
 
@@ -64,6 +82,13 @@ document.addEventListener("DOMContentLoaded", function () {
     let focusIsWithin = false;
     let interactionPauseUntil = 0;
     let hasOverflow = false;
+    let dragStartX = 0;
+    let dragStartScrollLeft = 0;
+    let dragPointerId = null;
+    let hasDragPointerCapture = false;
+    let isDragging = false;
+    let dragged = false;
+    let suppressClick = false;
 
     const updateOverflow = () => {
       hasOverflow = track.scrollWidth > track.clientWidth + 2;
@@ -117,6 +142,61 @@ document.addEventListener("DOMContentLoaded", function () {
     track.addEventListener("pointerdown", () => {
       interactionPauseUntil = Date.now() + 6000;
     });
+    track.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      isDragging = true;
+      dragged = false;
+      dragStartX = event.clientX;
+      dragStartScrollLeft = track.scrollLeft;
+      dragPointerId = event.pointerId;
+      hasDragPointerCapture = false;
+      interactionPauseUntil = Date.now() + 6000;
+    });
+    window.addEventListener("pointermove", (event) => {
+      if (!isDragging || event.pointerId !== dragPointerId) return;
+      const distance = event.clientX - dragStartX;
+      if (Math.abs(distance) > 5) {
+        dragged = true;
+        track.classList.add("is-dragging");
+        if (!hasDragPointerCapture) {
+          track.setPointerCapture(dragPointerId);
+          hasDragPointerCapture = true;
+        }
+        event.preventDefault();
+      }
+      if (dragged) track.scrollLeft = dragStartScrollLeft - distance;
+    });
+    const finishDragging = () => {
+      if (!isDragging) return;
+      isDragging = false;
+      track.classList.remove("is-dragging");
+      if (
+        hasDragPointerCapture &&
+        track.hasPointerCapture(dragPointerId)
+      ) {
+        track.releasePointerCapture(dragPointerId);
+      }
+      dragPointerId = null;
+      hasDragPointerCapture = false;
+      if (dragged) {
+        suppressClick = true;
+        window.setTimeout(() => {
+          suppressClick = false;
+        }, 150);
+      }
+    };
+    window.addEventListener("pointerup", finishDragging);
+    window.addEventListener("pointercancel", finishDragging);
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (!suppressClick || !carousel.contains(event.target)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        suppressClick = false;
+      },
+      true
+    );
     track.addEventListener(
       "wheel",
       () => {
@@ -144,21 +224,132 @@ document.addEventListener("DOMContentLoaded", function () {
     } else {
       window.addEventListener("resize", updateOverflow, { passive: true });
     }
-    window.setInterval(() => {
+    if (!carousel.hasAttribute("data-manual-carousel")) {
+      window.setInterval(() => {
+        if (
+          userPaused ||
+          pointerIsOver ||
+          focusIsWithin ||
+          document.hidden ||
+          Date.now() < interactionPauseUntil ||
+          !hasOverflow ||
+          !carouselIsVisible()
+        ) {
+          return;
+        }
+        scrollOneSlide(1);
+      }, 4500);
+    }
+  });
+
+  const marketplaceSearchForm = document.querySelector(
+    "[data-marketplace-search]"
+  );
+  if (marketplaceSearchForm) {
+    const searchStatus = marketplaceSearchForm.querySelector(
+      "[data-marketplace-search-status]"
+    );
+    const searchInput = marketplaceSearchForm.querySelector('[name="q"]');
+    const categorySelect =
+      marketplaceSearchForm.querySelector('[name="category"]');
+    const storeInput = marketplaceSearchForm.querySelector('[name="store"]');
+    let requestVersion = 0;
+
+    const updateMarketplaceResults = async (targetUrl, pushHistory = true) => {
+      const version = ++requestVersion;
+      marketplaceSearchForm.setAttribute("aria-busy", "true");
+      searchStatus.textContent = "Updating marketplace results.";
+      try {
+        const response = await fetch(targetUrl.href, {
+          cache: "no-store",
+          headers: { Accept: "text/html" },
+        });
+        if (!response.ok) {
+          throw new Error("Marketplace search request failed.");
+        }
+        const page = new DOMParser().parseFromString(
+          await response.text(),
+          "text/html"
+        );
+        const currentResults = document.getElementById("popular-materials");
+        const updatedResults = page.getElementById("popular-materials");
+        if (!currentResults || !updatedResults) {
+          throw new Error("Marketplace results were missing from the response.");
+        }
+        if (version !== requestVersion) return;
+
+        currentResults.replaceWith(updatedResults);
+        updateCarouselViewAllLinks(updatedResults);
+        if (pushHistory) {
+          window.history.pushState(
+            { marketplaceSearch: true },
+            "",
+            `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`
+          );
+        }
+        searchStatus.textContent = "Marketplace results updated.";
+        updatedResults.scrollIntoView({
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+          block: "start",
+        });
+      } catch {
+        if (version !== requestVersion) return;
+        searchStatus.textContent =
+          "Live search is unavailable. Loading results normally.";
+        window.location.assign(targetUrl.href);
+      } finally {
+        if (version === requestVersion) {
+          marketplaceSearchForm.removeAttribute("aria-busy");
+        }
+      }
+    };
+
+    const updateFormFromUrl = (targetUrl) => {
+      searchInput.value = targetUrl.searchParams.get("q") || "";
+      categorySelect.value = targetUrl.searchParams.get("category") || "";
+      storeInput.value = targetUrl.searchParams.get("store") || "";
+    };
+
+    marketplaceSearchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const targetUrl = new URL(marketplaceSearchForm.action);
+      const parameters = new URLSearchParams(
+        new FormData(marketplaceSearchForm)
+      );
+      for (const [key, value] of Array.from(parameters.entries())) {
+        if (!value) parameters.delete(key);
+      }
+      targetUrl.search = parameters.toString();
+      targetUrl.hash = "popular-materials";
+      updateMarketplaceResults(targetUrl);
+    });
+
+    document.addEventListener("click", (event) => {
+      const categoryLink = event.target.closest(
+        "[data-marketplace-category-card]"
+      );
       if (
-        userPaused ||
-        pointerIsOver ||
-        focusIsWithin ||
-        document.hidden ||
-        Date.now() < interactionPauseUntil ||
-        !hasOverflow ||
-        !carouselIsVisible()
+        !categoryLink ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
       ) {
         return;
       }
-      scrollOneSlide(1);
-    }, 4500);
-  });
+      event.preventDefault();
+      const targetUrl = new URL(categoryLink.href);
+      updateFormFromUrl(targetUrl);
+      updateMarketplaceResults(targetUrl);
+    });
+
+    window.addEventListener("popstate", () => {
+      const targetUrl = new URL(window.location.href);
+      updateFormFromUrl(targetUrl);
+      updateMarketplaceResults(targetUrl, false);
+    });
+  }
 
   if (prefersReducedMotion || !("IntersectionObserver" in window)) {
     return;
@@ -175,6 +366,24 @@ document.addEventListener("DOMContentLoaded", function () {
   );
   const revealObserver = new IntersectionObserver(
     (entries) => {
+      const visibleCategoryCards = entries
+        .filter(
+          (entry) =>
+            entry.isIntersecting &&
+            entry.target.matches("#browse-categories .bc-hover-card")
+        )
+        .sort((first, second) =>
+          first.target.compareDocumentPosition(second.target) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+            ? -1
+            : 1
+        );
+      visibleCategoryCards.forEach((entry, index) => {
+        entry.target.style.setProperty(
+          "--bc-reveal-delay",
+          `${index * 110}ms`
+        );
+      });
       entries.forEach((entry) => {
         entry.target.classList.toggle("is-visible", entry.isIntersecting);
       });
@@ -184,7 +393,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
   revealTargets.forEach((element, index) => {
     element.classList.add("bc-reveal");
-    element.style.setProperty("--bc-reveal-delay", `${(index % 6) * 55}ms`);
+    if (element.matches("#browse-categories .bc-hover-card")) {
+      element.classList.add("bc-reveal--category");
+    } else {
+      element.style.setProperty("--bc-reveal-delay", `${(index % 6) * 55}ms`);
+    }
     revealObserver.observe(element);
   });
 });

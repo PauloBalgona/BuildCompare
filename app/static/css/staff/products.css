@@ -261,7 +261,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  object-fit: contain;
+  object-fit: cover;
 }
 
 .owner-product-name-details {
@@ -524,9 +524,10 @@
 
 .owner-product-upload-preview > img {
   display: block;
-  width: min(100%, 150px);
-  max-height: 137px;
-  object-fit: contain;
+  width: 100%;
+  height: 137px;
+  border-radius: 4px;
+  object-fit: cover;
 }
 
 .owner-product-upload-preview > img[hidden] {
@@ -592,7 +593,8 @@
 .owner-product-preview-image > img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  border-radius: 4px;
+  object-fit: cover;
 }
 
 .owner-product-preview-image > img[hidden] {
@@ -743,6 +745,28 @@
   color: #bd5252;
 }
 
+.owner-product-form-grid > .owner-product-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+  color: #45536d;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.owner-product-field > label {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.owner-product-field > label small {
+  color: #8994a8;
+  font-size: 7px;
+  font-weight: 400;
+}
+
 .owner-product-form-grid input,
 .owner-product-form-grid select,
 .owner-product-form-grid textarea {
@@ -755,6 +779,126 @@
   color: #34425e;
   font: inherit;
   font-size: 10px;
+}
+
+.owner-searchable-select {
+  position: relative;
+  min-width: 0;
+}
+
+.owner-searchable-select-control {
+  position: relative;
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+}
+
+.owner-product-form-grid .owner-searchable-select-input {
+  min-height: 34px;
+  padding-right: 35px;
+}
+
+.owner-searchable-select-input:focus {
+  outline: 2px solid rgba(81, 64, 238, .2);
+  border-color: #8679f2;
+}
+
+.owner-searchable-select-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #657187;
+  cursor: pointer;
+}
+
+.owner-searchable-select-toggle > span {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  transform: rotate(45deg);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transition: transform .15s ease;
+}
+
+.owner-searchable-select.is-open .owner-searchable-select-toggle > span {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.owner-searchable-select-toggle:disabled {
+  color: #a7afbc;
+  cursor: not-allowed;
+}
+
+.owner-searchable-select-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  display: none;
+  max-height: min(220px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #dfe4ed;
+  border-radius: 5px;
+  background: #fff;
+  padding: 4px;
+  box-shadow: 0 8px 18px rgb(39 54 83 / 14%);
+}
+
+.owner-searchable-select.is-open .owner-searchable-select-options {
+  display: grid;
+  gap: 2px;
+}
+
+.owner-searchable-select-option {
+  width: 100%;
+  min-height: 30px;
+  border: 0;
+  border-radius: 3px;
+  background: #fff;
+  padding: 6px 8px;
+  color: #40506a;
+  font: inherit;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.owner-searchable-select-option:hover,
+.owner-searchable-select-option.is-active {
+  background: #f0efff;
+  color: #5140dc;
+}
+
+.owner-searchable-select-option[hidden] {
+  display: none;
+}
+
+.owner-searchable-select-empty {
+  margin: 0;
+  padding: 8px;
+  color: #8994a8;
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.owner-searchable-select.is-enhanced > select {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .owner-product-form-grid textarea {
@@ -954,7 +1098,7 @@
 .owner-product-delete-image img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
 }
 
 .owner-product-delete-image img[hidden] {

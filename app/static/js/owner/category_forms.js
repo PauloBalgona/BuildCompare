@@ -69,36 +69,62 @@
 
 (() => {
     const initializeCatalogCompactForm = () => {
-      const form = document.querySelector('.owner-managed-catalog-form');
-      const catalogType = form?.dataset.catalogType;
-      if (!catalogType) return;
-      const statusValue = document.getElementById(`${catalogType}StatusValue`);
-      const statusToggle = document.getElementById(`${catalogType}StatusToggle`);
-      const statusLabel = document.getElementById(`${catalogType}StatusLabel`);
-      if (!statusValue || !statusToggle || !statusLabel) return;
+      document
+        .querySelectorAll('.owner-managed-catalog-form')
+        .forEach((form) => {
+          if (form.dataset.catalogFormEnhanced === 'true') return;
+          const catalogType = form.dataset.catalogType;
+          if (!catalogType) return;
+          const statusValue = document.getElementById(
+            `${catalogType}StatusValue`
+          );
+          const statusToggle = document.getElementById(
+            `${catalogType}StatusToggle`
+          );
+          const statusLabel = document.getElementById(
+            `${catalogType}StatusLabel`
+          );
+          if (!statusValue || !statusToggle || !statusLabel) return;
 
-      statusToggle.addEventListener('change', () => {
-        statusValue.value = statusToggle.checked ? 'active' : 'inactive';
-        statusLabel.textContent = statusToggle.checked ? 'Active' : 'Inactive';
-      });
+          statusToggle.addEventListener('change', () => {
+            statusValue.value = statusToggle.checked ? 'active' : 'inactive';
+            statusLabel.textContent = statusToggle.checked
+              ? 'Active'
+              : 'Inactive';
+          });
 
-      if (catalogType === 'classification') {
-        const selectionLabel = document.getElementById('classificationCategorySelectionLabel');
-        const categoryOptions = document.querySelectorAll(
-          '#classificationDialog input[name="category_ids"]'
-        );
-        if (!selectionLabel) return;
-        const updateCategorySelection = () => {
-          const selectedNames = Array.from(categoryOptions)
-            .filter((option) => option.checked)
-            .map((option) => option.parentElement.querySelector('span').textContent.trim());
-          selectionLabel.textContent = selectedNames.join(', ') || 'Select categories';
-        };
+          if (catalogType === 'unit' || catalogType === 'classification') {
+            const selectionLabel = form.querySelector(
+              `#${catalogType}CategorySelectionLabel`
+            );
+            const categoryPicker = form.querySelector(
+              '.owner-category-picker'
+            );
+            const categoryOptions = form.querySelectorAll(
+              'input[name="category_ids"]'
+            );
+            if (!selectionLabel) return;
+            const updateCategorySelection = () => {
+              const selectedNames = Array.from(categoryOptions)
+                .filter((option) => option.checked)
+                .map((option) =>
+                  option.parentElement
+                    .querySelector('span')
+                    .textContent.trim()
+                );
+              selectionLabel.textContent =
+                selectedNames.join(', ') || 'Select categories';
+            };
 
-        categoryOptions.forEach((option) => {
-          option.addEventListener('change', updateCategorySelection);
+            categoryOptions.forEach((option) => {
+              option.addEventListener('change', () => {
+                updateCategorySelection();
+                if (categoryPicker) categoryPicker.open = false;
+              });
+            });
+          }
+          form.dataset.catalogFormEnhanced = 'true';
         });
-      }
     };
 
     document.addEventListener("staff:content-updated", initializeCatalogCompactForm);
