@@ -4,6 +4,11 @@
     const materialTemplate = document.getElementById("ownerQuotationMaterialTemplate");
     const currency = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
     const moneyValue = (selector) => Number(document.querySelector(selector).value || 0);
+    const updateProductImage = (row) => {
+      const image = row.querySelector("[data-material-image]");
+      const option = row.querySelector("[data-material-product]").selectedOptions[0];
+      image.src = option?.dataset.image || image.dataset.placeholderUrl;
+    };
 
     const updateSummary = () => {
       let subtotal = 0;
@@ -42,6 +47,7 @@
       if (productSelect) {
         const option = productSelect.selectedOptions[0];
         const row = productSelect.closest("[data-material-row]");
+        updateProductImage(row);
         row.querySelector(".owner-quotation-specification").value = option.dataset.specification || "";
         const unitSelect = row.querySelector("[data-material-unit]");
         const unit = option.dataset.unit || "";
@@ -73,6 +79,7 @@
       document.getElementById("ownerQuotationAddress").value = "";
       updateDeliveryCard();
     });
+    materials.querySelectorAll("[data-material-row]").forEach(updateProductImage);
     document.getElementById("ownerQuotationCustomer").addEventListener("change", (event) => {
       const option = event.target.selectedOptions[0];
       if (!option.value) {

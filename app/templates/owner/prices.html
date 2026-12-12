@@ -104,7 +104,8 @@
                 <td class="owner-price-product">
                   {% if product.image_url %}
                     <img
-                      src="{{ url_for('static', filename=product.image_url) }}"
+                      src="{{ product.image_url|product_image_src }}"
+                      onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                       alt=""
                       loading="lazy"
                     />

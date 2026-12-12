@@ -142,6 +142,10 @@
 
   <!-- Data Table -->
   <div class="bc-card bc-um-table-card">
+    <div class="bc-um-mobile-scroll-hint" aria-hidden="true">
+      <span>Swipe sideways to view all columns</span>
+      <span>↔</span>
+    </div>
     <div class="bc-um-table-responsive">
       <table class="bc-um-table" id="umUsersTable">
         <thead>
@@ -173,9 +177,9 @@
                 data-role="{{ role_val }}"
                 data-status="{{ status_val }}"
               >
-                <td class="bc-um-name">{{ display_name }}</td>
-                <td>{{ u.email }}</td>
-                <td>
+                <td class="bc-um-name" data-label="Name">{{ display_name }}</td>
+                <td data-label="Email address">{{ u.email }}</td>
+                <td data-label="Role / assign">
                   {% if role_val == 'admin' %}
                     <span class="bc-um-role-fixed">Admin</span>
                   {% else %}
@@ -192,16 +196,16 @@
                     </select>
                   {% endif %}
                 </td>
-                <td>{{ u.contact_number or u.phone or '—' }}</td>
-                <td>{{ reg_display }}</td>
-                <td>
+                <td data-label="Contact number">{{ u.contact_number or u.phone or '—' }}</td>
+                <td data-label="Registered">{{ reg_display }}</td>
+                <td data-label="Status">
                   {% if status_val == 'active' %}
                     <span class="bc-um-badge is-active">Active</span>
                   {% else %}
                     <span class="bc-um-badge is-inactive">{{ (u.account_status or u.status or 'Inactive')|capitalize }}</span>
                   {% endif %}
                 </td>
-                <td>
+                <td data-label="Actions">
                   <div class="bc-um-actions">
                     <a href="{{ view_endpoint }}" class="bc-um-link">View</a>
                     <span class="bc-um-dot">&middot;</span>

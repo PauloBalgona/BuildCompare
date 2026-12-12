@@ -74,24 +74,32 @@ document.addEventListener("DOMContentLoaded", () => {
       );
     });
 
-    for (const styleUrl of desiredStyles) {
-      if (currentStyles.some((link) => link.href === styleUrl.href)) continue;
-      await new Promise((resolve, reject) => {
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = styleUrl.href;
-        link.onload = resolve;
-        link.onerror = () => {
-          link.remove();
-          reject(new Error(`Could not load page stylesheet: ${styleUrl.pathname}`));
-        };
-        document.head.append(link);
-      });
+    const addedStyles = [];
+    try {
+      for (const styleUrl of desiredStyles) {
+        if (currentStyles.some((link) => link.href === styleUrl.href)) continue;
+        await new Promise((resolve, reject) => {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = styleUrl.href;
+          link.onload = resolve;
+          link.onerror = () => {
+            link.remove();
+            reject(new Error(`Could not load page stylesheet: ${styleUrl.pathname}`));
+          };
+          document.head.append(link);
+          addedStyles.push(link);
+        });
+      }
+    } catch (error) {
+      addedStyles.forEach((link) => link.remove());
+      throw error;
     }
 
-    currentStyles.forEach((link) => {
-      if (!desiredUrls.has(link.href)) link.remove();
-    });
+    return () =>
+      currentStyles.forEach((link) => {
+        if (!desiredUrls.has(link.href)) link.remove();
+      });
   }
 
   function pageScripts(documentToRead, baseUrl) {
@@ -194,9 +202,10 @@ document.addEventListener("DOMContentLoaded", () => {
         throw new Error("The selected admin page is incomplete.");
       }
 
-      await syncPageStyles(nextDocument, responseUrl);
+      const removeStaleStyles = await syncPageStyles(nextDocument, responseUrl);
       document.dispatchEvent(new Event("admin:before-content-update"));
       currentMain.replaceWith(nextMain);
+      removeStaleStyles();
       nextMain.scrollTop = 0;
       document.title = nextDocument.title;
       syncAdminShell(nextDocument);

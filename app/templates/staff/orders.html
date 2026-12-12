@@ -66,6 +66,20 @@
                 <td class="owner-order-customer">
                   <strong>{{ order.order_id }}</strong>
                   <span>{{ order.customer_name }}</span>
+                  {% if row.first_item %}
+                    <div class="owner-order-first-item">
+                      <img
+                        src="{{ row.first_item.product.image_url|product_image_src if row.first_item.product and row.first_item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                        onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
+                        alt=""
+                        loading="lazy"
+                      />
+                      <span>
+                        {{ row.first_item.product_name }}
+                        {% if order.items|length > 1 %}<small>+{{ order.items|length - 1 }} more</small>{% endif %}
+                      </span>
+                    </div>
+                  {% endif %}
                 </td>
                 <td class="owner-order-total">₱{{ "{:,.2f}".format(order.amount) }}</td>
                 <td>{{ row.fulfillment_label }}</td>

@@ -1,0 +1,151 @@
+{% extends "layouts/ownerbase.html" %}
+
+{% block title %}Account settings{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_account_settings.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="owner-account-settings-page">
+  <header class="owner-account-settings-heading">
+    <div>
+      <p class="owner-eyebrow">Store owner / Account settings</p>
+      <h1>Account settings</h1>
+      <p>Manage your profile, password, and account security.</p>
+    </div>
+    <button class="owner-account-primary-button" type="submit" form="ownerAccountProfileForm">
+      Save profile
+    </button>
+  </header>
+
+  <nav class="owner-account-tabs" aria-label="Account settings sections">
+    <a class="{{ 'is-active' if error_action != 'password' else '' }}" href="#profile">My profile</a>
+    <a class="{{ 'is-active' if error_action == 'password' else '' }}" href="#password-security">Password &amp; security</a>
+  </nav>
+
+  {% if errors %}
+    <section class="owner-account-errors" role="alert" aria-labelledby="ownerAccountErrorsTitle">
+      <strong id="ownerAccountErrorsTitle">Please review these details:</strong>
+      <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+
+  <div class="owner-account-settings-layout">
+    <div class="owner-account-main">
+      <section class="owner-account-card" id="profile" aria-labelledby="ownerAccountProfileTitle">
+        <div class="owner-account-card-heading">
+          <div>
+            <h2 id="ownerAccountProfileTitle">Owner profile</h2>
+            <p>Your personal contact details for store administration.</p>
+          </div>
+          <span class="owner-account-status">Active account</span>
+        </div>
+
+        <form method="post" action="{{ url_for('owner.account_settings') }}" id="ownerAccountProfileForm" aria-describedby="ownerAccountProfileHint">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="action" value="profile" />
+          <div class="owner-account-fields">
+            <label>
+              <span>First name</span>
+              <input type="text" name="first_name" value="{{ form_values.first_name }}" maxlength="100" autocomplete="given-name" placeholder="e.g. Juan" required />
+            </label>
+            <label>
+              <span>Last name</span>
+              <input type="text" name="last_name" value="{{ form_values.last_name }}" maxlength="100" autocomplete="family-name" placeholder="e.g. Dela Cruz" required />
+            </label>
+            <label>
+              <span>Email address</span>
+              <input type="email" value="{{ current_user.email }}" readonly aria-label="Email address" />
+            </label>
+            <label>
+              <span>Phone number</span>
+              <input type="tel" name="phone" value="{{ form_values.phone }}" maxlength="30" autocomplete="tel" placeholder="e.g. 0917 123 4567" />
+            </label>
+          </div>
+          <p class="owner-account-field-note" id="ownerAccountProfileHint">Save your name and phone number here. Your sign-in email cannot be changed here.</p>
+        </form>
+      </section>
+
+      <section class="owner-account-card" id="password-security" aria-labelledby="ownerAccountPasswordTitle">
+        <div class="owner-account-card-heading">
+          <div>
+            <h2 id="ownerAccountPasswordTitle">Change password</h2>
+            <p>Use a strong password to keep your account secure.</p>
+          </div>
+        </div>
+        <form method="post" action="{{ url_for('owner.account_settings') }}" aria-describedby="ownerAccountPasswordHint">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="action" value="password" />
+          <div class="owner-account-password-fields">
+            <label>
+              <span>Current password</span>
+              <input type="password" name="current_password" autocomplete="current-password" placeholder="Enter your current password" required />
+            </label>
+            <label>
+              <span>New password</span>
+              <input type="password" name="new_password" autocomplete="new-password" placeholder="Create a strong password" required />
+            </label>
+            <label>
+              <span>Confirm new password</span>
+              <input type="password" name="confirm_password" autocomplete="new-password" placeholder="Re-enter your new password" required />
+            </label>
+          </div>
+          <p class="owner-account-field-note" id="ownerAccountPasswordHint">Changing your password signs out other devices. Use at least 8 characters, including uppercase and lowercase letters, a number, and a special character.</p>
+          <button class="owner-account-secondary-button" type="submit">Update password</button>
+        </form>
+      </section>
+    </div>
+
+    <aside class="owner-account-side">
+      <section class="owner-account-card" aria-labelledby="ownerAccountSecurityTitle">
+        <div class="owner-account-card-heading">
+          <div>
+            <h2 id="ownerAccountSecurityTitle">Account security</h2>
+            <p>Security information for your owner account.</p>
+          </div>
+        </div>
+        <dl class="owner-account-details">
+          <div>
+            <dt>Sign-in email</dt>
+            <dd>{{ current_user.email }}</dd>
+          </div>
+          <div>
+            <dt>Account status</dt>
+            <dd><span class="owner-account-approved">Approved</span></dd>
+          </div>
+          {% if current_user.verified_at %}
+            <div>
+              <dt>Verified</dt>
+              <dd>{{ current_user.verified_at.strftime("%d %b %Y") }}</dd>
+            </div>
+          {% endif %}
+        </dl>
+      </section>
+
+      <section class="owner-account-card" aria-labelledby="ownerAccountSessionsTitle">
+        <div class="owner-account-card-heading">
+          <div>
+            <h2 id="ownerAccountSessionsTitle">Session management</h2>
+            <p>Sign out here to end your current session on this device. Your account and saved information will remain unchanged.</p>
+          </div>
+        </div>
+        <div class="owner-account-session">
+          <span>Last sign-in</span>
+          <strong>
+            {% if current_user.last_login %}
+              {{ current_user.last_login.strftime("%d %b %Y, %I:%M %p") }}
+            {% else %}
+              No sign-in record yet
+            {% endif %}
+          </strong>
+        </div>
+        <form method="post" action="{{ url_for('auth.logout') }}" class="owner-account-logout-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button class="owner-account-logout-button" type="submit">Log out of this account</button>
+        </form>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}

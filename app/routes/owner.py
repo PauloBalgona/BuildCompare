@@ -52,6 +52,7 @@ from app.models.commerce import (
 from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
+from app.services import product_image_storage
 from app.utils.email import send_platform_email
 from app.utils.password_validation import validate_strong_password
 from app.utils.team_invites import generate_team_invite_token
@@ -411,25 +412,16 @@ def _validate_product_image():
 
 
 def _save_product_image(image):
-    filename = secure_filename(image.filename)
-    extension = os.path.splitext(filename)[1].lower()
-    stored_name = f"{uuid4().hex}{extension}"
-    upload_folder = current_app.config.get(
-        "PRODUCT_UPLOAD_FOLDER",
-        os.path.join(current_app.static_folder, "uploads", "products"),
-    )
-    os.makedirs(upload_folder, exist_ok=True)
-    image.save(os.path.join(upload_folder, stored_name))
-    return f"uploads/products/{stored_name}"
+    return product_image_storage.upload_product_image(image)
 
 
 def _delete_product_image(image_url):
+    if product_image_storage.is_supabase_product_image(image_url):
+        product_image_storage.delete_product_image(image_url)
+        return
     if not image_url or not image_url.startswith("uploads/products/"):
         return
-    upload_folder = current_app.config.get(
-        "PRODUCT_UPLOAD_FOLDER",
-        os.path.join(current_app.static_folder, "uploads", "products"),
-    )
+    upload_folder = os.path.join(current_app.static_folder, "uploads", "products")
     image_path = os.path.join(upload_folder, os.path.basename(image_url))
     try:
         os.remove(image_path)
@@ -442,7 +434,7 @@ def _cleanup_product_image(image_url, owner_id, product_id=None):
         return
     try:
         _delete_product_image(image_url)
-    except OSError:
+    except (OSError, product_image_storage.ProductImageStorageError):
         current_app.logger.exception(
             "Could not remove product image | owner_id=%s product_id=%s",
             owner_id,
@@ -825,6 +817,93 @@ def dashboard():
         recent_orders=recent_orders,
         search_term=search_term,
     )
+
+
+@owner_bp.route("/account-settings", methods=["GET", "POST"])
+@login_required
+def account_settings():
+    owner_id = _require_approved_owner()
+    form_values = {
+        "first_name": current_user.first_name,
+        "last_name": current_user.last_name,
+        "phone": current_user.phone or "",
+    }
+    errors = []
+    error_action = ""
+
+    if request.method == "POST":
+        action = request.form.get("action", "")
+        if action == "profile":
+            error_action = action
+            form_values = {
+                "first_name": request.form.get("first_name", "").strip(),
+                "last_name": request.form.get("last_name", "").strip(),
+                "phone": request.form.get("phone", "").strip(),
+            }
+            if not form_values["first_name"] or len(form_values["first_name"]) > 100:
+                errors.append("First name is required and must be 100 characters or fewer.")
+            if not form_values["last_name"] or len(form_values["last_name"]) > 100:
+                errors.append("Last name is required and must be 100 characters or fewer.")
+            if len(form_values["phone"]) > 30:
+                errors.append("Phone number must be 30 characters or fewer.")
+
+            if not errors:
+                current_user.first_name = form_values["first_name"]
+                current_user.last_name = form_values["last_name"]
+                current_user.phone = form_values["phone"] or None
+                try:
+                    db.session.commit()
+                except SQLAlchemyError:
+                    db.session.rollback()
+                    current_app.logger.exception(
+                        "Owner account profile update failed | user_id=%s",
+                        owner_id,
+                    )
+                    raise
+                flash("Your account details were updated.", "success")
+                return redirect(url_for("owner.account_settings"))
+        elif action == "password":
+            error_action = action
+            current_password = request.form.get("current_password", "")
+            new_password = request.form.get("new_password", "")
+            confirm_password = request.form.get("confirm_password", "")
+            if not all((current_password, new_password, confirm_password)):
+                errors.append("Complete all password fields to change your password.")
+            elif not current_user.check_password(current_password):
+                errors.append("Your current password is incorrect.")
+            else:
+                password_error = validate_strong_password(new_password)
+                if password_error:
+                    errors.append(password_error)
+                elif new_password != confirm_password:
+                    errors.append("New passwords do not match.")
+
+            if not errors:
+                current_user.set_password(new_password)
+                current_user.auth_version += 1
+                try:
+                    db.session.commit()
+                except SQLAlchemyError:
+                    db.session.rollback()
+                    current_app.logger.exception(
+                        "Owner account password update failed | user_id=%s",
+                        owner_id,
+                    )
+                    raise
+                session["_auth_version"] = current_user.auth_version
+                session["_user_id"] = current_user.get_id()
+                flash("Your password was updated.", "success")
+                return redirect(url_for("owner.account_settings", _anchor="password-security"))
+        else:
+            abort(400, description="Choose a valid account settings action.")
+
+    return render_template(
+        "owner/account_settings.html",
+        **_owner_layout_context(owner_id),
+        form_values=form_values,
+        errors=errors,
+        error_action=error_action,
+    ), 400 if errors else 200
 
 
 def _team_account_status(user):
@@ -1784,6 +1863,7 @@ def team_account():
             raise
         if password_updated:
             session["_auth_version"] = current_user.auth_version
+            session["_user_id"] = current_user.get_id()
         flash(
             "Your account and password were updated."
             if password_updated
@@ -2617,7 +2697,9 @@ def _walk_in_sale_total(sale):
 def _walk_in_sale_for_owner(sale_id, owner_id):
     sale = db.session.scalar(
         db.select(WalkInSale)
-        .options(selectinload(WalkInSale.items))
+        .options(
+            selectinload(WalkInSale.items).selectinload(WalkInSaleItem.product)
+        )
         .where(
             WalkInSale.sale_id == sale_id,
             WalkInSale.owner_id == owner_id,
@@ -2631,7 +2713,9 @@ def _walk_in_sale_for_owner(sale_id, owner_id):
 def _latest_walk_in_draft(owner_id):
     return db.session.scalar(
         db.select(WalkInSale)
-        .options(selectinload(WalkInSale.items))
+        .options(
+            selectinload(WalkInSale.items).selectinload(WalkInSaleItem.product)
+        )
         .where(
             WalkInSale.owner_id == owner_id,
             WalkInSale.status == "unsaved",
@@ -3282,7 +3366,18 @@ def product_create():
             return _render_product_form(values=request.form, errors=errors, status=400)
 
         values["sku"] = values["sku"] or _generate_product_sku(owner_id)
-        image_url = _save_product_image(image_upload) if image_upload else None
+        try:
+            image_url = _save_product_image(image_upload) if image_upload else None
+        except product_image_storage.ProductImageStorageError:
+            current_app.logger.exception(
+                "Product image upload failed | owner_id=%s",
+                owner_id,
+            )
+            return _render_product_form(
+                values=request.form,
+                errors=["Product image upload failed. Check Supabase Storage configuration and try again."],
+                status=503,
+            )
         product = Product(owner_id=owner_id, image_url=image_url, **values)
         db.session.add(product)
         try:
@@ -3344,11 +3439,24 @@ def product_edit(product_id):
 
         values["sku"] = values["sku"] or _generate_product_sku(owner_id)
         previous_image_url = product.image_url
-        image_url = (
-            _save_product_image(image_upload)
-            if image_upload
-            else None if remove_image else previous_image_url
-        )
+        try:
+            image_url = (
+                _save_product_image(image_upload)
+                if image_upload
+                else None if remove_image else previous_image_url
+            )
+        except product_image_storage.ProductImageStorageError:
+            current_app.logger.exception(
+                "Product image upload failed | owner_id=%s product_id=%s",
+                owner_id,
+                product_id,
+            )
+            return _render_product_form(
+                product=product,
+                values=request.form,
+                errors=["Product image upload failed. Check Supabase Storage configuration and try again."],
+                status=503,
+            )
         previous_stock_quantity = product.stock_quantity
         for field, value in values.items():
             if field != "retail_price":
@@ -3821,6 +3929,9 @@ def orders():
     page = min(requested_page, total_pages) if show_all else 1
     order_records = db.session.scalars(
         db.select(Order)
+        .options(
+            selectinload(Order.items).selectinload(OrderItem.product)
+        )
         .where(*order_filters)
         .order_by(Order.created_at.desc(), Order.order_id.desc())
         .limit(page_size)
@@ -3830,6 +3941,7 @@ def orders():
         {
             "order": order,
             "status_label": ORDER_STATUS_LABELS.get(order.order_status, "Unknown"),
+            "first_item": order.items[0] if order.items else None,
             "fulfillment_label": {
                 "delivery": "Delivery",
                 "pickup": "Pickup",
@@ -5045,7 +5157,7 @@ def order_view(order_id):
     order = db.session.scalar(
         db.select(Order)
         .options(
-            selectinload(Order.items),
+            selectinload(Order.items).selectinload(OrderItem.product),
             selectinload(Order.customer),
         )
         .where(
@@ -5243,7 +5355,9 @@ def quotations():
     page = min(requested_page, total_pages) if show_all else 1
     quotation_rows = db.session.scalars(
         db.select(Quotation)
-        .options(selectinload(Quotation.items))
+        .options(
+            selectinload(Quotation.items).selectinload(QuotationItem.product)
+        )
         .where(*quotation_filters)
         .order_by(Quotation.created_at.desc(), Quotation.quotation_id.desc())
         .limit(page_size)
@@ -5262,6 +5376,7 @@ def quotations():
                     else received_at.strftime("%d %b") if received_at else "—"
                 ),
                 "item_count": len(quotation.items),
+                "first_item": quotation.items[0] if quotation.items else None,
                 "status_label": {
                     "to_review": "To review",
                     "draft": "Draft",
@@ -5843,7 +5958,7 @@ def quotation_view(quotation_id):
     quotation = db.session.scalar(
         db.select(Quotation)
         .options(
-            selectinload(Quotation.items),
+            selectinload(Quotation.items).selectinload(QuotationItem.product),
             selectinload(Quotation.prepared_by),
         )
         .where(

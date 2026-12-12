@@ -32,8 +32,9 @@
     {% set owner_deliveries_page = request.endpoint in ['owner.deliveries', 'owner.delivery_create', 'owner.delivery_edit', 'owner.delivery_view'] %}
     {% set owner_reports_page = request.endpoint in ['owner.reports', 'owner.report_export'] %}
     {% set owner_store_details_page = request.endpoint in ['owner.store_details', 'owner.store_details_edit'] %}
+    {% set owner_account_settings_page = request.endpoint == 'owner.account_settings' %}
     {% set owner_team_page = request.endpoint in ['owner.team_access', 'owner.team_member_manage', 'owner.team_member_resend_invite'] %}
-    {% set active_owner_section = 'team-access' if owner_team_page else 'products' if owner_products_page else 'category' if owner_category_page else 'prices' if owner_prices_page else 'inventory' if owner_inventory_page else 'quotations' if owner_quotations_page else 'orders' if owner_orders_page else 'payments' if owner_payments_page else 'walk-in-sales' if owner_walk_in_sales_page else 'deliveries' if owner_deliveries_page else 'reports' if owner_reports_page else 'store-details' if owner_store_details_page else request.args.get('section', 'overview') %}
+    {% set active_owner_section = 'account-settings' if owner_account_settings_page else 'team-access' if owner_team_page else 'products' if owner_products_page else 'category' if owner_category_page else 'prices' if owner_prices_page else 'inventory' if owner_inventory_page else 'quotations' if owner_quotations_page else 'orders' if owner_orders_page else 'payments' if owner_payments_page else 'walk-in-sales' if owner_walk_in_sales_page else 'deliveries' if owner_deliveries_page else 'reports' if owner_reports_page else 'store-details' if owner_store_details_page else request.args.get('section', 'overview') %}
     <aside id="ownerSidebar" class="owner-sidebar">
       <div class="owner-brand">
         <a href="{{ url_for('owner.dashboard') }}" class="owner-brand-link">
@@ -91,7 +92,7 @@
         <a href="{{ url_for('owner.team_access') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'team-access' else '' }}" {% if active_owner_section == 'team-access' %}aria-current="page"{% endif %}>
           <i data-lucide="users"></i><span>Team &amp; access</span>
         </a>
-        <a href="{{ url_for('owner.dashboard', section='account-settings') }}#store-details" class="owner-nav-item {{ 'is-active' if active_owner_section == 'account-settings' else '' }}" {% if active_owner_section == 'account-settings' %}aria-current="page"{% endif %}>
+        <a href="{{ url_for('owner.account_settings') }}" class="owner-nav-item {{ 'is-active' if active_owner_section == 'account-settings' else '' }}" {% if active_owner_section == 'account-settings' %}aria-current="page"{% endif %}>
           <i data-lucide="user-round"></i><span>Account settings</span>
         </a>
       </nav>

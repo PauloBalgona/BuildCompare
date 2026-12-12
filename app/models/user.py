@@ -91,6 +91,9 @@ class User(UserMixin, db.Model):
     def full_name(self) -> str:
         return f"{self.first_name} {self.last_name}".strip()
 
+    def get_id(self) -> str:
+        return f"{self.id}:{self.auth_version}"
+
     def set_password(self, password: str) -> None:
         self.password_hash = generate_password_hash(password)
 
@@ -100,10 +103,31 @@ class User(UserMixin, db.Model):
 
 @login_manager.user_loader
 def load_user(user_id: str):
-    user = db.session.get(User, int(user_id))
-    auth_version_changed = (
-        user is not None and session.get("_auth_version", 0) != user.auth_version
-    )
+    parsed_user_id = None
+    token_auth_version = None
+    try:
+        user_id_part, has_version, version_part = user_id.partition(":")
+        parsed_user_id = int(user_id_part)
+        if has_version:
+            token_auth_version = int(version_part)
+            if token_auth_version < 0:
+                parsed_user_id = None
+    except (AttributeError, TypeError, ValueError):
+        parsed_user_id = None
+
+    user = db.session.get(User, parsed_user_id) if parsed_user_id is not None else None
+    session_auth_version = session.get("_auth_version")
+    if user is None:
+        auth_version_changed = False
+    elif session_auth_version is None:
+        expected_auth_version = token_auth_version if token_auth_version is not None else 0
+        auth_version_changed = expected_auth_version != user.auth_version
+    else:
+        auth_version_changed = session_auth_version != user.auth_version
+        if token_auth_version is not None:
+            auth_version_changed = (
+                auth_version_changed or token_auth_version != user.auth_version
+            )
     if auth_version_changed:
         session["_reauth_required"] = True
     if (
@@ -121,5 +145,8 @@ def load_user(user_id: str):
             session["_remember"] = "clear"
             session.pop("_remember_seconds", None)
         return None
+
+    if session_auth_version is None:
+        session["_auth_version"] = user.auth_version
 
     return user

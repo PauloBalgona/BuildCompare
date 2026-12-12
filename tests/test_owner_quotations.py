@@ -93,6 +93,8 @@ def test_quotations_page_is_owner_scoped_and_shows_live_status_counts(app, clien
         owner = _create_owner("quotation-page-owner@example.com")
         other_owner = _create_owner("other-quotation-page-owner@example.com")
         review = _create_quotation(owner.id, "Q-101", "Mia Ramos", "to_review")
+        list_product = _create_material(owner.id)
+        list_product.image_url = "https://images.example.test/quotation-list-cement.png"
         _create_quotation(owner.id, "Q-102", "Sofia Garcia", "draft")
         sent = _create_quotation(owner.id, "Q-103", "Mark Torres", "sent")
         sent_id = sent.quotation_id
@@ -107,6 +109,7 @@ def test_quotations_page_is_owner_scoped_and_shows_live_status_counts(app, clien
         db.session.add(
             QuotationItem(
                 quotation_id=review.quotation_id,
+                product_id=list_product.product_id,
                 product_name="Cement",
                 specification="40 kg",
                 quantity=2,
@@ -130,6 +133,7 @@ def test_quotations_page_is_owner_scoped_and_shows_live_status_counts(app, clien
     assert b"Sent" in response.data
     assert b"Accepted" in response.data
     assert b"Q-101" in response.data
+    assert b"https://images.example.test/quotation-list-cement.png" in response.data
     assert f'href="/owner/quotations/{review_id}/prepare"'.encode() in response.data
     assert f'href="/owner/quotations/{sent_id}/view"'.encode() in response.data
     assert b"Mia Ramos" in response.data
@@ -197,6 +201,7 @@ def test_prepare_quotation_is_owner_scoped_and_prefills_request(app, client):
         other_owner = _create_owner("other-quotation-prepare@example.com")
         customer = _create_customer("mia-ramos@example.com")
         product = _create_material(owner.id)
+        product.image_url = "https://images.example.test/quotation-prepare-cement.png"
         quotation = _create_quotation(owner.id, "Q-401", "Mia Ramos", "to_review")
         quotation.customer_id = customer.id
         quotation.contact_number = customer.phone
@@ -236,6 +241,10 @@ def test_prepare_quotation_is_owner_scoped_and_prefills_request(app, client):
     assert b"Quotation summary" in response.data
     assert b"Santos Residence - Phase 1" in response.data
     assert b"Portland cement" in response.data
+    assert (
+        b'data-image="https://images.example.test/quotation-prepare-cement.png"'
+        in response.data
+    )
     assert b'data-material-price' in response.data
     assert client.get(f"/owner/quotations/{foreign_id}/prepare").status_code == 404
 
@@ -282,6 +291,7 @@ def test_view_quotation_is_owner_scoped_and_shows_saved_details(app, client):
         owner = _create_owner("quotation-view-owner@example.com")
         other_owner = _create_owner("quotation-view-other@example.com")
         product = _create_material(owner.id)
+        product.image_url = "https://images.example.test/quotation-cement.png"
         quotation = _create_quotation(
             owner.id,
             "QTN-2026-0148",
@@ -349,6 +359,7 @@ def test_view_quotation_is_owner_scoped_and_shows_saved_details(app, client):
     assert b"Mia Ramos" in response.data
     assert b"Santos Residence - Phase 1" in response.data
     assert b"Portland cement" in response.data
+    assert b"https://images.example.test/quotation-cement.png" in response.data
     assert b"Sent" in response.data
     assert b"ownerQuotationPrepareForm" not in response.data
     assert b'class="owner-nav-item is-active"' in response.data

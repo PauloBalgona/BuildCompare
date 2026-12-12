@@ -152,20 +152,32 @@
               {% for item in item_values %}
                 <tr data-material-row>
                   <td>
-                    <input type="hidden" name="item_id[]" value="{{ item.item_id }}" />
-                    <select name="product_id[]" data-material-product required aria-label="Product name">
-                      <option value="">Select a product</option>
-                      {% for product in products %}
-                        <option
-                          value="{{ product.product_id }}"
-                          data-name="{{ product.product_name }}"
-                          data-specification="{{ product.specification }}"
-                          data-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
-                          data-price="{{ "%.2f"|format(product.retail_price) }}"
-                          {% if item.product_id|string == product.product_id|string %}selected{% endif %}
-                        >{{ product.product_name }}</option>
-                      {% endfor %}
-                    </select>
+                    <div class="owner-quotation-product-picker">
+                      <input type="hidden" name="item_id[]" value="{{ item.item_id }}" />
+                      <img
+                        class="owner-quotation-product-image"
+                        src="{{ url_for('static', filename='images/product-placeholder.svg') }}"
+                        data-material-image
+                        data-placeholder-url="{{ url_for('static', filename='images/product-placeholder.svg') }}"
+                        onerror="this.onerror=null;this.src=this.dataset.placeholderUrl"
+                        alt=""
+                        loading="lazy"
+                      />
+                      <select name="product_id[]" data-material-product required aria-label="Product name">
+                        <option value="">Select a product</option>
+                        {% for product in products %}
+                          <option
+                            value="{{ product.product_id }}"
+                            data-name="{{ product.product_name }}"
+                            data-specification="{{ product.specification }}"
+                            data-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
+                            data-price="{{ "%.2f"|format(product.retail_price) }}"
+                            data-image="{{ product.image_url|product_image_src if product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                            {% if item.product_id|string == product.product_id|string %}selected{% endif %}
+                          >{{ product.product_name }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
                   </td>
                   <td><input class="owner-quotation-specification" value="{{ item.specification }}" readonly aria-label="Specification" /></td>
                   <td><input name="quantity[]" type="number" min="1" step="1" value="{{ item.quantity }}" required aria-label="Quantity" data-material-quantity /></td>
@@ -244,19 +256,31 @@
 <template id="ownerQuotationMaterialTemplate">
   <tr data-material-row>
     <td>
-      <input type="hidden" name="item_id[]" value="" />
-      <select name="product_id[]" data-material-product required aria-label="Product name">
-        <option value="">Select a product</option>
-        {% for product in products %}
-          <option
-            value="{{ product.product_id }}"
-            data-name="{{ product.product_name }}"
-            data-specification="{{ product.specification }}"
-            data-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
-            data-price="{{ "%.2f"|format(product.retail_price) }}"
-          >{{ product.product_name }}</option>
-        {% endfor %}
-      </select>
+      <div class="owner-quotation-product-picker">
+        <input type="hidden" name="item_id[]" value="" />
+        <img
+          class="owner-quotation-product-image"
+          src="{{ url_for('static', filename='images/product-placeholder.svg') }}"
+          data-material-image
+          data-placeholder-url="{{ url_for('static', filename='images/product-placeholder.svg') }}"
+          onerror="this.onerror=null;this.src=this.dataset.placeholderUrl"
+          alt=""
+          loading="lazy"
+        />
+        <select name="product_id[]" data-material-product required aria-label="Product name">
+          <option value="">Select a product</option>
+          {% for product in products %}
+            <option
+              value="{{ product.product_id }}"
+              data-name="{{ product.product_name }}"
+              data-specification="{{ product.specification }}"
+              data-unit="{{ product.measurement_unit.abbreviation if product.measurement_unit else '' }}"
+              data-price="{{ "%.2f"|format(product.retail_price) }}"
+              data-image="{{ product.image_url|product_image_src if product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+            >{{ product.product_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
     </td>
     <td><input class="owner-quotation-specification" value="" readonly aria-label="Specification" /></td>
     <td><input name="quantity[]" type="number" min="1" step="1" value="1" required aria-label="Quantity" data-material-quantity /></td>

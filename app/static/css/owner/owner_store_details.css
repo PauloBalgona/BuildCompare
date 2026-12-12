@@ -13,7 +13,7 @@
 .owner-store-details-heading h1 {
   margin: 0;
   color: #253653;
-  font-size: 22px;
+  font-size: 26px;
   line-height: 1.15;
   letter-spacing: -.035em;
 }
@@ -21,7 +21,7 @@
 .owner-store-details-heading .owner-page-description {
   margin: 4px 0 0;
   color: #77839a;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -45,7 +45,7 @@
   border-radius: 7px;
   padding: 0 14px;
   font: inherit;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 650;
   text-decoration: none;
   transition: background .16s ease, border-color .16s ease, transform .16s ease;
@@ -103,7 +103,7 @@
   border-bottom: 2px solid transparent;
   padding: 0 11px;
   color: #758199;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   text-decoration: none;
 }
@@ -169,14 +169,14 @@
 .owner-store-card-heading h2 {
   margin: 0;
   color: #293754;
-  font-size: 11px;
+  font-size: 15px;
   font-weight: 700;
 }
 
 .owner-store-card-heading p {
   margin: 4px 0 0;
   color: #8993a5;
-  font-size: 8px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -225,7 +225,7 @@
 .owner-store-hours dt {
   margin: 0 0 4px;
   color: #8792a6;
-  font-size: 7px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -235,14 +235,14 @@
   overflow-wrap: anywhere;
   margin: 0;
   color: #394965;
-  font-size: 8px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.55;
 }
 
 .owner-store-field dd.owner-store-description {
   color: #68758d;
-  font-size: 8px;
+  font-size: 13px;
   font-weight: 400;
   white-space: pre-line;
 }
@@ -255,7 +255,7 @@
   padding: 6px 9px;
   border: 0;
   padding: 0;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -279,7 +279,7 @@
 .owner-store-status-note {
   margin: 8px 0 0;
   color: #8994a8;
-  font-size: 8px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -352,14 +352,14 @@
 .owner-store-empty-state h2 {
   margin: 0;
   color: #35435f;
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .owner-store-empty-state p {
   max-width: 390px;
   margin: 0 0 5px;
   color: #7f8ba0;
-  font-size: 9px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -409,13 +409,13 @@
   align-items: baseline;
   gap: 6px;
   color: #53617a;
-  font-size: 8px;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .owner-store-form-field em {
   color: #a0a9b8;
-  font-size: 7px;
+  font-size: 11px;
   font-style: normal;
   font-weight: 500;
 }
@@ -432,7 +432,7 @@
   padding: 8px 10px;
   color: #35435f;
   font: inherit;
-  font-size: 9px;
+  font-size: 14px;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
@@ -450,7 +450,7 @@
 
 .owner-store-form-field small {
   color: #8994a8;
-  font-size: 7px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -460,7 +460,7 @@
   background: #fff8f8;
   padding: 12px 14px;
   color: #a33e44;
-  font-size: 9px;
+  font-size: 13px;
 }
 
 .owner-store-form-errors ul {
@@ -518,7 +518,7 @@
 
   .owner-store-section-nav a {
     padding: 0 8px;
-    font-size: 8px;
+    font-size: 12px;
   }
 
   .owner-store-fields,

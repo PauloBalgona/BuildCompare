@@ -52,6 +52,7 @@ def test_walk_in_sales_lists_only_available_products_for_owner(app, client):
         owner = _create_owner("walk-in-products-owner@example.com")
         other_owner = _create_owner("walk-in-products-other@example.com")
         product = _create_product(owner.id, "CEM-01", "Portland cement", 12, "265.00")
+        product.image_url = "https://images.example.test/walk-in-cement.png"
         _create_product(owner.id, "OUT-01", "Out of stock", 0)
         _create_product(owner.id, "OFF-01", "Inactive product", 4, status="inactive")
         _create_product(other_owner.id, "OTHER-01", "Other owner's product", 5)
@@ -68,6 +69,7 @@ def test_walk_in_sales_lists_only_available_products_for_owner(app, client):
     assert b"New transaction" in response.data
     assert b"Available products" in response.data
     assert b"Portland cement" in response.data
+    assert b"https://images.example.test/walk-in-cement.png" in response.data
     assert b"Add to sale" in response.data
     assert b"Out of stock" not in response.data
     assert b"Inactive product" not in response.data

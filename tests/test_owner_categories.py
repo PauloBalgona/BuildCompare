@@ -35,7 +35,11 @@ def test_category_management_shows_owner_scoped_counts_and_shared_catalogs(
     with app.app_context():
         owner = _create_owner("categories-owner@example.com")
         other_owner = _create_owner("other-categories-owner@example.com")
-        category = Category(owner_id=owner.id, category_name="Cement & masonry")
+        category = Category(
+            owner_id=owner.id,
+            category_name="Cement & masonry",
+            image_url="uploads/categories/cement.png",
+        )
         private_category = Category(
             owner_id=other_owner.id,
             category_name="Private category",
@@ -76,6 +80,7 @@ def test_category_management_shows_owner_scoped_counts_and_shared_catalogs(
     assert b'href="/owner/categories" class="owner-nav-item is-active"' in response.data
     assert b"1 active categories" in response.data
     assert b"Cement &amp; masonry" in response.data
+    assert b"/static/uploads/categories/cement.png" in response.data
     assert b"Private category" not in response.data
     assert b">1</td>" in response.data
     assert b"Bag" in response.data

@@ -1,0 +1,155 @@
+import json
+import re
+from io import BytesIO
+from urllib.error import HTTPError
+
+import pytest
+from werkzeug.datastructures import FileStorage
+
+from app.services import product_image_storage
+from app.services.product_image_storage import (
+    ProductImageStorageError,
+    delete_product_image,
+    public_product_image_url,
+    upload_product_image,
+)
+
+
+class _StorageResponse:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self):
+        return b"{}"
+
+
+def _configure_storage(app):
+    app.config.update(
+        SUPABASE_URL="https://project-ref.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY="server-only-test-key",
+        SUPABASE_STORAGE_BUCKET="product-images",
+        SUPABASE_STORAGE_TIMEOUT_SECONDS=3,
+    )
+
+
+def test_upload_stores_bytes_in_supabase_and_builds_public_url(
+    app,
+    monkeypatch,
+):
+    _configure_storage(app)
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["request"] = request
+        captured["timeout"] = timeout
+        return _StorageResponse()
+
+    monkeypatch.setattr(product_image_storage, "urlopen", fake_urlopen)
+    image = FileStorage(
+        stream=BytesIO(b"validated image bytes"),
+        filename="product photo.PNG",
+        content_type="image/png",
+    )
+
+    with app.app_context():
+        image_reference = upload_product_image(image)
+        public_url = public_product_image_url(image_reference)
+
+    storage_request = captured["request"]
+    headers = {
+        name.lower(): value
+        for name, value in storage_request.header_items()
+    }
+    assert storage_request.method == "POST"
+    assert re.fullmatch(
+        r"https://project-ref\.supabase\.co/storage/v1/object/"
+        r"product-images/products/[0-9a-f]{32}\.png",
+        storage_request.full_url,
+    )
+    assert storage_request.data == b"validated image bytes"
+    assert headers["apikey"] == "server-only-test-key"
+    assert headers["authorization"] == "Bearer server-only-test-key"
+    assert headers["content-type"] == "image/png"
+    assert captured["timeout"] == 3
+    assert image.stream.tell() == 0
+    assert image_reference.startswith("supabase:products/")
+    assert public_url == storage_request.full_url.replace(
+        "/object/product-images/",
+        "/object/public/product-images/",
+    )
+
+
+def test_delete_removes_supabase_object_by_storage_path(app, monkeypatch):
+    _configure_storage(app)
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["request"] = request
+        return _StorageResponse()
+
+    monkeypatch.setattr(product_image_storage, "urlopen", fake_urlopen)
+
+    with app.app_context():
+        delete_product_image("supabase:products/abc123.jpg")
+
+    storage_request = captured["request"]
+    headers = {
+        name.lower(): value
+        for name, value in storage_request.header_items()
+    }
+    assert storage_request.method == "DELETE"
+    assert storage_request.full_url == (
+        "https://project-ref.supabase.co/storage/v1/object/product-images"
+    )
+    assert json.loads(storage_request.data) == {
+        "prefixes": ["products/abc123.jpg"]
+    }
+    assert headers["authorization"] == "Bearer server-only-test-key"
+
+
+def test_upload_surfaces_supabase_http_failures(app, monkeypatch):
+    _configure_storage(app)
+
+    def reject_upload(request, timeout):
+        raise HTTPError(
+            request.full_url,
+            403,
+            "Forbidden",
+            {},
+            BytesIO(b"upload denied"),
+        )
+
+    monkeypatch.setattr(product_image_storage, "urlopen", reject_upload)
+    image = FileStorage(
+        stream=BytesIO(b"validated image bytes"),
+        filename="product.png",
+        content_type="image/png",
+    )
+
+    with app.app_context(), pytest.raises(
+        ProductImageStorageError,
+        match="HTTP 403",
+    ):
+        upload_product_image(image)
+
+
+def test_upload_requires_supabase_environment_configuration(app):
+    app.config.update(
+        SUPABASE_URL="",
+        SUPABASE_SERVICE_ROLE_KEY="",
+        SUPABASE_STORAGE_BUCKET="",
+    )
+    image = FileStorage(
+        stream=BytesIO(b"validated image bytes"),
+        filename="product.png",
+        content_type="image/png",
+    )
+
+    with app.app_context(), pytest.raises(
+        ProductImageStorageError,
+        match="not fully configured",
+    ):
+        upload_product_image(image)

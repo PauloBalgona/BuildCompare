@@ -1,11 +1,26 @@
+import os
+
 from dotenv import load_dotenv
-from flask import Flask, current_app, flash, redirect, request, url_for
+from flask import (
+    Flask,
+    current_app,
+    flash,
+    redirect,
+    request,
+    send_from_directory,
+    url_for,
+)
 from flask_login import current_user
 from flask_wtf.csrf import CSRFProtect
+from werkzeug.exceptions import NotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.routes.admin import admin_bp
 from app.routes.owner import owner_bp
+from app.services.product_image_storage import (
+    is_supabase_product_image,
+    public_product_image_url,
+)
 from app.utils.team_permissions import team_permissions_for
 from app.utils.user_live import get_admin_user_live_state
 
@@ -63,6 +78,39 @@ def create_app(config_overrides=None):
         ):
             return {"team_permissions": team_permissions_for(current_user)}
         return {"team_permissions": {}}
+
+    @app.template_filter("product_image_src")
+    def product_image_src(image_reference):
+        if not image_reference:
+            return ""
+        if image_reference.startswith(("http://", "https://")):
+            return image_reference
+        if is_supabase_product_image(image_reference):
+            return public_product_image_url(image_reference) or url_for(
+                "static",
+                filename="images/product-placeholder.svg",
+            )
+        return url_for("static", filename=image_reference)
+
+    @app.get("/static/uploads/products/<path:filename>")
+    def legacy_product_image(filename):
+        legacy_folder = os.path.join(
+            app.static_folder,
+            "uploads",
+            "products",
+        )
+        try:
+            return send_from_directory(legacy_folder, filename)
+        except NotFound:
+            current_app.logger.warning(
+                "Legacy product image missing | filename=%s storage_folder=%s",
+                filename,
+                legacy_folder,
+            )
+            return send_from_directory(
+                app.static_folder,
+                "images/product-placeholder.svg",
+            )
 
     load_dotenv()
 

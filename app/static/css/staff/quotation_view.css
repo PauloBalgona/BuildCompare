@@ -157,6 +157,24 @@
   text-align: right;
 }
 
+.owner-quotation-view-product {
+  display: inline-flex;
+  min-width: 170px;
+  align-items: center;
+  gap: 8px;
+}
+
+.owner-quotation-view-product img,
+.owner-order-item-product img {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid #edf0f5;
+  border-radius: 5px;
+  background: #f7f8fb;
+  object-fit: cover;
+}
+
 .owner-quotation-view-empty-items {
   color: #8994a8 !important;
   text-align: center !important;

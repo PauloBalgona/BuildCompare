@@ -27,6 +27,7 @@ from app.extensions import db, limiter
 from app.models.user import AccountStatus, User, UserRole
 from app.services.permit_verifier import compute_file_sha256, verify_business_permit
 from app.utils.password_validation import validate_strong_password
+from app.utils.role_redirects import role_dashboard_url
 from app.utils.smtp import resolve_smtp_ipv4
 from app.utils.team_invites import verify_team_invite_token
 
@@ -107,22 +108,6 @@ def _save_business_permit(file_storage) -> tuple[str | None, str | None]:
     file_storage.save(file_path)
 
     return url_for("static", filename=f"uploads/permits/{unique_name}"), None
-
-
-def _role_redirect_url(role: str) -> str:
-    role_value = (role or "").lower()
-    mapping = {
-        UserRole.ADMIN.value: "admin.dashboard",
-        UserRole.OWNER.value: "owner.dashboard",
-        UserRole.STAFF.value: "owner.team_workspace",
-        UserRole.DELIVERY.value: "owner.team_workspace",
-        UserRole.CUSTOMER.value: "main.landing",
-    }
-    endpoint = mapping.get(role_value, "main.landing")
-    try:
-        return url_for(endpoint)
-    except Exception:
-        return url_for("main.landing")
 
 
 def _generate_reset_token(email: str, auth_version: int) -> str:
@@ -299,7 +284,7 @@ def _send_reset_email(recipient_email: str, reset_link: str) -> bool:
 @limiter.limit(lambda: current_app.config["AUTH_LOGIN_LIMIT"], key_func=_get_client_ip)
 def login():
     if current_user.is_authenticated:
-        return redirect(_role_redirect_url(current_user.role))
+        return redirect(role_dashboard_url(current_user.role))
 
     if session.pop("_reauth_required", False):
         flash(
@@ -331,11 +316,16 @@ def login():
             )
             return render_template("auth/login.html"), 403
 
-        login_user(user, remember=False)
+        remember = request.form.get("remember", "").strip().lower() in {
+            "1",
+            "on",
+            "true",
+        }
+        login_user(user, remember=remember)
         session["_auth_version"] = user.auth_version
         current_app.logger.info("Successful login | ip=%s user_id=%s role=%s", client_ip, user.id, user.role)
         flash(f"Welcome back, {user.first_name}!", "success")
-        return redirect(_role_redirect_url(user.role))
+        return redirect(role_dashboard_url(user.role))
 
     return render_template("auth/login.html")
 
@@ -344,7 +334,7 @@ def login():
 @limiter.limit(lambda: current_app.config["AUTH_REGISTER_LIMIT"], key_func=_get_client_ip)
 def register():
     if current_user.is_authenticated:
-        return redirect(_role_redirect_url(current_user.role))
+        return redirect(role_dashboard_url(current_user.role))
 
     if request.method == "POST":
         selected_role = request.form.get("role", UserRole.CUSTOMER.value).strip().lower()
@@ -577,7 +567,7 @@ def register_admin():
 @limiter.limit(lambda: current_app.config["AUTH_FORGOT_LIMIT"], key_func=_get_client_ip)
 def forgot_password():
     if current_user.is_authenticated:
-        return redirect(_role_redirect_url(current_user.role))
+        return redirect(role_dashboard_url(current_user.role))
 
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()

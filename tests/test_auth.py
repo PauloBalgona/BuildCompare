@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+
 import pytest
 from flask import request
 
@@ -7,8 +10,26 @@ from app.models.user import AccountStatus, User, UserRole
 from app.routes.auth import _generate_reset_token, _get_client_ip
 
 
+def _create_approved_user(app, email, role, *, auth_version=0):
+    with app.app_context():
+        user = User(
+            first_name="Test",
+            last_name="Account",
+            email=email,
+            role=role,
+            account_status=AccountStatus.APPROVED.value,
+            auth_version=auth_version,
+        )
+        user.set_password("Password123!")
+        db.session.add(user)
+        db.session.commit()
+        return user.id
+
+
 def test_landing_and_health(client):
-    assert client.get("/").status_code == 200
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b"YOUR CONSTRUCTIONS MARKETPLACE" in response.data
     assert client.get("/health").status_code == 200
 
 
@@ -37,6 +58,126 @@ def test_customer_register_and_login(client, csrf_token_for):
         follow_redirects=False,
     )
     assert res_login.status_code == 302
+    assert res_login.headers["Location"].endswith("/customer/dashboard")
+
+
+@pytest.mark.parametrize(
+    ("role", "dashboard_path"),
+    [
+        (UserRole.CUSTOMER.value, "/customer/dashboard"),
+        (UserRole.OWNER.value, "/owner/dashboard"),
+        (UserRole.ADMIN.value, "/admin/dashboard"),
+    ],
+)
+def test_authenticated_root_redirects_to_role_dashboard(
+    app,
+    client,
+    csrf_token_for,
+    role,
+    dashboard_path,
+):
+    email = f"{role}-root-redirect@example.com"
+    _create_approved_user(app, email, role)
+    login_response = client.post(
+        "/auth/login",
+        data={
+            "email": email,
+            "password": "Password123!",
+        },
+        headers={"X-CSRFToken": csrf_token_for(client)},
+    )
+
+    assert login_response.status_code == 302
+    assert login_response.headers["Location"].endswith(dashboard_path)
+
+    root_response = client.get("/")
+    assert root_response.status_code == 302
+    assert root_response.headers["Location"].endswith(dashboard_path)
+    assert client.get(dashboard_path).status_code == 200
+
+
+def test_remember_me_restores_authentication_without_session_cookie(
+    app,
+    client,
+    csrf_token_for,
+):
+    email = "remember-me-customer@example.com"
+    _create_approved_user(
+        app,
+        email,
+        UserRole.CUSTOMER.value,
+        auth_version=3,
+    )
+    login_response = client.post(
+        "/auth/login",
+        data={
+            "email": email,
+            "password": "Password123!",
+            "remember": "1",
+        },
+        headers={"X-CSRFToken": csrf_token_for(client)},
+    )
+    remember_cookie = client.get_cookie("remember_token")
+
+    assert login_response.status_code == 302
+    assert remember_cookie is not None
+    remember_header = next(
+        value
+        for value in login_response.headers.getlist("Set-Cookie")
+        if value.startswith("remember_token=")
+    )
+    expires_at = parsedate_to_datetime(
+        next(
+            part.split("=", 1)[1]
+            for part in remember_header.split("; ")
+            if part.startswith("Expires=")
+        )
+    )
+    remaining = expires_at - datetime.now(timezone.utc)
+    assert timedelta(days=29) < remaining <= timedelta(days=30)
+    assert "HttpOnly" in remember_header
+    assert "SameSite=Lax" in remember_header
+
+    client.delete_cookie("session")
+    root_response = client.get("/")
+
+    assert root_response.status_code == 302
+    assert root_response.headers["Location"].endswith("/customer/dashboard")
+    assert client.get("/customer/dashboard").status_code == 200
+    with client.session_transaction() as session:
+        assert session["_auth_version"] == 3
+        assert not session.permanent
+
+
+def test_old_remember_cookie_is_cleared_after_auth_version_changes(
+    app,
+    client,
+    csrf_token_for,
+):
+    email = "remember-revoked-customer@example.com"
+    user_id = _create_approved_user(app, email, UserRole.CUSTOMER.value)
+    client.post(
+        "/auth/login",
+        data={
+            "email": email,
+            "password": "Password123!",
+            "remember": "1",
+        },
+        headers={"X-CSRFToken": csrf_token_for(client)},
+    )
+    assert client.get_cookie("remember_token") is not None
+
+    client.delete_cookie("session")
+    with app.app_context():
+        user = db.session.get(User, user_id)
+        user.auth_version += 1
+        db.session.commit()
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert b"YOUR CONSTRUCTIONS MARKETPLACE" in response.data
+    assert client.get_cookie("remember_token") is None
 
 
 def test_registration_validation_preserves_safe_fields_not_password(
@@ -169,18 +310,28 @@ def test_logout_requires_csrf_token(app, client, csrf_token_for):
     token = csrf_token_for(client)
     login_response = client.post(
         "/auth/login",
-        data={"email": "logout@gmail.com", "password": "Password123!"},
+        data={
+            "email": "logout@gmail.com",
+            "password": "Password123!",
+            "remember": "1",
+        },
         headers={"X-CSRFToken": token},
     )
     assert login_response.status_code == 302
+    assert client.get_cookie("remember_token") is not None
     assert client.post("/auth/logout").status_code == 400
-    assert client.post(
+    logout_response = client.post(
         "/auth/logout",
         headers={"X-CSRFToken": token},
-    ).status_code == 302
+    )
+    assert logout_response.status_code == 302
+    assert client.get_cookie("remember_token") is None
     with client.session_transaction() as session:
         assert "_user_id" not in session
         assert "_auth_version" not in session
+    landing_response = client.get("/")
+    assert landing_response.status_code == 200
+    assert b"YOUR CONSTRUCTIONS MARKETPLACE" in landing_response.data
 
 
 def test_password_reset_token_is_one_time_and_revokes_other_sessions(
