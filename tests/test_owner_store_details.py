@@ -1,4 +1,7 @@
-from datetime import time
+from datetime import datetime, time, timezone
+from io import BytesIO
+
+from PIL import Image
 
 from app.extensions import db
 from app.models.store import StoreDetails
@@ -39,6 +42,8 @@ def _store_form_data():
         "city_municipality": "Quezon City",
         "province": "Metro Manila",
         "postal_code": "1127",
+        "latitude": "14.5995",
+        "longitude": "120.9842",
         "phone_number": "+63 2 8123 4567",
         "email_address": "hello@northside.example",
         "operating_days": "Monday-Saturday",
@@ -46,6 +51,14 @@ def _store_form_data():
         "closing_time": "18:00",
         "is_open": "open",
     }
+
+
+def _store_image_upload(color):
+    image = Image.new("RGB", (16, 16), color)
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    stream.seek(0)
+    return stream
 
 
 def test_store_details_page_shows_and_updates_only_the_current_owners_profile(
@@ -107,6 +120,7 @@ def test_store_details_page_shows_and_updates_only_the_current_owners_profile(
     assert b"private@example.com" not in response.data
     assert edit_response.status_code == 200
     assert b"Save changes" in edit_response.data
+    assert b"data-store-location-button" in edit_response.data
     assert b'value="Northside Building Supply"' in edit_response.data
     assert b'value="Northside Builders Inc."' in edit_response.data
     assert b'value="07:00"' in edit_response.data
@@ -123,12 +137,15 @@ def test_store_details_page_shows_and_updates_only_the_current_owners_profile(
     assert update_response.status_code == 302
     assert b"Northside Supply Center" in updated_page.data
     assert b"Northside Building Supply" not in updated_page.data
+    assert b"14.599500, 120.984200" in updated_page.data
     with app.app_context():
         updated_store = db.session.scalar(
             db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
         )
         assert updated_store.store_name == "Northside Supply Center"
         assert updated_store.is_open is False
+        assert updated_store.latitude == 14.5995
+        assert updated_store.longitude == 120.9842
 
 
 def test_store_details_form_saves_for_owner_without_existing_row(app, client, csrf_token_for):
@@ -149,6 +166,7 @@ def test_store_details_form_saves_for_owner_without_existing_row(app, client, cs
         "/owner/store-details/edit",
         data={**_store_form_data(), "csrf_token": csrf_token},
     )
+    saved_details_response = client.get("/owner/store-details")
 
     assert details_response.status_code == 200
     assert b"Store details are not filled in yet" in details_response.data
@@ -159,6 +177,7 @@ def test_store_details_form_saves_for_owner_without_existing_row(app, client, cs
     assert b"Save changes" in edit_page_response.data
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/owner/store-details")
+    assert b"no cover photo was selected" in saved_details_response.data
     with app.app_context():
         store = db.session.scalar(
             db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
@@ -202,3 +221,147 @@ def test_store_details_reject_invalid_hours_without_creating_a_profile(
             db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
         )
         assert store is None
+
+
+def test_store_details_reject_incomplete_or_out_of_range_coordinates(
+    app,
+    client,
+    csrf_token_for,
+):
+    csrf_token = csrf_token_for(client)
+    with app.app_context():
+        owner = _create_owner("store-details-invalid-location@example.com")
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    incomplete_data = _store_form_data()
+    incomplete_data["longitude"] = ""
+    incomplete_response = client.post(
+        "/owner/store-details/edit",
+        data={**incomplete_data, "csrf_token": csrf_token},
+    )
+    out_of_range_data = _store_form_data()
+    out_of_range_data["latitude"] = "91"
+    out_of_range_response = client.post(
+        "/owner/store-details/edit",
+        data={**out_of_range_data, "csrf_token": csrf_token},
+    )
+
+    assert incomplete_response.status_code == 400
+    assert b"Enter both map coordinates, or leave both blank." in incomplete_response.data
+    assert out_of_range_response.status_code == 400
+    assert b"Map coordinates must be within valid latitude and longitude ranges." in out_of_range_response.data
+    with app.app_context():
+        store = db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+        )
+        assert store is None
+
+
+def test_store_details_image_upload_replace_remove_and_marketplace_display(
+    app,
+    client,
+    csrf_token_for,
+    tmp_path,
+):
+    csrf_token = csrf_token_for(client)
+    app.config["STORE_IMAGE_UPLOAD_FOLDER"] = str(tmp_path)
+    with app.app_context():
+        owner = _create_owner("store-details-image@example.com")
+        owner.verified_at = datetime.now(timezone.utc)
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    invalid_response = client.post(
+        "/owner/store-details/edit",
+        data={
+            **_store_form_data(),
+            "csrf_token": csrf_token,
+            "store_image": (_store_image_upload("red"), "store.jpg"),
+        },
+    )
+
+    assert invalid_response.status_code == 400
+    assert b"content does not match its file extension" in invalid_response.data
+    with app.app_context():
+        assert db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+        ) is None
+
+    upload_response = client.post(
+        "/owner/store-details/edit",
+        data={
+            **_store_form_data(),
+            "csrf_token": csrf_token,
+            "store_image": (_store_image_upload("red"), "store.png"),
+        },
+    )
+
+    assert upload_response.status_code == 302
+    with app.app_context():
+        store = db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+        )
+        first_image_url = store.store_image_url
+        assert first_image_url.startswith("uploads/stores/")
+    first_image_path = tmp_path / first_image_url.rsplit("/", 1)[1]
+    assert first_image_path.is_file()
+    owner_details_response = client.get("/owner/store-details")
+    edit_response = client.get("/owner/store-details/edit")
+    expected_image_src = f'src="/static/{first_image_url}"'.encode()
+    assert b"Store details and cover photo saved." in owner_details_response.data
+    assert expected_image_src in owner_details_response.data
+    assert expected_image_src in edit_response.data
+    assert b"data-store-image-selected" in edit_response.data
+    assert b"store-image-preview-2" in edit_response.data
+    assert b"Remove current photo" in edit_response.data
+
+    with client.session_transaction() as session:
+        session.clear()
+    landing_response = client.get("/")
+    stores_response = client.get("/stores")
+    assert landing_response.status_code == 200
+    assert stores_response.status_code == 200
+    assert expected_image_src in landing_response.data
+    assert expected_image_src in stores_response.data
+
+    _login_as(client, owner_id)
+    csrf_token = csrf_token_for(client)
+    replace_response = client.post(
+        "/owner/store-details/edit",
+        data={
+            **_store_form_data(),
+            "csrf_token": csrf_token,
+            "store_image": (_store_image_upload("blue"), "replacement.png"),
+        },
+    )
+
+    assert replace_response.status_code == 302
+    with app.app_context():
+        store = db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+        )
+        replacement_image_url = store.store_image_url
+        assert replacement_image_url != first_image_url
+    replacement_image_path = tmp_path / replacement_image_url.rsplit("/", 1)[1]
+    assert replacement_image_path.is_file()
+    assert not first_image_path.exists()
+
+    remove_response = client.post(
+        "/owner/store-details/edit",
+        data={
+            **_store_form_data(),
+            "csrf_token": csrf_token,
+            "remove_store_image": "1",
+        },
+    )
+
+    assert remove_response.status_code == 302
+    with app.app_context():
+        store = db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+        )
+        assert store.store_image_url is None
+    assert not replacement_image_path.exists()

@@ -50,9 +50,11 @@ def test_category_management_shows_owner_scoped_counts_and_shared_catalogs(
             measurement_type="mass",
             conversion_value=Decimal("1.0000"),
         )
+        unit.categories.append(category)
         classification = Classification(
             classification_name="Structural materials",
         )
+        classification.categories.append(category)
         db.session.add_all([category, private_category, unit, classification])
         db.session.flush()
         db.session.add(
@@ -263,6 +265,7 @@ def test_owner_can_manage_shared_units_and_classifications(
             "abbreviation": "pc",
             "measurement_type": "count",
             "conversion_value": "1",
+            "category_ids": [str(category_id)],
             "status": "active",
         },
     )
@@ -290,6 +293,11 @@ def test_owner_can_manage_shared_units_and_classifications(
                 MeasurementUnit.unit_name == "Piece"
             )
         )
+        unit = db.session.get(MeasurementUnit, unit_id)
+        assert {
+            category.category_id for category in unit.categories
+        } == {category_id}
+        unit.categories.append(db.session.get(Category, other_owner_category_id))
         classification_id = db.session.scalar(
             db.select(Classification.classification_id).where(
                 Classification.classification_name == "Structural materials"
@@ -312,6 +320,31 @@ def test_owner_can_manage_shared_units_and_classifications(
     assert b'data-catalog-dialog="unit"' in unit_edit_page.data
     assert b'data-auto-open="true"' in unit_edit_page.data
     assert b'id="unitStatusToggle"' in unit_edit_page.data
+    assert b"Applicable categories" in unit_edit_page.data
+    assert (
+        f'value="{category_id}" checked'.encode()
+        in b" ".join(unit_edit_page.data.split())
+    )
+    assert b"Private finishes" not in unit_edit_page.data
+
+    unit_update_response = client.post(
+        f"/owner/catalog/unit/{unit_id}/edit",
+        data={
+            "csrf_token": token,
+            "name": "Piece",
+            "abbreviation": "pc",
+            "measurement_type": "count",
+            "conversion_value": "1",
+            "category_ids": [str(second_category_id)],
+            "status": "active",
+        },
+    )
+    assert unit_update_response.status_code == 302
+    with app.app_context():
+        unit = db.session.get(MeasurementUnit, unit_id)
+        assert {
+            category.category_id for category in unit.categories
+        } == {second_category_id, other_owner_category_id}
 
     classification_edit_redirect = client.get(
         f"/owner/catalog/classification/{classification_id}/edit"
@@ -360,6 +393,7 @@ def test_owner_can_manage_shared_units_and_classifications(
             "abbreviation": "pc",
             "measurement_type": "count",
             "conversion_value": "1",
+            "category_ids": [str(second_category_id)],
             "status": "active",
         },
     )
@@ -371,6 +405,7 @@ def test_owner_can_manage_shared_units_and_classifications(
             "abbreviation": "iu",
             "measurement_type": "count",
             "conversion_value": "0",
+            "category_ids": [str(category_id)],
             "status": "active",
         },
     )
@@ -380,6 +415,20 @@ def test_owner_can_manage_shared_units_and_classifications(
     assert invalid_unit_response.status_code == 400
     assert b"Conversion value must be positive" in invalid_unit_response.data
     assert b'data-catalog-dialog="unit"' in invalid_unit_response.data
+
+    unit_without_categories = client.post(
+        "/owner/catalog/unit/new",
+        data={
+            "csrf_token": token,
+            "name": "Unassigned unit",
+            "abbreviation": "uu",
+            "measurement_type": "count",
+            "conversion_value": "1",
+            "status": "active",
+        },
+    )
+    assert unit_without_categories.status_code == 400
+    assert b"Select one or more categories" in unit_without_categories.data
 
     no_category_response = client.post(
         "/owner/catalog/classification/new",
@@ -406,3 +455,87 @@ def test_owner_can_manage_shared_units_and_classifications(
     assert foreign_category_response.status_code == 400
     assert b"Choose categories that belong to your store" in foreign_category_response.data
     assert b'data-catalog-dialog="classification"' in foreign_category_response.data
+
+
+def test_catalog_category_assignments_cannot_be_removed_while_in_use(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("catalog-category-guard@example.com")
+        first_category = Category(owner_id=owner.id, category_name="First")
+        second_category = Category(owner_id=owner.id, category_name="Second")
+        unit = MeasurementUnit(
+            unit_name="Shared piece",
+            abbreviation="pc",
+            measurement_type="count",
+        )
+        classification = Classification(classification_name="General materials")
+        db.session.add_all(
+            [first_category, second_category, unit, classification]
+        )
+        db.session.flush()
+        unit.categories = [first_category, second_category]
+        classification.categories = [first_category, second_category]
+        product = Product(
+            owner_id=owner.id,
+            sku="MAPPED-CATALOG",
+            product_name="Mapped catalog product",
+            category_id=first_category.category_id,
+            classification_id=classification.classification_id,
+            measurement_unit_id=unit.unit_id,
+            specification="Standard",
+            retail_price=Decimal("1.00"),
+            stock_quantity=1,
+            low_stock_threshold=0,
+            product_status="active",
+        )
+        db.session.add(product)
+        db.session.commit()
+        owner_id = owner.id
+        unit_id = unit.unit_id
+        classification_id = classification.classification_id
+        first_category_id = first_category.category_id
+        second_category_id = second_category.category_id
+
+    _login_as(client, owner_id)
+    token = csrf_token_for(client)
+    unit_update = client.post(
+        f"/owner/catalog/unit/{unit_id}/edit",
+        data={
+            "csrf_token": token,
+            "name": "Shared piece",
+            "abbreviation": "pc",
+            "measurement_type": "count",
+            "conversion_value": "1",
+            "category_ids": [str(second_category_id)],
+            "status": "active",
+        },
+    )
+    classification_update = client.post(
+        f"/owner/catalog/classification/{classification_id}/edit",
+        data={
+            "csrf_token": token,
+            "name": "General materials",
+            "description": "",
+            "category_ids": [str(second_category_id)],
+            "status": "active",
+        },
+    )
+
+    assert unit_update.status_code == 400
+    assert b"Cannot remove categories where products still use this measurement unit" in unit_update.data
+    assert classification_update.status_code == 400
+    assert b"Cannot remove categories where products still use this classification" in classification_update.data
+    with app.app_context():
+        unit = db.session.get(MeasurementUnit, unit_id)
+        classification = db.session.get(Classification, classification_id)
+        assert {category.category_id for category in unit.categories} == {
+            first_category_id,
+            second_category_id,
+        }
+        assert {category.category_id for category in classification.categories} == {
+            first_category_id,
+            second_category_id,
+        }

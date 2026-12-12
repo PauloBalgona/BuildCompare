@@ -1,0 +1,69 @@
+{% extends "pages/marketplace/listing_base.html" %}
+{% from "pages/marketplace/_cards.html" import store_card %}
+
+{% block title %}All Stores | BuildCompare{% endblock %}
+{% block breadcrumb_label %}All Stores{% endblock %}
+{% block page_heading %}Browse Hardware Stores{% endblock %}
+{% block page_intro %}Discover verified local stores and see the materials they offer.{% endblock %}
+{% block collection_heading %}Verified Hardware Stores{% endblock %}
+{% block collection_intro %}Open a store to view its active in-stock products or get directions.{% endblock %}
+
+{% block collection_tools %}
+  <form class="bc-marketplace-filter card border-light-subtle mb-4" method="get" action="{{ url_for('main.all_stores') }}">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-lg-5">
+        <label class="form-label small fw-semibold" for="allStoresSearch">Search stores</label>
+        <input
+          id="allStoresSearch"
+          class="form-control"
+          type="search"
+          name="q"
+          value="{{ search_term }}"
+          maxlength="100"
+          placeholder="Store name or location..."
+        >
+      </div>
+      <div class="col-7 col-lg-4">
+        <label class="form-label small fw-semibold" for="allStoresLocation">Location</label>
+        <select id="allStoresLocation" class="form-select" name="location">
+          <option value="">All locations</option>
+          {% for location in store_locations %}
+            <option value="{{ location }}" {% if selected_store_location == location %}selected{% endif %}>{{ location }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-5 col-lg-3 d-flex gap-2">
+        <button class="btn bc-btn-orange fw-semibold flex-grow-1" type="submit">
+          <i class="bi bi-search me-1" aria-hidden="true"></i>Search
+        </button>
+        {% if search_term or selected_store_location %}
+          <a class="btn btn-outline-secondary" href="{{ url_for('main.all_stores') }}">Clear</a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+{% endblock %}
+
+{% block collection_content %}
+  {% if collection_stores %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 row-cols-xxl-4 g-3 bc-marketplace-card-grid">
+      {% for store in collection_stores %}
+        <div class="col">
+          {{ store_card(store, marketplace_endpoint) }}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="bc-empty-box rounded-3 p-5 text-center">
+      <i class="bi bi-shop fs-2 text-secondary opacity-50 d-block mb-2"></i>
+      <p class="fw-semibold text-secondary mb-1">
+        {{ "No stores match these filters" if search_term or selected_store_location else "No hardware stores listed yet" }}
+      </p>
+      {% if search_term or selected_store_location %}
+        <a class="btn btn-outline-secondary btn-sm mt-2" href="{{ url_for('main.all_stores') }}">Clear filters</a>
+      {% else %}
+        <small class="text-muted">Verified stores will appear here once approved.</small>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

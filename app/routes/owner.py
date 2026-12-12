@@ -6,7 +6,7 @@ from datetime import time as datetime_time
 from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from io import StringIO
-from math import ceil
+from math import ceil, isfinite
 from uuid import uuid4
 
 from flask import (
@@ -138,6 +138,7 @@ CATEGORY_IMAGE_FORMATS = {
     ".jpeg": "JPEG",
     ".png": "PNG",
 }
+MAX_STORE_IMAGE_SIZE = 5 * 1024 * 1024
 
 
 @owner_bp.after_request
@@ -297,16 +298,24 @@ def _validate_product_form(owner_id, product=None):
         except ValueError:
             errors.append("Choose a valid classification.")
         else:
-            classification_exists = db.session.scalar(
-                db.select(Classification.classification_id).where(
-                    Classification.classification_id == classification_id,
-                    Classification.status == "active",
-                )
-            )
-            if classification_exists is None:
-                errors.append("Choose an active classification.")
+            if values["category_id"] is None:
+                errors.append("Choose a category before selecting a classification.")
             else:
-                values["classification_id"] = classification_id
+                classification_exists = db.session.scalar(
+                    db.select(Classification.classification_id).where(
+                        Classification.classification_id == classification_id,
+                        Classification.status == "active",
+                        Classification.categories.any(
+                            Category.category_id == values["category_id"]
+                        ),
+                    )
+                )
+                if classification_exists is None:
+                    errors.append(
+                        "Choose a classification assigned to the selected category."
+                    )
+                else:
+                    values["classification_id"] = classification_id
 
     unit_value = form.get("measurement_unit_id", "").strip()
     if unit_value:
@@ -315,22 +324,35 @@ def _validate_product_form(owner_id, product=None):
         except ValueError:
             errors.append("Choose a valid measurement unit.")
         else:
-            unit_exists = db.session.scalar(
-                db.select(MeasurementUnit.unit_id).where(
-                    MeasurementUnit.unit_id == unit_id,
-                    MeasurementUnit.status == "active",
-                )
-            )
-            if unit_exists is None:
-                errors.append("Choose an active measurement unit.")
+            if values["category_id"] is None:
+                errors.append("Choose a category before selecting a measurement unit.")
             else:
-                values["measurement_unit_id"] = unit_id
-    elif db.session.scalar(
+                unit_exists = db.session.scalar(
+                    db.select(MeasurementUnit.unit_id).where(
+                        MeasurementUnit.unit_id == unit_id,
+                        MeasurementUnit.status == "active",
+                        MeasurementUnit.categories.any(
+                            Category.category_id == values["category_id"]
+                        ),
+                    )
+                )
+                if unit_exists is None:
+                    errors.append(
+                        "Choose a measurement unit assigned to the selected category."
+                    )
+                else:
+                    values["measurement_unit_id"] = unit_id
+    elif values["category_id"] is not None and db.session.scalar(
         db.select(MeasurementUnit.unit_id)
-        .where(MeasurementUnit.status == "active")
+        .where(
+            MeasurementUnit.status == "active",
+            MeasurementUnit.categories.any(
+                Category.category_id == values["category_id"]
+            ),
+        )
         .limit(1)
     ) is not None:
-        errors.append("Choose a measurement unit.")
+        errors.append("Choose a measurement unit assigned to the selected category.")
 
     try:
         price = Decimal(form.get("retail_price", "").strip())
@@ -374,6 +396,39 @@ def _validate_product_form(owner_id, product=None):
             )
         if db.session.scalar(duplicate_query) is not None:
             errors.append("That SKU is already used by another product in your store.")
+
+    if values["product_name"] and values["specification"]:
+        duplicate_product_query = db.select(Product.product_id).where(
+            Product.owner_id == owner_id,
+            func.lower(Product.product_name) == values["product_name"].lower(),
+            func.lower(func.coalesce(Product.brand, ""))
+            == values["brand"].lower(),
+            func.lower(Product.specification) == values["specification"].lower(),
+            (
+                Product.category_id.is_(None)
+                if values["category_id"] is None
+                else Product.category_id == values["category_id"]
+            ),
+            (
+                Product.classification_id.is_(None)
+                if values["classification_id"] is None
+                else Product.classification_id == values["classification_id"]
+            ),
+            (
+                Product.measurement_unit_id.is_(None)
+                if values["measurement_unit_id"] is None
+                else Product.measurement_unit_id == values["measurement_unit_id"]
+            ),
+        )
+        if product is not None:
+            duplicate_product_query = duplicate_product_query.where(
+                Product.product_id != product.product_id
+            )
+        if db.session.scalar(duplicate_product_query) is not None:
+            errors.append(
+                "A product with the same name, brand, specification, category, "
+                "classification, and measurement unit already exists."
+            )
 
     return values, errors
 
@@ -442,37 +497,63 @@ def _cleanup_product_image(image_url, owner_id, product_id=None):
         )
 
 
-def _validate_category_image():
-    image = request.files.get("image")
+def _validate_image_upload(field_name, label, max_size, accepted_formats):
+    image = request.files.get(field_name)
     if image is None or not image.filename:
         return None, None
 
     filename = secure_filename(image.filename)
     extension = os.path.splitext(filename)[1].lower()
-    expected_format = CATEGORY_IMAGE_FORMATS.get(extension)
+    expected_format = accepted_formats.get(extension)
     if expected_format is None:
-        return None, "Category image must be a JPG or PNG file."
+        return None, f"{label} image must be a JPG or PNG file."
 
     image.stream.seek(0, os.SEEK_END)
     file_size = image.stream.tell()
     image.stream.seek(0)
-    if file_size <= 0 or file_size > MAX_CATEGORY_IMAGE_SIZE:
-        return None, "Category image must be larger than 0 bytes and no more than 2 MB."
+    if file_size <= 0 or file_size > max_size:
+        max_size_mb = max_size // (1024 * 1024)
+        return (
+            None,
+            f"{label} image must be larger than 0 bytes and no more than "
+            f"{max_size_mb} MB.",
+        )
 
     try:
         with Image.open(image.stream) as opened_image:
             if opened_image.format != expected_format:
-                return None, "Category image content does not match its file extension."
+                return (
+                    None,
+                    f"{label} image content does not match its file extension.",
+                )
             width, height = opened_image.size
             if width < 1 or height < 1 or width * height > 25_000_000:
-                return None, "Category image dimensions are too large."
+                return None, f"{label} image dimensions are too large."
             opened_image.verify()
     except (Image.DecompressionBombError, UnidentifiedImageError, OSError):
-        return None, "Category image is invalid or could not be read."
+        return None, f"{label} image is invalid or could not be read."
     finally:
         image.stream.seek(0)
 
     return image, None
+
+
+def _validate_category_image():
+    return _validate_image_upload(
+        "image",
+        "Category",
+        MAX_CATEGORY_IMAGE_SIZE,
+        CATEGORY_IMAGE_FORMATS,
+    )
+
+
+def _validate_store_image():
+    return _validate_image_upload(
+        "store_image",
+        "Store",
+        MAX_STORE_IMAGE_SIZE,
+        CATEGORY_IMAGE_FORMATS,
+    )
 
 
 def _save_category_image(image):
@@ -512,6 +593,52 @@ def _cleanup_category_image(image_url, owner_id, category_id=None):
             "Could not remove category image | owner_id=%s category_id=%s",
             owner_id,
             category_id,
+        )
+
+
+def _save_store_image(image):
+    extension = os.path.splitext(secure_filename(image.filename))[1].lower()
+    stored_name = f"{uuid4().hex}{extension}"
+    upload_folder = current_app.config.get(
+        "STORE_IMAGE_UPLOAD_FOLDER",
+        os.path.join(current_app.static_folder, "uploads", "stores"),
+    )
+    os.makedirs(upload_folder, exist_ok=True)
+    image_path = os.path.join(upload_folder, stored_name)
+    try:
+        image.save(image_path)
+    except OSError:
+        try:
+            os.remove(image_path)
+        except FileNotFoundError:
+            pass
+        raise
+    return f"uploads/stores/{stored_name}"
+
+
+def _delete_store_image(image_url):
+    if not image_url or not image_url.startswith("uploads/stores/"):
+        return
+    upload_folder = current_app.config.get(
+        "STORE_IMAGE_UPLOAD_FOLDER",
+        os.path.join(current_app.static_folder, "uploads", "stores"),
+    )
+    image_path = os.path.join(upload_folder, os.path.basename(image_url))
+    try:
+        os.remove(image_path)
+    except FileNotFoundError:
+        pass
+
+
+def _cleanup_store_image(image_url, owner_id):
+    if not image_url:
+        return
+    try:
+        _delete_store_image(image_url)
+    except OSError:
+        current_app.logger.exception(
+            "Could not remove store image | owner_id=%s",
+            owner_id,
         )
 
 
@@ -599,16 +726,49 @@ def _render_product_form(product=None, values=None, errors=None, status=200):
         .where(Category.owner_id == owner_id, Category.status == "active")
         .order_by(Category.category_name)
     ).all()
-    measurement_units = db.session.scalars(
-        db.select(MeasurementUnit)
-        .where(MeasurementUnit.status == "active")
-        .order_by(MeasurementUnit.unit_name)
-    ).all()
-    classifications = db.session.scalars(
-        db.select(Classification)
-        .where(Classification.status == "active")
-        .order_by(Classification.classification_name)
-    ).all()
+    category_ids = [category.category_id for category in categories]
+    if category_ids:
+        measurement_units = db.session.scalars(
+            db.select(MeasurementUnit)
+            .options(selectinload(MeasurementUnit.categories))
+            .where(
+                MeasurementUnit.status == "active",
+                MeasurementUnit.categories.any(
+                    Category.category_id.in_(category_ids)
+                ),
+            )
+            .order_by(MeasurementUnit.unit_name)
+        ).all()
+        classifications = db.session.scalars(
+            db.select(Classification)
+            .options(selectinload(Classification.categories))
+            .where(
+                Classification.status == "active",
+                Classification.categories.any(
+                    Category.category_id.in_(category_ids)
+                ),
+            )
+            .order_by(Classification.classification_name)
+        ).all()
+    else:
+        measurement_units = []
+        classifications = []
+    measurement_unit_category_ids = {
+        unit.unit_id: [
+            str(category.category_id)
+            for category in unit.categories
+            if category.owner_id == owner_id and category.status == "active"
+        ]
+        for unit in measurement_units
+    }
+    classification_category_ids = {
+        classification.classification_id: [
+            str(category.category_id)
+            for category in classification.categories
+            if category.owner_id == owner_id and category.status == "active"
+        ]
+        for classification in classifications
+    }
     form_values = values or _product_form_values(product)
     try:
         stock_quantity = max(0, int(form_values.get("stock_quantity", 0)))
@@ -645,6 +805,8 @@ def _render_product_form(product=None, values=None, errors=None, status=200):
             categories=categories,
             classifications=classifications,
             measurement_units=measurement_units,
+            classification_category_ids=classification_category_ids,
+            measurement_unit_category_ids=measurement_unit_category_ids,
             availability=availability,
             product_updated_at=product_updated_at,
             search_term="",
@@ -2019,12 +2181,16 @@ def _store_details_form_values(store=None):
             "city_municipality": "",
             "province": "",
             "postal_code": "",
+            "latitude": "",
+            "longitude": "",
             "phone_number": current_user.phone or "",
             "email_address": current_user.email or "",
             "operating_days": "",
             "opening_time": "",
             "closing_time": "",
             "is_open": "open",
+            "store_image_url": "",
+            "remove_store_image": "0",
         }
     return {
         "store_name": store.store_name,
@@ -2037,12 +2203,16 @@ def _store_details_form_values(store=None):
         "city_municipality": store.city_municipality,
         "province": store.province,
         "postal_code": store.postal_code or "",
+        "latitude": str(store.latitude) if store.latitude is not None else "",
+        "longitude": str(store.longitude) if store.longitude is not None else "",
         "phone_number": store.phone_number,
         "email_address": store.email_address,
         "operating_days": store.operating_days or "",
         "opening_time": store.opening_time.strftime("%H:%M") if store.opening_time else "",
         "closing_time": store.closing_time.strftime("%H:%M") if store.closing_time else "",
         "is_open": "open" if store.is_open else "closed",
+        "store_image_url": store.store_image_url or "",
+        "remove_store_image": "0",
     }
 
 
@@ -2060,6 +2230,8 @@ def _validate_store_details_form():
         "city_municipality": request.form.get("city_municipality", "").strip(),
         "province": request.form.get("province", "").strip(),
         "postal_code": request.form.get("postal_code", "").strip(),
+        "latitude": request.form.get("latitude", "").strip(),
+        "longitude": request.form.get("longitude", "").strip(),
         "phone_number": request.form.get("phone_number", "").strip(),
         "email_address": request.form.get("email_address", "").strip(),
         "operating_days": request.form.get("operating_days", "").strip(),
@@ -2119,8 +2291,31 @@ def _validate_store_details_form():
     if form_values["is_open"] not in {"open", "closed"}:
         errors.append("Choose whether the store is currently open or closed.")
 
+    latitude = longitude = None
+    has_latitude = bool(form_values["latitude"])
+    has_longitude = bool(form_values["longitude"])
+    if has_latitude != has_longitude:
+        errors.append("Enter both map coordinates, or leave both blank.")
+    elif has_latitude:
+        try:
+            latitude = float(form_values["latitude"])
+            longitude = float(form_values["longitude"])
+        except ValueError:
+            errors.append("Enter valid numeric map coordinates.")
+        else:
+            if (
+                not isfinite(latitude)
+                or not isfinite(longitude)
+                or not -90 <= latitude <= 90
+                or not -180 <= longitude <= 180
+            ):
+                errors.append("Map coordinates must be within valid latitude and longitude ranges.")
+                latitude = longitude = None
+
     form_values["opening_time_value"] = opening_time
     form_values["closing_time_value"] = closing_time
+    form_values["latitude_value"] = latitude
+    form_values["longitude_value"] = longitude
     return form_values, errors
 
 
@@ -2161,6 +2356,20 @@ def store_details_edit():
         )
 
     form_values, errors = _validate_store_details_form()
+    form_values["store_image_url"] = store.store_image_url if store else ""
+    form_values["remove_store_image"] = request.form.get(
+        "remove_store_image",
+        "0",
+    )
+    if form_values["remove_store_image"] not in {"0", "1"}:
+        errors.append("Choose a valid store image action.")
+
+    image_upload, image_error = _validate_store_image()
+    if image_error:
+        errors.append(image_error)
+    if image_upload and form_values["remove_store_image"] == "1":
+        errors.append("Upload a new store image or remove the current image, not both.")
+
     if errors:
         return _render_store_details_edit(
             owner_id,
@@ -2171,6 +2380,23 @@ def store_details_edit():
 
     if store is None:
         store = StoreDetails(owner_id=owner_id)
+    previous_store_image_url = store.store_image_url
+    uploaded_store_image_url = None
+    if image_upload:
+        try:
+            uploaded_store_image_url = _save_store_image(image_upload)
+        except OSError:
+            current_app.logger.exception(
+                "Store image upload failed | owner_id=%s",
+                owner_id,
+            )
+            return _render_store_details_edit(
+                owner_id,
+                form_values,
+                errors=["Store image could not be uploaded. Please try again."],
+                status=500,
+            )
+
     nullable_fields = {
         "registered_business_name",
         "business_description",
@@ -2200,6 +2426,12 @@ def store_details_edit():
         setattr(store, field, value)
     store.opening_time = form_values["opening_time_value"]
     store.closing_time = form_values["closing_time_value"]
+    store.latitude = form_values["latitude_value"]
+    store.longitude = form_values["longitude_value"]
+    if uploaded_store_image_url:
+        store.store_image_url = uploaded_store_image_url
+    elif form_values["remove_store_image"] == "1":
+        store.store_image_url = None
     store.is_open = form_values["is_open"] == "open"
     current_user.store_name = store.store_name
     current_user.store_location = f"{store.city_municipality}, {store.province}"
@@ -2208,6 +2440,7 @@ def store_details_edit():
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
+        _cleanup_store_image(uploaded_store_image_url, owner_id)
         current_app.logger.exception(
             "Store details save failed due to a database constraint | owner_id=%s",
             owner_id,
@@ -2220,11 +2453,30 @@ def store_details_edit():
         )
     except SQLAlchemyError:
         db.session.rollback()
+        _cleanup_store_image(uploaded_store_image_url, owner_id)
         current_app.logger.exception(
             "Store details save failed due to a database error | owner_id=%s",
             owner_id,
         )
         raise
+
+    if (
+        previous_store_image_url
+        and (uploaded_store_image_url or form_values["remove_store_image"] == "1")
+    ):
+        _cleanup_store_image(previous_store_image_url, owner_id)
+
+    if uploaded_store_image_url:
+        flash("Store details and cover photo saved.", "success")
+    elif form_values["remove_store_image"] == "1":
+        flash("Store details saved and cover photo removed.", "success")
+    elif store.store_image_url:
+        flash("Store details saved.", "success")
+    else:
+        flash(
+            "Store details saved, but no cover photo was selected.",
+            "warning",
+        )
 
     return redirect(url_for("owner.store_details"))
 
@@ -6420,6 +6672,73 @@ def _managed_catalog_values(catalog_type, item=None):
     }
 
 
+def _validate_catalog_category_ids(form, owner_id, item=None, catalog_type=None):
+    raw_category_ids = form.getlist("category_ids")
+    category_ids = []
+    errors = []
+    for raw_category_id in raw_category_ids:
+        try:
+            category_id = int(raw_category_id)
+        except ValueError:
+            errors.append("Choose valid categories.")
+            continue
+        if category_id <= 0:
+            errors.append("Choose valid categories.")
+            continue
+        if category_id not in category_ids:
+            category_ids.append(category_id)
+    if not category_ids:
+        errors.append("Select one or more categories.")
+    elif len(category_ids) != len(raw_category_ids):
+        errors.append("Choose valid categories.")
+    else:
+        owned_category_count = db.session.scalar(
+            db.select(func.count(Category.category_id)).where(
+                Category.owner_id == owner_id,
+                Category.category_id.in_(category_ids),
+            )
+        ) or 0
+        if owned_category_count != len(category_ids):
+            errors.append("Choose categories that belong to your store.")
+
+    if item is not None and not errors and catalog_type in {"unit", "classification"}:
+        current_category_ids = {
+            category.category_id
+            for category in item.categories
+            if category.owner_id == owner_id
+        }
+        removed_category_ids = current_category_ids.difference(category_ids)
+        if removed_category_ids:
+            product_catalog_id = (
+                Product.measurement_unit_id
+                if catalog_type == "unit"
+                else Product.classification_id
+            )
+            item_id = (
+                item.unit_id
+                if catalog_type == "unit"
+                else item.classification_id
+            )
+            product_in_removed_category = db.session.scalar(
+                db.select(Product.product_id)
+                .where(
+                    Product.owner_id == owner_id,
+                    Product.category_id.in_(removed_category_ids),
+                    product_catalog_id == item_id,
+                )
+                .limit(1)
+            )
+            if product_in_removed_category is not None:
+                catalog_label = (
+                    "measurement unit" if catalog_type == "unit" else "classification"
+                )
+                errors.append(
+                    f"Cannot remove categories where products still use this {catalog_label}."
+                )
+
+    return category_ids, errors
+
+
 def _validate_managed_catalog_form(catalog_type, owner_id, item=None):
     model, id_attribute, name_attribute, label = _managed_catalog_type(catalog_type)
     form = request.form
@@ -6461,38 +6780,27 @@ def _validate_managed_catalog_form(catalog_type, owner_id, item=None):
             errors.append(
                 "Conversion value must be positive and have no more than 4 decimal places."
             )
+        category_ids, category_errors = _validate_catalog_category_ids(
+            form,
+            owner_id,
+            item=item,
+            catalog_type=catalog_type,
+        )
+        values["category_ids"] = category_ids
+        errors.extend(category_errors)
     else:
         values["description"] = form.get("description", "").strip()
         if len(values["description"]) > 2000:
             errors.append("Description must be 2,000 characters or fewer.")
         if catalog_type == "classification":
-            raw_category_ids = form.getlist("category_ids")
-            category_ids = []
-            for raw_category_id in raw_category_ids:
-                try:
-                    category_id = int(raw_category_id)
-                except ValueError:
-                    errors.append("Choose valid categories.")
-                    continue
-                if category_id <= 0:
-                    errors.append("Choose valid categories.")
-                    continue
-                if category_id not in category_ids:
-                    category_ids.append(category_id)
-            if not category_ids:
-                errors.append("Select one or more categories.")
-            elif len(category_ids) != len(raw_category_ids):
-                errors.append("Choose valid categories.")
-            else:
-                owned_category_count = db.session.scalar(
-                    db.select(func.count(Category.category_id)).where(
-                        Category.owner_id == owner_id,
-                        Category.category_id.in_(category_ids),
-                    )
-                ) or 0
-                if owned_category_count != len(category_ids):
-                    errors.append("Choose categories that belong to your store.")
+            category_ids, category_errors = _validate_catalog_category_ids(
+                form,
+                owner_id,
+                item=item,
+                catalog_type=catalog_type,
+            )
             values["category_ids"] = category_ids
+            errors.extend(category_errors)
         if catalog_type == "category":
             remove_image = form.get("remove_image", "0")
             if remove_image not in {"0", "1"}:
@@ -6556,7 +6864,7 @@ def _save_managed_catalog_item(catalog_type, owner_id, item, values):
 
     selected_category_ids = (
         values.pop("category_ids", [])
-        if catalog_type == "classification"
+        if catalog_type in {"unit", "classification"}
         else None
     )
     field_map = {
@@ -6581,7 +6889,7 @@ def _save_managed_catalog_item(catalog_type, owner_id, item, values):
     }
     for form_field, model_field in field_map[catalog_type].items():
         setattr(item, model_field, values[form_field])
-    if catalog_type == "classification":
+    if catalog_type in {"unit", "classification"}:
         other_owner_categories = [
             category for category in item.categories
             if category.owner_id != owner_id
@@ -6654,10 +6962,9 @@ def _render_categories_page(
         ).all()
     )
     measurement_units = db.session.scalars(
-        db.select(MeasurementUnit).order_by(
-            MeasurementUnit.status,
-            MeasurementUnit.unit_name,
-        )
+        db.select(MeasurementUnit)
+        .options(selectinload(MeasurementUnit.categories))
+        .order_by(MeasurementUnit.status, MeasurementUnit.unit_name)
     ).all()
     classifications = db.session.scalars(
         db.select(Classification).order_by(
@@ -6680,11 +6987,19 @@ def _render_categories_page(
         "owner.categories",
         q=category_search or None,
     )
-    classification_category_options = db.session.scalars(
+    catalog_category_options = db.session.scalars(
         db.select(Category)
         .where(Category.owner_id == owner_id)
         .order_by(Category.category_name)
     ).all()
+    measurement_unit_category_names = {
+        unit.unit_id: [
+            category.category_name
+            for category in unit.categories
+            if category.owner_id == owner_id
+        ]
+        for unit in measurement_units
+    }
     catalog_dialogs = {}
     for catalog_type in MANAGED_CATALOG_TYPES:
         item = modal_item if modal_catalog_type == catalog_type else None
@@ -6715,7 +7030,7 @@ def _render_categories_page(
                     Product.product_status == "active",
                 )
             ) or 0
-        if catalog_type == "classification":
+        if catalog_type in {"unit", "classification"}:
             if modal_catalog_type == catalog_type and form_values is not None:
                 selected_category_ids = form_values.getlist("category_ids")
             else:
@@ -6726,7 +7041,7 @@ def _render_categories_page(
                 ] if item is not None else []
             selected_category_names = [
                 category.category_name
-                for category in classification_category_options
+                for category in catalog_category_options
                 if str(category.category_id) in selected_category_ids
             ]
         else:
@@ -6761,9 +7076,10 @@ def _render_categories_page(
             active_category_count=active_category_count,
             category_listing_counts=category_listing_counts,
             measurement_units=measurement_units,
+            measurement_unit_category_names=measurement_unit_category_names,
             classifications=classifications,
             classification_listing_counts=classification_listing_counts,
-            classification_category_options=classification_category_options,
+            catalog_category_options=catalog_category_options,
             category_dialog=catalog_dialogs["category"],
             unit_dialog=catalog_dialogs["unit"],
             classification_dialog=catalog_dialogs["classification"],

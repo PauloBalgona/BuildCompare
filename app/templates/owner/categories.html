@@ -57,6 +57,9 @@
     {% set modal_form_errors = unit_dialog["errors"] %}
     {% set modal_form_values = unit_dialog["values"] %}
     {% set modal_form_action = unit_dialog["action"] %}
+    {% set modal_category_options = catalog_category_options %}
+    {% set modal_selected_category_ids = unit_dialog["selected_category_ids"] %}
+    {% set modal_selected_category_names = unit_dialog["selected_category_names"] %}
     {% include "owner/_catalog_compact_form.html" %}
   </dialog>
 
@@ -73,6 +76,7 @@
     {% set modal_form_errors = classification_dialog["errors"] %}
     {% set modal_form_values = classification_dialog["values"] %}
     {% set modal_form_action = classification_dialog["action"] %}
+    {% set modal_category_options = catalog_category_options %}
     {% set modal_selected_category_ids = classification_dialog["selected_category_ids"] %}
     {% set modal_selected_category_names = classification_dialog["selected_category_names"] %}
     {% include "owner/_catalog_compact_form.html" %}
@@ -176,7 +180,12 @@
         <div class="owner-category-value-list">
           {% for unit in measurement_units %}
             <div class="owner-category-value-row">
-              <strong>{{ unit.unit_name }}</strong>
+              <div>
+                <strong>{{ unit.unit_name }}</strong>
+                <small class="owner-unit-category-labels">
+                  {{ measurement_unit_category_names.get(unit.unit_id, [])|join(', ') or "No categories assigned" }}
+                </small>
+              </div>
               <span>{{ unit.abbreviation }}</span>
               {% if unit.status == "inactive" %}
                 <small class="owner-category-status is-inactive">Inactive</small>

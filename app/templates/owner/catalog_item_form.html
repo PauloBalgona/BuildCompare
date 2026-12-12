@@ -23,9 +23,9 @@
         <h1>{{ "Edit" if item else "Add" }} {{ catalog_label }}</h1>
         <p class="owner-page-description">
           {% if catalog_type == "unit" %}
-            This measurement unit is shared across stores.
+            This unit is shared across stores, with category availability set per store.
           {% else %}
-            This classification is shared across stores.
+            This classification is shared across stores, with category availability set per store.
           {% endif %}
         </p>
       </div>

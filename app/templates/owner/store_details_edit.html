@@ -6,6 +6,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner/owner_store_details.css') }}" />
 {% endblock %}
 
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/owner/store_details_location.js', v='store-image-preview-2') }}" defer></script>
+{% endblock %}
+
 {% block content %}
 <div class="owner-store-details-page owner-store-edit-page">
   <header class="owner-store-details-heading">
@@ -34,7 +38,7 @@
     </section>
   {% endif %}
 
-  <form id="ownerStoreDetailsForm" class="owner-store-edit-form" method="post" action="{{ url_for('owner.store_details_edit') }}">
+  <form id="ownerStoreDetailsForm" class="owner-store-edit-form" method="post" enctype="multipart/form-data" action="{{ url_for('owner.store_details_edit') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
     <section class="owner-store-edit-card owner-store-business-card" id="business-information" aria-labelledby="ownerStoreIdentityTitle">
@@ -45,6 +49,29 @@
         </div>
       </div>
       <div class="owner-store-form-grid">
+        <div class="owner-store-form-field owner-store-form-field-wide owner-store-image-field">
+          <span>Store cover photo</span>
+          <p class="owner-store-location-help">Upload a clear photo of your store. JPG or PNG, up to 5 MB.</p>
+          {% if form_values.store_image_url %}
+            <div class="owner-store-image-current">
+              <img
+                src="{{ form_values.store_image_url|product_image_src }}"
+                alt="Current photo of {{ form_values.store_name }}"
+                loading="lazy"
+              />
+              <label>
+                <input type="checkbox" name="remove_store_image" value="1" {{ "checked" if form_values.remove_store_image == "1" else "" }} />
+                Remove current photo
+              </label>
+            </div>
+          {% endif %}
+          <input id="ownerStoreImageUpload" type="file" name="store_image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" />
+          <div class="owner-store-image-current owner-store-image-selected" data-store-image-selected hidden>
+            <img data-store-image-preview alt="Selected store photo preview" />
+            <span data-store-image-name></span>
+          </div>
+          <small>Changing the photo replaces the current one.</small>
+        </div>
         <label class="owner-store-form-field">
           <span>Store name</span>
           <input name="store_name" value="{{ form_values.store_name }}" maxlength="150" autocomplete="organization" placeholder="e.g. Juan Dela Cruz Hardware" required />
@@ -85,6 +112,24 @@
           <span>Barangay</span>
           <input name="barangay" value="{{ form_values.barangay }}" maxlength="100" autocomplete="address-level3" placeholder="Barangay or district" />
         </label>
+        <div class="owner-store-form-field owner-store-form-field-wide">
+          <span>Store map coordinates</span>
+          <p class="owner-store-location-help">Set your store pin so customers can find nearby hardware stores. Use this while you are at the store.</p>
+          <div class="owner-store-form-grid">
+            <label class="owner-store-form-field">
+              <span>Latitude</span>
+              <input type="number" name="latitude" value="{{ form_values.latitude }}" min="-90" max="90" step="any" inputmode="decimal" placeholder="e.g. 14.5995" />
+            </label>
+            <label class="owner-store-form-field">
+              <span>Longitude</span>
+              <input type="number" name="longitude" value="{{ form_values.longitude }}" min="-180" max="180" step="any" inputmode="decimal" placeholder="e.g. 120.9842" />
+            </label>
+            <div class="owner-store-form-field-wide">
+              <button class="owner-store-cancel-button" type="button" data-store-location-button>Use current location</button>
+              <p class="owner-store-location-status" role="status" aria-live="polite" data-store-location-status hidden></p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 

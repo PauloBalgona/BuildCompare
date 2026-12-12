@@ -78,17 +78,20 @@
         placeholder="Briefly describe this classification"
       >{{ modal_form_values.get('description', '') }}</textarea>
     </label>
+  {% endif %}
+
+  {% if modal_catalog_type in ["unit", "classification"] %}
     <div class="owner-category-picker-field">
-      <span>Select categories</span>
+      <span>{{ "Applicable categories" if modal_catalog_type == "unit" else "Select categories" }}</span>
       <details class="owner-category-picker">
         <summary>
-          <span id="classificationCategorySelectionLabel">
+          <span id="{{ modal_catalog_type }}CategorySelectionLabel">
             {{ modal_selected_category_names|join(', ') if modal_selected_category_names else "Select categories" }}
           </span>
           <i data-lucide="chevron-down"></i>
         </summary>
         <div class="owner-category-picker-options" role="group" aria-label="Select categories">
-          {% for category in classification_category_options %}
+          {% for category in modal_category_options %}
             <label>
               <input
                 type="checkbox"
@@ -103,7 +106,9 @@
           {% endfor %}
         </div>
       </details>
-      <small>Select one or more categories</small>
+      <small>
+        {{ "Choose one or more categories where this unit can be used." if modal_catalog_type == "unit" else "Select one or more categories. Reopen the list to add another." }}
+      </small>
     </div>
   {% endif %}
 

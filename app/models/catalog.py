@@ -19,6 +19,23 @@ classification_categories = db.Table(
     ),
 )
 
+measurement_unit_categories = db.Table(
+    "measurement_unit_categories",
+    db.Column(
+        "unit_id",
+        db.Integer,
+        db.ForeignKey("measurement_units.unit_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    db.Column(
+        "category_id",
+        db.Integer,
+        db.ForeignKey("categories.category_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    db.Index("ix_measurement_unit_categories_category_id", "category_id"),
+)
+
 
 class MeasurementUnit(db.Model):
     __tablename__ = "measurement_units"
@@ -53,6 +70,11 @@ class MeasurementUnit(db.Model):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+    categories = db.relationship(
+        "Category",
+        secondary=measurement_unit_categories,
+        backref="measurement_units",
     )
 
 

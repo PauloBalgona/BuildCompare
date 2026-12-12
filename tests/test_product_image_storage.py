@@ -10,6 +10,7 @@ from app.services import product_image_storage
 from app.services.product_image_storage import (
     ProductImageStorageError,
     delete_product_image,
+    download_product_image,
     public_product_image_url,
     upload_product_image,
 )
@@ -108,6 +109,60 @@ def test_delete_removes_supabase_object_by_storage_path(app, monkeypatch):
         "prefixes": ["products/abc123.jpg"]
     }
     assert headers["authorization"] == "Bearer server-only-test-key"
+
+
+def test_download_reads_private_bucket_with_service_role(app, monkeypatch):
+    _configure_storage(app)
+    captured = {}
+
+    class ImageResponse(_StorageResponse):
+        def read(self):
+            return b"private image bytes"
+
+    def fake_urlopen(request, timeout):
+        captured["request"] = request
+        captured["timeout"] = timeout
+        return ImageResponse()
+
+    monkeypatch.setattr(product_image_storage, "urlopen", fake_urlopen)
+
+    with app.app_context():
+        image_bytes, content_type = download_product_image(
+            "supabase:products/test-image.png"
+        )
+
+    storage_request = captured["request"]
+    headers = {
+        name.lower(): value
+        for name, value in storage_request.header_items()
+    }
+    assert storage_request.method == "GET"
+    assert storage_request.full_url == (
+        "https://project-ref.supabase.co/storage/v1/object/"
+        "product-images/products/test-image.png"
+    )
+    assert headers["apikey"] == "server-only-test-key"
+    assert headers["authorization"] == "Bearer server-only-test-key"
+    assert image_bytes == b"private image bytes"
+    assert content_type == "image/png"
+    assert captured["timeout"] == 3
+
+
+def test_private_bucket_product_image_route_returns_image(app, client, monkeypatch):
+    _configure_storage(app)
+
+    def fake_urlopen(request, timeout):
+        return _StorageResponse()
+
+    monkeypatch.setattr(product_image_storage, "urlopen", fake_urlopen)
+
+    response = client.get("/product-images/products/test-image.png")
+
+    assert response.status_code == 200
+    assert response.data == b"{}"
+    assert response.mimetype == "image/png"
+    assert response.headers["Cache-Control"] == "public, max-age=3600"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
 
 
 def test_upload_surfaces_supabase_http_failures(app, monkeypatch):

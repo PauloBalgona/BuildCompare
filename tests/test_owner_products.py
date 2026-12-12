@@ -7,6 +7,7 @@ from flask import render_template
 from PIL import Image
 
 from app.extensions import db
+from app.models.catalog import Classification, MeasurementUnit
 from app.models.category import Category
 from app.models.product import Product
 from app.models.user import AccountStatus, User, UserRole
@@ -264,10 +265,189 @@ def test_product_form_submits_image_controls_from_preview_column(app, client):
         assert response.status_code == 200
         form_start = response.data.index(b'<form id="ownerProductForm"')
         form_end = response.data.index(b"</form>", form_start)
+        assert (
+            response.data[form_start:form_end].count(b"data-searchable-select")
+            == 3
+        )
+        for field in (
+            b'name="category_id"',
+            b'name="classification_id"',
+            b'name="measurement_unit_id"',
+        ):
+            assert field in response.data[form_start:form_end]
         for control_id in (b'id="productImageInput"', b'id="removeProductImage"'):
             control_position = response.data.index(control_id)
             assert form_start < control_position < form_end
         assert b'form="ownerProductForm"' not in response.data
+
+
+def test_product_form_scopes_classifications_and_units_to_selected_category(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("category-scoped-product-owner@example.com")
+        cement = Category(owner_id=owner.id, category_name="Cement")
+        steel = Category(owner_id=owner.id, category_name="Steel")
+        unconfigured = Category(owner_id=owner.id, category_name="Unconfigured")
+        cement_classification = Classification(
+            classification_name="Cement grades",
+        )
+        steel_classification = Classification(
+            classification_name="Steel profiles",
+        )
+        cement_classification.categories.append(cement)
+        steel_classification.categories.append(steel)
+        cement_unit = MeasurementUnit(
+            unit_name="Cement bag",
+            abbreviation="bag",
+            measurement_type="mass",
+        )
+        steel_unit = MeasurementUnit(
+            unit_name="Steel length",
+            abbreviation="m",
+            measurement_type="length",
+        )
+        cement_unit.categories.append(cement)
+        steel_unit.categories.append(steel)
+        db.session.add_all(
+            [
+                cement,
+                steel,
+                unconfigured,
+                cement_classification,
+                steel_classification,
+                cement_unit,
+                steel_unit,
+            ]
+        )
+        db.session.commit()
+        owner_id = owner.id
+        cement_id = cement.category_id
+        steel_id = steel.category_id
+        unconfigured_id = unconfigured.category_id
+        cement_classification_id = cement_classification.classification_id
+        steel_classification_id = steel_classification.classification_id
+        cement_unit_id = cement_unit.unit_id
+        steel_unit_id = steel_unit.unit_id
+
+    _login_as(client, owner_id)
+    form_response = client.get("/owner/products/new")
+    assert form_response.status_code == 200
+    normalized_form = b" ".join(form_response.data.split())
+    assert (
+        f'value="{cement_classification_id}" data-category-ids="{cement_id}"'.encode()
+        in normalized_form
+    )
+    assert (
+        f'value="{steel_classification_id}" data-category-ids="{steel_id}"'.encode()
+        in normalized_form
+    )
+    assert (
+        f'value="{cement_unit_id}" data-abbreviation="bag" data-category-ids="{cement_id}"'.encode()
+        in normalized_form
+    )
+    assert (
+        f'value="{steel_unit_id}" data-abbreviation="m" data-category-ids="{steel_id}"'.encode()
+        in normalized_form
+    )
+    assert b"data-required-indicator" in form_response.data
+
+    token = csrf_token_for(client)
+    invalid_response = client.post(
+        "/owner/products/new",
+        data={
+            "csrf_token": token,
+            "sku": "STEEL-CEMENT-MISMATCH",
+            "product_name": "Mismatched catalog choices",
+            "brand": "",
+            "category_id": str(cement_id),
+            "classification_id": str(steel_classification_id),
+            "specification": "40 kg",
+            "measurement_unit_id": str(steel_unit_id),
+            "description": "",
+            "retail_price": "285.00",
+            "stock_quantity": "12",
+            "low_stock_threshold": "5",
+            "product_status": "active",
+        },
+    )
+    assert invalid_response.status_code == 400
+    assert b"classification assigned to the selected category" in invalid_response.data
+    assert b"measurement unit assigned to the selected category" in invalid_response.data
+
+    missing_unit_response = client.post(
+        "/owner/products/new",
+        data={
+            "csrf_token": token,
+            "sku": "CEMENT-BAG-MISSING",
+            "product_name": "Missing required unit",
+            "brand": "",
+            "category_id": str(cement_id),
+            "classification_id": "",
+            "specification": "40 kg",
+            "measurement_unit_id": "",
+            "description": "",
+            "retail_price": "285.00",
+            "stock_quantity": "12",
+            "low_stock_threshold": "5",
+            "product_status": "active",
+        },
+    )
+    assert missing_unit_response.status_code == 400
+    assert b"measurement unit assigned to the selected category" in missing_unit_response.data
+
+    unconfigured_category_response = client.post(
+        "/owner/products/new",
+        data={
+            "csrf_token": token,
+            "sku": "UNCONFIGURED-CATEGORY",
+            "product_name": "Product without configured unit",
+            "brand": "",
+            "category_id": str(unconfigured_id),
+            "classification_id": "",
+            "specification": "Standard",
+            "measurement_unit_id": "",
+            "description": "",
+            "retail_price": "10.00",
+            "stock_quantity": "1",
+            "low_stock_threshold": "0",
+            "product_status": "active",
+        },
+    )
+    assert unconfigured_category_response.status_code == 302
+
+    valid_response = client.post(
+        "/owner/products/new",
+        data={
+            "csrf_token": token,
+            "sku": "CEMENT-BAG-001",
+            "product_name": "Portland Cement",
+            "brand": "",
+            "category_id": str(cement_id),
+            "classification_id": str(cement_classification_id),
+            "specification": "40 kg",
+            "measurement_unit_id": str(cement_unit_id),
+            "description": "",
+            "retail_price": "285.00",
+            "stock_quantity": "12",
+            "low_stock_threshold": "5",
+            "product_status": "active",
+        },
+    )
+    assert valid_response.status_code == 302
+    with app.app_context():
+        product = db.session.scalar(
+            db.select(Product).where(
+                Product.owner_id == owner_id,
+                Product.sku == "CEMENT-BAG-001",
+            )
+        )
+        assert product is not None
+        assert product.category_id == cement_id
+        assert product.classification_id == cement_classification_id
+        assert product.measurement_unit_id == cement_unit_id
 
 
 def test_product_create_generates_optional_sku_and_saves_valid_image(
@@ -330,10 +510,7 @@ def test_product_create_generates_optional_sku_and_saves_valid_image(
     )
     list_response = client.get("/owner/products")
     assert list_response.status_code == 200
-    assert (
-        b"https://example.supabase.co/storage/v1/object/public/"
-        b"product-images/products/generated.png"
-    ) in list_response.data
+    assert b'src="/product-images/products/generated.png"' in list_response.data
 
 
 def test_missing_legacy_product_image_serves_fallback(app, client, caplog):
@@ -357,13 +534,17 @@ def test_marketplace_builds_static_urls_for_relative_uploaded_images(app):
                     id=1,
                     name="Cement",
                     image_url="uploads/categories/cement.png",
+                    icon="bi-grid",
+                    count_label="1 product · 1 store",
                 )
             ],
             popular_materials=[
                 SimpleNamespace(
+                    product_id=1,
                     name="Portland cement",
                     image_url="supabase:products/cement.png",
                     category_name="Cement",
+                    category_key="cement",
                     spec_label="40 kg",
                     price_label="",
                     stores_label="",
@@ -371,13 +552,19 @@ def test_marketplace_builds_static_urls_for_relative_uploaded_images(app):
             ],
             featured_stores=[],
             customer_dashboard=False,
+            marketplace_endpoint="main.landing",
+            search_term="",
+            selected_category="",
+            selected_category_name="",
+            selected_store_id=None,
+            selected_store_name="",
+            product_page=1,
+            product_page_count=1,
+            total_product_count=1,
         )
 
     assert 'src="/static/uploads/categories/cement.png"' in html
-    assert (
-        'src="https://example.supabase.co/storage/v1/object/public/'
-        'product-images/products/cement.png"'
-    ) in html
+    assert 'src="/product-images/products/cement.png"' in html
 
 
 def test_product_create_rejects_invalid_image(app, client, csrf_token_for):
@@ -494,10 +681,7 @@ def test_edit_product_form_shows_image_actions_and_local_update_time(
     assert response.status_code == 200
     assert b"Current product photo" in response.data
     assert b"Replace image" in response.data
-    assert (
-        b'src="https://example.supabase.co/storage/v1/object/public/'
-        b'product-images/products/portland.png"'
-    ) in response.data
+    assert b'src="/product-images/products/portland.png"' in response.data
     assert b"product-placeholder.svg" in response.data
     assert b"Last updated 28 Nov 2026, 10:14 AM" in response.data
 
@@ -622,6 +806,108 @@ def test_product_create_rejects_duplicate_sku_and_fractional_cents(
     price_response = client.post("/owner/products/new", data=form_data)
     assert price_response.status_code == 400
     assert b"at most 2 decimal places" in price_response.data
+
+
+def test_product_create_rejects_duplicate_catalog_identity(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("duplicate-product-owner@example.com")
+        product = _create_product(
+            owner.id,
+            "CEM-IDENTITY-1",
+            "Portland Cement",
+        )
+        product.brand = "Republic"
+        product.specification = "40 kg"
+        db.session.commit()
+        owner_id = owner.id
+
+    token = csrf_token_for(client)
+    _login_as(client, owner_id)
+    response = client.post(
+        "/owner/products/new",
+        data={
+            "csrf_token": token,
+            "sku": "CEM-IDENTITY-2",
+            "product_name": "  PORTLAND CEMENT ",
+            "brand": " republic ",
+            "category_id": "",
+            "classification_id": "",
+            "specification": "40 KG",
+            "measurement_unit_id": "",
+            "description": "Different description does not make a new item.",
+            "retail_price": "300.00",
+            "stock_quantity": "20",
+            "low_stock_threshold": "5",
+            "product_status": "active",
+        },
+    )
+
+    assert response.status_code == 400
+    assert b"same name, brand, specification, category" in response.data
+    with app.app_context():
+        assert db.session.scalar(
+            db.select(db.func.count(Product.product_id)).where(
+                Product.owner_id == owner_id
+            )
+        ) == 1
+
+
+def test_product_edit_allows_own_identity_and_rejects_another_duplicate(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("duplicate-product-edit-owner@example.com")
+        existing = _create_product(
+            owner.id,
+            "CEM-IDENTITY-3",
+            "Portland Cement",
+        )
+        existing.brand = "Republic"
+        existing.specification = "40 kg"
+        duplicate = _create_product(
+            owner.id,
+            "CEM-IDENTITY-4",
+            "Masonry Cement",
+        )
+        duplicate.brand = "Republic"
+        duplicate.specification = "50 kg"
+        db.session.commit()
+        owner_id = owner.id
+        existing_id = existing.product_id
+        duplicate_id = duplicate.product_id
+
+    token = csrf_token_for(client)
+    _login_as(client, owner_id)
+    unchanged_response = client.post(
+        f"/owner/products/{existing_id}/edit",
+        data=_product_update_data(
+            token,
+            sku="CEM-IDENTITY-3",
+            product_name="Portland Cement",
+            brand="Republic",
+            specification="40 kg",
+        ),
+    )
+    assert unchanged_response.status_code == 302
+
+    duplicate_response = client.post(
+        f"/owner/products/{duplicate_id}/edit",
+        data=_product_update_data(
+            token,
+            sku="CEM-IDENTITY-4",
+            product_name="PORTLAND CEMENT",
+            brand="republic",
+            specification="40 KG",
+        ),
+    )
+    assert duplicate_response.status_code == 400
+    assert b"same name, brand, specification, category" in duplicate_response.data
 
 
 def test_product_update_and_deactivate_preserve_owner_scope(

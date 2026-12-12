@@ -1,0 +1,99 @@
+{% macro category_card(cat, search_term="", selected_store_id=None) %}
+  <a
+    class="bc-marketplace-category-link"
+    data-marketplace-category-card="{{ cat.id }}"
+    href="{{ url_for(
+      'main.all_materials',
+      category=cat.id,
+      q=search_term or none,
+      store=selected_store_id or none
+    ) }}"
+  >
+    <div class="card h-100 text-center border-light-subtle shadow-sm bc-hover-card p-3">
+      {% if cat.image_url %}
+        <img src="{{ cat.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ cat.name }}" class="bc-category-image" loading="lazy" decoding="async">
+      {% else %}
+        <div class="bc-cat-icon mx-auto mb-3">
+          <i class="bi {{ cat.icon | default('bi-grid') }} fs-4"></i>
+        </div>
+      {% endif %}
+      <h6 class="fw-bold small mb-1">{{ cat.name }}</h6>
+      <span class="text-muted bc-xs">{{ cat.count_label | default('') }}</span>
+    </div>
+  </a>
+{% endmacro %}
+
+{% macro product_card(item) %}
+  <div
+    class="card h-100 border-light-subtle shadow-sm bc-hover-card p-3 bc-marketplace-product-card"
+    data-marketplace-product="{{ item.product_id }}"
+    data-marketplace-category="{{ item.category_key }}"
+  >
+    <div class="bc-img-placeholder rounded-2 mb-3 d-flex flex-column align-items-center justify-content-center">
+      {% if item.image_url %}
+        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" class="img-fluid rounded-2">
+      {% else %}
+        <i class="bi bi-image fs-2 text-secondary opacity-50"></i>
+        <span class="bc-xs text-secondary opacity-75 mt-1">No Image</span>
+      {% endif %}
+    </div>
+
+    <span class="badge bc-badge-soft align-self-start mb-2 bc-marketplace-product-category">{{ item.category_name }}</span>
+    <h6 class="fw-bold mb-0">{{ item.name }}</h6>
+    <small class="text-muted mb-3">{{ item.spec_label }}</small>
+
+    <div class="mt-auto">
+      <div class="fw-bold fs-6">{{ item.price_label }}</div>
+      <small class="text-muted d-block mb-3">{{ item.stores_label }}</small>
+      <a
+        class="btn bc-btn-orange btn-sm w-100 fw-semibold"
+        href="{{ url_for(
+          'main.compare_prices',
+          q=item.name,
+          category=item.category_key,
+          _anchor='popular-materials'
+        ) }}"
+      >Compare Prices</a>
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro store_card(store, marketplace_endpoint) %}
+  <div class="card h-100 border-light-subtle shadow-sm bc-hover-card overflow-hidden bc-marketplace-store-card">
+    <div class="bc-store-placeholder d-flex flex-column align-items-center justify-content-center">
+      {% if store.banner_url %}
+        <img src="{{ store.banner_url|product_image_src }}" alt="{{ store.name }}" class="w-100 h-100 object-fit-cover" loading="lazy" decoding="async">
+      {% else %}
+        <i class="bi bi-shop fs-2 text-secondary opacity-50"></i>
+        <span class="bc-xs text-secondary opacity-75 mt-1">No Banner</span>
+      {% endif %}
+    </div>
+    <div class="card-body p-3">
+      <div class="d-flex justify-content-between align-items-start mb-1">
+        <h6 class="fw-bold mb-0">{{ store.name }}</h6>
+        {% if store.is_verified %}
+          <span class="badge bc-badge-soft">Verified</span>
+        {% endif %}
+      </div>
+      <small class="text-muted d-block mb-2">
+        <i class="bi bi-geo-alt me-1"></i>{{ store.location }}
+      </small>
+      <div class="d-grid gap-2">
+        <a
+          class="btn bc-btn-soft-orange btn-sm w-100 fw-semibold"
+          href="{{ url_for(
+            marketplace_endpoint,
+            store=store.id,
+            _anchor='popular-materials'
+          ) }}"
+        >View Store</a>
+        <a
+          class="btn btn-outline-secondary btn-sm w-100 fw-semibold"
+          href="{{ store.directions_url }}"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Get Directions</a>
+      </div>
+    </div>
+  </div>
+{% endmacro %}

@@ -1,0 +1,35 @@
+{% extends "layouts/landingbase.html" %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing/marketplace-listings.css', v='mobile-material-grid-1') }}">
+{% endblock %}
+
+{% block content %}
+  <section class="bc-marketplace-page-hero">
+    <div class="container">
+      <nav aria-label="Breadcrumb" class="bc-marketplace-breadcrumb">
+        <a class="bc-marketplace-back-link" href="{{ url_for(marketplace_endpoint) }}">
+          <i class="bi bi-arrow-left me-1"></i>Marketplace
+        </a>
+        <span class="text-white-50 mx-2">/</span>
+        <span class="text-white-50" aria-current="page">{% block breadcrumb_label %}{% endblock %}</span>
+      </nav>
+      <div class="bc-marketplace-hero-copy">
+        <p class="bc-eyebrow mb-2">BUILD COMPARE MARKETPLACE</p>
+        <h1 class="fw-bold mb-2">{% block page_heading %}{% endblock %}</h1>
+        <p class="bc-marketplace-hero-description mb-0">{% block page_intro %}{% endblock %}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="bc-marketplace-collection">
+    <div class="container">
+      <div class="bc-marketplace-collection-heading">
+        <h2 class="h3 fw-bold mb-1">{% block collection_heading %}{% endblock %}</h2>
+        <p class="text-muted mb-0">{% block collection_intro %}{% endblock %}</p>
+      </div>
+      {% block collection_tools %}{% endblock %}
+      {% block collection_content %}{% endblock %}
+    </div>
+  </section>
+{% endblock %}
