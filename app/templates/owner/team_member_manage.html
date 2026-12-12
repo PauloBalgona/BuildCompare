@@ -46,27 +46,29 @@
     <form method="post" class="owner-team-permissions-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <input type="hidden" name="action" value="save_permissions" />
-      <table class="owner-team-permissions-table">
-        <tbody>
-          {% for permission in permission_rows %}
-            <tr>
-              <th scope="row">{{ permission.label }}<small>{{ permission.description }}</small></th>
-              <td>
-                <label class="owner-team-permission-toggle {{ 'is-disabled' if not permission.enabled else '' }}">
-                  <input
-                    type="checkbox"
-                    name="permission"
-                    value="{{ permission.key }}"
-                    {% if permission.checked %}checked{% endif %}
-                    {% if not permission.enabled %}disabled aria-label="{{ permission.label }} not available to delivery drivers"{% else %}aria-label="Allow {{ member.full_name }} to access {{ permission.label|lower }}"{% endif %}
-                  />
-                  <span aria-hidden="true"></span>
-                </label>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <div class="owner-team-permissions-scroll-wrap">
+        <table class="owner-team-permissions-table">
+          <tbody>
+            {% for permission in permission_rows %}
+              <tr>
+                <th scope="row">{{ permission.label }}<small>{{ permission.description }}</small></th>
+                <td>
+                  <label class="owner-team-permission-toggle {{ 'is-disabled' if not permission.enabled else '' }}">
+                    <input
+                      type="checkbox"
+                      name="permission"
+                      value="{{ permission.key }}"
+                      {% if permission.checked %}checked{% endif %}
+                      {% if not permission.enabled %}disabled aria-label="{{ permission.label }} not available to delivery drivers"{% else %}aria-label="Allow {{ member.full_name }} to access {{ permission.label|lower }}"{% endif %}
+                    />
+                    <span aria-hidden="true"></span>
+                  </label>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
       <div class="owner-team-permissions-actions">
         <a href="{{ url_for('owner.team_access') }}">Cancel</a>
         <button type="submit">Save changes</button>

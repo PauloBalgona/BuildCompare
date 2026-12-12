@@ -141,6 +141,25 @@
   font-size: 8px;
 }
 
+.owner-order-first-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  color: #46536b;
+  font-size: 8px;
+}
+
+.owner-order-first-item img {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border: 1px solid #edf0f5;
+  border-radius: 5px;
+  background: #f7f8fb;
+  object-fit: cover;
+}
+
 .owner-order-total {
   color: #34425e !important;
   font-weight: 650;

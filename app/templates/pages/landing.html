@@ -1,5 +1,5 @@
 {% extends "layouts/landingbase.html" %}
-{% block title %}BuildCompare — Compare Materials. Plan Better. Build Smarter.{% endblock %}
+{% block title %}{% if customer_dashboard %}Customer dashboard — BuildCompare{% else %}BuildCompare — Compare Materials. Plan Better. Build Smarter.{% endif %}{% endblock %}
 
 {% block content %}
 <!-- 1. Hero Section -->
@@ -10,15 +10,25 @@
   <div class="container py-5">
     <div class="row">
       <div class="col-lg-6">
-        <p class="bc-eyebrow mb-2">YOUR CONSTRUCTIONS MARKETPLACE</p>
+        <p class="bc-eyebrow mb-2">{{ "CUSTOMER DASHBOARD" if customer_dashboard else "YOUR CONSTRUCTIONS MARKETPLACE" }}</p>
         <h1 class="display-4 fw-bold lh-sm mb-3">
+          {% if customer_dashboard %}
+          Welcome back, {{ current_user.first_name }}.<br>
+          Compare Materials.<br>
+          <span class="bc-text-orange">Build Smarter.</span>
+          {% else %}
           Compare Materials.<br>
           Plan Better.<br>
           <span class="bc-text-orange">Build Smarter.</span>
+          {% endif %}
         </h1>
         <p class="text-light opacity-75 mb-4">
+          {% if customer_dashboard %}
+          Browse products and compare prices from local hardware stores in one place.
+          {% else %}
           Find and compare construction materials from local hardware stores in San Fernando, Pampanga.<br>
           Save time, save money, build with confidence.
+          {% endif %}
         </p>
 
         <div class="bg-white rounded-3 p-3 shadow-lg text-dark mb-3 bc-hero-search">
@@ -72,7 +82,7 @@
           <div class="bc-carousel-slide" role="listitem">
             <div class="card h-100 text-center border-light-subtle shadow-sm bc-hover-card p-3">
               {% if cat.image_url %}
-                <img src="{{ cat.image_url }}" alt="{{ cat.name }}" class="bc-category-image" loading="lazy" decoding="async">
+                <img src="{{ cat.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ cat.name }}" class="bc-category-image" loading="lazy" decoding="async">
               {% else %}
                 <div class="bc-cat-icon mx-auto mb-3">
                   <i class="bi {{ cat.icon | default('bi-grid') }} fs-4"></i>
@@ -112,7 +122,7 @@
           <div class="card h-100 border-light-subtle shadow-sm bc-hover-card p-3">
             <div class="bc-img-placeholder rounded-2 mb-3 d-flex flex-column align-items-center justify-content-center">
               {% if item.image_url %}
-                <img src="{{ item.image_url }}" alt="{{ item.name }}" class="img-fluid rounded-2">
+                <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" class="img-fluid rounded-2">
               {% else %}
                 <i class="bi bi-image fs-2 text-secondary opacity-50"></i>
                 <span class="bc-xs text-secondary opacity-75 mt-1">No Image</span>

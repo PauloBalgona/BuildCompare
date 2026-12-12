@@ -79,6 +79,20 @@
                 <td class="owner-quotation-request">
                   <strong>{{ quotation.quotation_number }}</strong>
                   <span>{{ quotation.customer_name }}</span>
+                  {% if row.first_item %}
+                    <div class="owner-quotation-first-item">
+                      <img
+                        src="{{ row.first_item.product.image_url|product_image_src if row.first_item.product and row.first_item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                        onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
+                        alt=""
+                        loading="lazy"
+                      />
+                      <span>
+                        {{ row.first_item.product_name }}
+                        {% if row.item_count > 1 %}<small>+{{ row.item_count - 1 }} more</small>{% endif %}
+                      </span>
+                    </div>
+                  {% endif %}
                 </td>
                 <td>
                   {% if quotation.created_at %}

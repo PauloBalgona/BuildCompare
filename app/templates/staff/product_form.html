@@ -32,7 +32,7 @@
     </div>
   {% endif %}
 
-  <div class="owner-product-form-layout">
+  <form id="ownerProductForm" class="owner-product-form-layout" method="post" enctype="multipart/form-data">
     <aside class="owner-product-preview-column">
       <section class="owner-product-image-card">
         {% set original_image_visible = product and product.image_url and form_values.get('remove_image', '0') != '1' %}
@@ -44,7 +44,8 @@
           {% if product and product.image_url %}
             <img
               id="productImagePreview"
-              src="{{ url_for('static', filename=product.image_url) }}"
+              src="{{ product.image_url|product_image_src }}"
+              onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
               alt="Product image preview"
               {% if not original_image_visible %}hidden{% endif %}
             />
@@ -97,7 +98,8 @@
           {% if product and product.image_url %}
             <img
               id="productCardImage"
-              src="{{ url_for('static', filename=product.image_url) }}"
+              src="{{ product.image_url|product_image_src }}"
+              onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
               alt=""
             />
             <i data-lucide="package" hidden></i>
@@ -131,7 +133,7 @@
       </section>
     </aside>
 
-    <form class="owner-product-form" method="post" enctype="multipart/form-data">
+    <div class="owner-product-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="owner-product-section-heading">
         <div>
@@ -340,8 +342,8 @@
           <button type="submit">{{ "Save changes" if product else "Add product" }}</button>
         </div>
       </div>
-    </form>
-  </div>
+    </div>
+  </form>
 </div>
 {% endblock %}
 

@@ -5,6 +5,7 @@ from flask import render_template
 
 from app.extensions import db
 from app.models.commerce import Delivery, Order, OrderItem, Payment
+from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 
@@ -49,7 +50,38 @@ def test_orders_page_shows_owner_orders_and_status_counts(app, client):
         owner = _create_owner("orders-page-owner@example.com")
         other_owner = _create_owner("other-orders-page-owner@example.com")
         created_at = datetime.now(timezone.utc)
-        _create_order(owner.id, "ORD-1001", "Mia Ramos", "to_process", "delivery", created_at)
+        first_order = _create_order(
+            owner.id,
+            "ORD-1001",
+            "Mia Ramos",
+            "to_process",
+            "delivery",
+            created_at,
+        )
+        product = Product(
+            owner_id=owner.id,
+            sku="ORDER-LIST-CEMENT",
+            product_name="List cement",
+            specification="40 kg",
+            retail_price=Decimal("265.00"),
+            stock_quantity=20,
+            low_stock_threshold=5,
+            image_url="https://images.example.test/order-list-cement.png",
+        )
+        db.session.add(product)
+        db.session.flush()
+        db.session.add(
+            OrderItem(
+                order=first_order,
+                product=product,
+                product_name=product.product_name,
+                specification=product.specification,
+                quantity=1,
+                unit="bag",
+                unit_price=Decimal("265.00"),
+                line_total=Decimal("265.00"),
+            )
+        )
         _create_order(
             owner.id,
             "ORD-1002",
@@ -104,6 +136,7 @@ def test_orders_page_shows_owner_orders_and_status_counts(app, client):
     assert b"Completed" in response.data
     assert b"Cancelled" in response.data
     assert b"ORD-1001" in response.data
+    assert b"https://images.example.test/order-list-cement.png" in response.data
     assert b'href="/owner/orders/ORD-1001/view"' in response.data
     assert b"Delivery" in response.data
     assert b"Pickup" in response.data
@@ -196,9 +229,22 @@ def test_delivery_order_view_advances_through_delivery_statuses(
             "to_process",
             "delivery",
         )
+        product = Product(
+            owner_id=owner.id,
+            sku="ORDER-CEMENT",
+            product_name="Portland cement",
+            specification="40 kg · Type 1",
+            retail_price=Decimal("265.00"),
+            stock_quantity=20,
+            low_stock_threshold=5,
+            image_url="https://images.example.test/order-cement.png",
+        )
+        db.session.add(product)
+        db.session.flush()
         db.session.add(
             OrderItem(
                 order=order,
+                product=product,
                 product_name="Portland cement",
                 specification="40 kg · Type 1",
                 quantity=10,
@@ -238,6 +284,7 @@ def test_delivery_order_view_advances_through_delivery_statuses(
     assert page_response.status_code == 200
     assert b"Order progress" in page_response.data
     assert b"Portland cement" in page_response.data
+    assert b"https://images.example.test/order-cement.png" in page_response.data
     assert b"Delivery" in page_response.data
     assert b"Start processing" in page_response.data
     assert client.get(f"/owner/orders/{foreign_order_id}/view").status_code == 404

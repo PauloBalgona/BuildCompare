@@ -1,5 +1,5 @@
     const initializeProductForm = () => {
-      const form = document.querySelector('.owner-product-form');
+      const form = document.getElementById('ownerProductForm');
       const imageInput = document.getElementById('productImageInput');
       const imagePreview = document.getElementById('productImagePreview');
       const cardImage = document.getElementById('productCardImage');

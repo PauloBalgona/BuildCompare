@@ -112,7 +112,25 @@
           <tbody>
             {% for category in categories %}
               <tr>
-                <td><strong>{{ category.category_name }}</strong></td>
+                <td>
+                  <span class="owner-category-name">
+                  {% if category.image_url %}
+                    <img
+                      src="{{ url_for('static', filename=category.image_url) }}"
+                      onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
+                      alt=""
+                      loading="lazy"
+                    />
+                  {% else %}
+                    <img
+                      src="{{ url_for('static', filename='images/product-placeholder.svg') }}"
+                      alt=""
+                      loading="lazy"
+                    />
+                  {% endif %}
+                    <strong>{{ category.category_name }}</strong>
+                  </span>
+                </td>
                 <td>{{ "{:,}".format(category_listing_counts.get(category.category_id, 0)) }}</td>
                 <td>
                   <span class="owner-category-status is-{{ category.status }}">

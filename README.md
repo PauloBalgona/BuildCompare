@@ -97,6 +97,20 @@ gunicorn --worker-class gthread --workers 1 --threads 100 wsgi:app
 5. To scale to multiple instances later, add a shared Redis/Valkey service and
    set `SOCKETIO_MESSAGE_QUEUE` (or `REDIS_URL`) to its private connection URL.
    Multi-instance Socket.IO also needs load-balancer sticky sessions.
+6. Product images use Supabase Storage. Create a public bucket named
+   `product-images`, then set these variables in the Render service environment:
+
+   ```text
+   SUPABASE_URL=https://<project-ref>.supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=<server-side service_role key>
+   SUPABASE_STORAGE_BUCKET=product-images
+   SUPABASE_STORAGE_TIMEOUT_SECONDS=15
+   ```
+
+   Keep the service role key server-side; never expose it to browser code.
+   Existing product rows and legacy local image paths are preserved. Old local
+   image files are not migrated automatically; re-upload or restore any that are
+   no longer available.
 
 The threading server needs `simple-websocket`, which is included in
 `requirements.txt`. Without Redis/Valkey, notifications are local to one server

@@ -1,14 +1,18 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from io import BytesIO
+from types import SimpleNamespace
 
+from flask import render_template
 from PIL import Image
 
 from app.extensions import db
 from app.models.category import Category
 from app.models.product import Product
 from app.models.user import AccountStatus, User, UserRole
+from app.routes import owner as owner_routes
 from app.routes.owner import _product_search_filter
+from app.services.product_image_storage import ProductImageStorageError
 
 
 def _create_owner(email):
@@ -76,12 +80,15 @@ def test_products_page_is_owner_scoped_searchable_and_paginated(app, client):
         db.session.add(category)
         db.session.flush()
         for index in range(9):
-            _create_product(
+            product = _create_product(
                 owner.id,
                 f"CEM-{index:02d}",
                 f"Portland cement {index}",
                 category.category_id,
             )
+            if index == 8:
+                product.image_url = "https://images.example.test/cement.png"
+        category.image_url = "uploads/categories/cement.png"
         _create_product(other_owner.id, "SECRET-1", "Private cement")
         owner_id = owner.id
         category_id = category.category_id
@@ -96,6 +103,8 @@ def test_products_page_is_owner_scoped_searchable_and_paginated(app, client):
     assert b'href="/owner/products" class="owner-nav-item is-active"' in response.data
     assert b"All products <span>9</span>" in response.data
     assert b"Portland cement 8" in response.data
+    assert b"https://images.example.test/cement.png" in response.data
+    assert b"/static/uploads/categories/cement.png" in response.data
     assert b"Portland cement 0" not in response.data
     assert b"Private cement" not in response.data
     assert b"Showing 1\xe2\x80\x937 of 9 products" in response.data
@@ -151,6 +160,8 @@ def test_product_catalog_has_product_specific_delete_confirmation(app, client):
     assert b'data-product-name="Portland cement"' in response.data
     assert b'data-brand="Republic"' in response.data
     assert b'data-sku="CEM-DELETE"' in response.data
+    assert b'data-image="/static/uploads/products/portland-cement.png"' in response.data
+    assert b"product-placeholder.svg" in response.data
     assert b"return confirm(" not in response.data
 
 
@@ -236,17 +247,44 @@ def test_product_create_saves_validated_catalog_data(app, client, csrf_token_for
         assert product.retail_price == Decimal("285.00")
 
 
+def test_product_form_submits_image_controls_from_preview_column(app, client):
+    with app.app_context():
+        owner = _create_owner("product-image-form-owner@example.com")
+        product = _create_product(owner.id, "IMG-001", "Image test product")
+        db.session.flush()
+        owner_id = owner.id
+        product_id = product.product_id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    create_response = client.get("/owner/products/new")
+    edit_response = client.get(f"/owner/products/{product_id}/edit")
+
+    for response in (create_response, edit_response):
+        assert response.status_code == 200
+        form_start = response.data.index(b'<form id="ownerProductForm"')
+        form_end = response.data.index(b"</form>", form_start)
+        for control_id in (b'id="productImageInput"', b'id="removeProductImage"'):
+            control_position = response.data.index(control_id)
+            assert form_start < control_position < form_end
+        assert b'form="ownerProductForm"' not in response.data
+
+
 def test_product_create_generates_optional_sku_and_saves_valid_image(
     app,
     client,
     csrf_token_for,
-    tmp_path,
+    monkeypatch,
 ):
     with app.app_context():
         owner = _create_owner("generated-sku-owner@example.com")
         db.session.commit()
         owner_id = owner.id
-        app.config["PRODUCT_UPLOAD_FOLDER"] = str(tmp_path)
+    monkeypatch.setattr(
+        owner_routes,
+        "_save_product_image",
+        lambda image: "supabase:products/generated.png",
+    )
 
     image = BytesIO()
     Image.new("RGB", (4, 4), color="blue").save(image, format="PNG")
@@ -284,11 +322,62 @@ def test_product_create_generates_optional_sku_and_saves_valid_image(
         )
         assert product is not None
         assert product.sku.startswith(f"BC-{owner_id}-")
-        assert product.image_url.startswith("uploads/products/")
+        assert product.image_url == "supabase:products/generated.png"
         assert product.low_stock_threshold == 10
-        image_url = product.image_url
-    saved_image = tmp_path / image_url.rsplit("/", 1)[1]
-    assert saved_image.is_file()
+    app.config.update(
+        SUPABASE_URL="https://example.supabase.co",
+        SUPABASE_STORAGE_BUCKET="product-images",
+    )
+    list_response = client.get("/owner/products")
+    assert list_response.status_code == 200
+    assert (
+        b"https://example.supabase.co/storage/v1/object/public/"
+        b"product-images/products/generated.png"
+    ) in list_response.data
+
+
+def test_missing_legacy_product_image_serves_fallback(app, client, caplog):
+    response = client.get("/static/uploads/products/missing.png")
+
+    assert response.status_code == 200
+    assert response.mimetype == "image/svg+xml"
+    assert b"Product image unavailable" in response.data
+    assert "Legacy product image missing" in caplog.text
+    assert client.get("/static/images/bc-logo.png").status_code == 200
+
+
+def test_marketplace_builds_static_urls_for_relative_uploaded_images(app):
+    app.config["SUPABASE_URL"] = "https://example.supabase.co"
+    app.config["SUPABASE_STORAGE_BUCKET"] = "product-images"
+    with app.test_request_context("/"):
+        html = render_template(
+            "pages/landing.html",
+            categories=[
+                SimpleNamespace(
+                    id=1,
+                    name="Cement",
+                    image_url="uploads/categories/cement.png",
+                )
+            ],
+            popular_materials=[
+                SimpleNamespace(
+                    name="Portland cement",
+                    image_url="supabase:products/cement.png",
+                    category_name="Cement",
+                    spec_label="40 kg",
+                    price_label="",
+                    stores_label="",
+                )
+            ],
+            featured_stores=[],
+            customer_dashboard=False,
+        )
+
+    assert 'src="/static/uploads/categories/cement.png"' in html
+    assert (
+        'src="https://example.supabase.co/storage/v1/object/public/'
+        'product-images/products/cement.png"'
+    ) in html
 
 
 def test_product_create_rejects_invalid_image(app, client, csrf_token_for):
@@ -331,6 +420,59 @@ def test_product_create_rejects_invalid_image(app, client, csrf_token_for):
         ) is None
 
 
+def test_product_create_reports_supabase_upload_failure(
+    app,
+    client,
+    csrf_token_for,
+    monkeypatch,
+):
+    with app.app_context():
+        owner = _create_owner("storage-failure-owner@example.com")
+        db.session.commit()
+        owner_id = owner.id
+
+    def fail_upload(_image):
+        raise ProductImageStorageError("Supabase upload failed.")
+
+    monkeypatch.setattr(owner_routes, "_save_product_image", fail_upload)
+
+    token = csrf_token_for(client)
+    _login_as(client, owner_id)
+    image = BytesIO()
+    Image.new("RGB", (4, 4), color="blue").save(image, format="PNG")
+    image.seek(0)
+    response = client.post(
+        "/owner/products/new",
+        data={
+            "csrf_token": token,
+            "sku": "",
+            "product_name": "Storage failure product",
+            "brand": "",
+            "category_id": "",
+            "classification_id": "",
+            "specification": "4 mm",
+            "measurement_unit_id": "",
+            "description": "",
+            "retail_price": "125.00",
+            "stock_quantity": "8",
+            "low_stock_threshold": "",
+            "product_status": "active",
+            "image": (image, "aggregate.png"),
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 503
+    assert b"Product image upload failed" in response.data
+    with app.app_context():
+        assert db.session.scalar(
+            db.select(Product.product_id).where(
+                Product.owner_id == owner_id,
+                Product.product_name == "Storage failure product",
+            )
+        ) is None
+
+
 def test_edit_product_form_shows_image_actions_and_local_update_time(
     app,
     client,
@@ -338,9 +480,11 @@ def test_edit_product_form_shows_image_actions_and_local_update_time(
     with app.app_context():
         owner = _create_owner("edit-form-owner@example.com")
         product = _create_product(owner.id, "CEM-EDIT", "Portland cement")
-        product.image_url = "uploads/products/portland.png"
+        product.image_url = "supabase:products/portland.png"
         product.updated_at = datetime(2026, 11, 28, 2, 14, tzinfo=timezone.utc)
         db.session.commit()
+        app.config["SUPABASE_URL"] = "https://example.supabase.co"
+        app.config["SUPABASE_STORAGE_BUCKET"] = "product-images"
         owner_id = owner.id
         product_id = product.product_id
 
@@ -350,6 +494,11 @@ def test_edit_product_form_shows_image_actions_and_local_update_time(
     assert response.status_code == 200
     assert b"Current product photo" in response.data
     assert b"Replace image" in response.data
+    assert (
+        b'src="https://example.supabase.co/storage/v1/object/public/'
+        b'product-images/products/portland.png"'
+    ) in response.data
+    assert b"product-placeholder.svg" in response.data
     assert b"Last updated 28 Nov 2026, 10:14 AM" in response.data
 
 
@@ -357,19 +506,22 @@ def test_product_edit_removes_image_after_successful_update(
     app,
     client,
     csrf_token_for,
-    tmp_path,
+    monkeypatch,
 ):
     with app.app_context():
         owner = _create_owner("remove-image-owner@example.com")
         product = _create_product(owner.id, "CEM-REMOVE", "Portland cement")
-        product.image_url = "uploads/products/current.png"
+        product.image_url = "supabase:products/current.png"
         db.session.add(product)
         db.session.commit()
         owner_id = owner.id
         product_id = product.product_id
-        app.config["PRODUCT_UPLOAD_FOLDER"] = str(tmp_path)
-    previous_image = tmp_path / "current.png"
-    previous_image.write_bytes(b"previous image content")
+    deleted_images = []
+    monkeypatch.setattr(
+        owner_routes.product_image_storage,
+        "delete_product_image",
+        deleted_images.append,
+    )
 
     token = csrf_token_for(client)
     _login_as(client, owner_id)
@@ -379,7 +531,7 @@ def test_product_edit_removes_image_after_successful_update(
     )
 
     assert response.status_code == 302
-    assert not previous_image.exists()
+    assert deleted_images == ["supabase:products/current.png"]
     with app.app_context():
         product = db.session.get(Product, product_id)
         assert product.image_url is None
@@ -390,19 +542,27 @@ def test_product_edit_replaces_image_and_cleans_up_old_file(
     app,
     client,
     csrf_token_for,
-    tmp_path,
+    monkeypatch,
 ):
     with app.app_context():
         owner = _create_owner("replace-image-owner@example.com")
         product = _create_product(owner.id, "CEM-REPLACE", "Portland cement")
-        product.image_url = "uploads/products/current.png"
+        product.image_url = "supabase:products/current.png"
         db.session.add(product)
         db.session.commit()
         owner_id = owner.id
         product_id = product.product_id
-        app.config["PRODUCT_UPLOAD_FOLDER"] = str(tmp_path)
-    previous_image = tmp_path / "current.png"
-    previous_image.write_bytes(b"previous image content")
+    deleted_images = []
+    monkeypatch.setattr(
+        owner_routes,
+        "_save_product_image",
+        lambda image: "supabase:products/replacement.png",
+    )
+    monkeypatch.setattr(
+        owner_routes.product_image_storage,
+        "delete_product_image",
+        deleted_images.append,
+    )
     new_image = BytesIO()
     Image.new("RGB", (4, 4), color="red").save(new_image, format="PNG")
     new_image.seek(0)
@@ -419,12 +579,10 @@ def test_product_edit_replaces_image_and_cleans_up_old_file(
     )
 
     assert response.status_code == 302
-    assert not previous_image.exists()
+    assert deleted_images == ["supabase:products/current.png"]
     with app.app_context():
         product = db.session.get(Product, product_id)
-        assert product.image_url.startswith("uploads/products/")
-        new_image_path = tmp_path / product.image_url.rsplit("/", 1)[1]
-        assert new_image_path.is_file()
+        assert product.image_url == "supabase:products/replacement.png"
 
 
 def test_product_create_rejects_duplicate_sku_and_fractional_cents(

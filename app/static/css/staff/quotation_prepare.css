@@ -338,6 +338,29 @@
   font-size: 9px;
 }
 
+.owner-quotation-product-picker {
+  display: flex;
+  width: 100%;
+  min-width: 190px;
+  align-items: center;
+  gap: 7px;
+}
+
+.owner-quotation-product-image {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border: 1px solid #edf0f5;
+  border-radius: 5px;
+  background: #f7f8fb;
+  object-fit: cover;
+}
+
+.owner-quotation-product-picker select {
+  width: 100%;
+  min-width: 0;
+}
+
 .owner-quotation-materials-table input,
 .owner-quotation-materials-table select {
   min-height: 27px;

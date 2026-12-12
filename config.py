@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 
 from dotenv import load_dotenv
 
@@ -34,6 +35,23 @@ class Config:
     SESSION_COOKIE_SECURE = _as_bool(
         os.getenv("SESSION_COOKIE_SECURE"),
         default=_as_bool(os.getenv("RENDER")),
+    )
+    REMEMBER_COOKIE_DURATION = timedelta(days=30)
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_SECURE = _as_bool(
+        os.getenv("REMEMBER_COOKIE_SECURE"),
+        default=SESSION_COOKIE_SECURE,
+    )
+    REMEMBER_COOKIE_REFRESH_EACH_REQUEST = False
+    SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    SUPABASE_STORAGE_BUCKET = os.getenv(
+        "SUPABASE_STORAGE_BUCKET",
+        "product-images",
+    ).strip()
+    SUPABASE_STORAGE_TIMEOUT_SECONDS = int(
+        os.getenv("SUPABASE_STORAGE_TIMEOUT_SECONDS", "15")
     )
     TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
     PERMANENT_SESSION_LIFETIME = int(

@@ -72,7 +72,17 @@
             {% for item in receipt_sale.items %}
               {% set item_unit = item.unit|trim %}
               <tr>
-                <td><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></td>
+                <td>
+                  <span class="owner-walk-in-line-product">
+                  <img
+                    src="{{ item.product.image_url|product_image_src if item.product and item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                    onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
+                    alt=""
+                    loading="lazy"
+                  />
+                    <span><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></span>
+                  </span>
+                </td>
                 <td>{{ item.quantity }}{% if item_unit and item_unit != "0" %} {{ item_unit }}{% endif %}</td>
                 <td>₱{{ "{:,.2f}".format(item.unit_price) }}</td>
                 <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
@@ -137,9 +147,19 @@
               {% for product in available_products %}
                 {% set product_unit = product.measurement_unit.abbreviation|trim if product.measurement_unit else "" %}
                 <tr>
-                  <td class="owner-walk-in-product">
-                    <strong>{{ product.product_name }}{% if product.specification %} · {{ product.specification }}{% endif %}</strong>
-                    <small>SKU {{ product.sku }}</small>
+                  <td>
+                    <span class="owner-walk-in-product">
+                    <img
+                      src="{{ product.image_url|product_image_src if product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                      onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
+                      alt=""
+                      loading="lazy"
+                    />
+                      <span>
+                        <strong>{{ product.product_name }}{% if product.specification %} · {{ product.specification }}{% endif %}</strong>
+                        <small>SKU {{ product.sku }}</small>
+                      </span>
+                    </span>
                   </td>
                   <td>₱{{ "{:,.2f}".format(product.retail_price) }}{% if product_unit and product_unit != "0" %} per {{ product_unit }}{% endif %}</td>
                   <td>{{ product.stock_quantity }}{% if product_unit and product_unit != "0" %} {{ product_unit }}{% endif %}</td>
@@ -204,7 +224,17 @@
               {% for item in active_sale.items %}
                 {% set item_unit = item.unit|trim %}
                 <tr>
-                  <td><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></td>
+                  <td>
+                    <span class="owner-walk-in-line-product">
+                    <img
+                      src="{{ item.product.image_url|product_image_src if item.product and item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                      onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
+                      alt=""
+                      loading="lazy"
+                    />
+                      <span><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></span>
+                    </span>
+                  </td>
                   <td>₱{{ "{:,.2f}".format(item.unit_price) }}{% if item_unit and item_unit != "0" %} per {{ item_unit }}{% endif %}</td>
                   <td>
                     <form method="post" class="owner-walk-in-quantity-form" data-walk-in-ajax-form>

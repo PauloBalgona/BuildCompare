@@ -112,7 +112,17 @@
             <tbody>
               {% for item in order.items %}
                 <tr>
-                  <td>{{ item.product_name }}</td>
+                  <td>
+                    <span class="owner-order-item-product">
+                    <img
+                      src="{{ item.product.image_url|product_image_src if item.product and item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                      onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
+                      alt=""
+                      loading="lazy"
+                    />
+                      <span>{{ item.product_name }}</span>
+                    </span>
+                  </td>
                   <td>{{ item.specification or "—" }}</td>
                   <td>{{ item.quantity }} {{ item.unit }}</td>
                   <td>₱{{ "{:,.2f}".format(item.unit_price) }}</td>
