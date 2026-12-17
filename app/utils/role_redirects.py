@@ -7,7 +7,7 @@ _ROLE_DASHBOARD_ENDPOINTS = {
     UserRole.ADMIN.value: "admin.dashboard",
     UserRole.OWNER.value: "owner.dashboard",
     UserRole.STAFF.value: "owner.team_workspace",
-    UserRole.DELIVERY.value: "owner.team_workspace",
+    UserRole.DELIVERY.value: "delivery.dashboard",
     UserRole.CUSTOMER.value: "main.customer_dashboard",
 }
 

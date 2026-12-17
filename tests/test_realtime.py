@@ -1,8 +1,10 @@
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from app.extensions import db, socketio
 from app.models.product import Product
 from app.models.user import AccountStatus, User, UserRole
+from app.realtime import publish_delivery_location, publish_delivery_status
 
 
 def _create_user(email, role, owner_id=None):
@@ -45,11 +47,24 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
             UserRole.STAFF.value,
             other_owner.id,
         )
+        driver = _create_user(
+            "realtime-driver@example.com",
+            UserRole.DELIVERY.value,
+            owner.id,
+        )
+        customer = _create_user("realtime-customer@example.com", UserRole.CUSTOMER.value)
+        other_customer = _create_user(
+            "realtime-other-customer@example.com",
+            UserRole.CUSTOMER.value,
+        )
         admin = _create_user("realtime-admin@example.com", UserRole.ADMIN.value)
         owner_id = owner.id
         owner_user_id = owner.id
         staff_id = staff.id
         other_staff_id = other_staff.id
+        driver_id = driver.id
+        customer_id = customer.id
+        other_customer_id = other_customer.id
         admin_id = admin.id
         db.session.commit()
 
@@ -57,10 +72,16 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     other_staff_flask_client = app.test_client()
     owner_flask_client = app.test_client()
     admin_flask_client = app.test_client()
+    driver_flask_client = app.test_client()
+    customer_flask_client = app.test_client()
+    other_customer_flask_client = app.test_client()
     _login_as(staff_flask_client, staff_id)
     _login_as(other_staff_flask_client, other_staff_id)
     _login_as(owner_flask_client, owner_user_id)
     _login_as(admin_flask_client, admin_id)
+    _login_as(driver_flask_client, driver_id)
+    _login_as(customer_flask_client, customer_id)
+    _login_as(other_customer_flask_client, other_customer_id)
     app.config["DEBUG"] = False
     workspace_response = staff_flask_client.get("/owner/team/workspace")
     assert workspace_response.status_code == 200
@@ -100,6 +121,21 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
         flask_test_client=admin_flask_client,
         namespace="/admin",
     )
+    driver_staff_socket = socketio.test_client(
+        app,
+        flask_test_client=driver_flask_client,
+        namespace="/staff",
+    )
+    customer_socket = socketio.test_client(
+        app,
+        flask_test_client=customer_flask_client,
+        namespace="/customer",
+    )
+    other_customer_socket = socketio.test_client(
+        app,
+        flask_test_client=other_customer_flask_client,
+        namespace="/customer",
+    )
     unauthorized_admin_socket = socketio.test_client(
         app,
         flask_test_client=owner_flask_client,
@@ -114,6 +150,9 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     assert not unauthorized_owner_socket.is_connected("/owner")
     assert not unauthorized_admin_socket.is_connected("/admin")
     assert not anonymous_socket.is_connected("/staff")
+    assert not driver_staff_socket.is_connected("/staff")
+    assert customer_socket.is_connected("/customer")
+    assert other_customer_socket.is_connected("/customer")
 
     with app.app_context():
         db.session.add(
@@ -155,8 +194,46 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     assert [event["name"] for event in owner_socket.get_received("/owner")] == [
         "workspace_changed"
     ]
+    assert [event["name"] for event in staff_socket.get_received("/staff")] == [
+        "workspace_changed"
+    ]
+
+    publish_delivery_location(
+        owner_id=owner_id,
+        customer_id=customer_id,
+        delivery_id=123,
+        latitude=15.0289,
+        longitude=120.6895,
+        accuracy=12,
+        status="out_for_delivery",
+        updated_at=datetime.now(timezone.utc),
+    )
+    assert [event["name"] for event in staff_socket.get_received("/staff")] == [
+        "delivery_location"
+    ]
+    assert [event["name"] for event in owner_socket.get_received("/owner")] == [
+        "delivery_location"
+    ]
+    customer_events = customer_socket.get_received("/customer")
+    assert [event["name"] for event in customer_events] == ["delivery_location"]
+    assert customer_events[0]["args"][0]["delivery_id"] == 123
+    assert other_customer_socket.get_received("/customer") == []
+
+    publish_delivery_status(
+        customer_id=customer_id,
+        delivery_id=123,
+        status="delivered",
+        accepted=True,
+        updated_at=datetime.now(timezone.utc),
+    )
+    status_events = customer_socket.get_received("/customer")
+    assert [event["name"] for event in status_events] == ["delivery_status"]
+    assert status_events[0]["args"][0]["status"] == "delivered"
+    assert other_customer_socket.get_received("/customer") == []
 
     staff_socket.disconnect(namespace="/staff")
     other_staff_socket.disconnect(namespace="/staff")
     owner_socket.disconnect(namespace="/owner")
     admin_socket.disconnect(namespace="/admin")
+    customer_socket.disconnect(namespace="/customer")
+    other_customer_socket.disconnect(namespace="/customer")

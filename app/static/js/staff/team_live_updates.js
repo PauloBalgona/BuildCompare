@@ -420,6 +420,11 @@ document.addEventListener("DOMContentLoaded", () => {
         setLiveStatus("Reconnecting…", true);
       });
     });
+    socket.on("delivery_location", (payload) => {
+      document.dispatchEvent(
+        new CustomEvent("buildcompare:delivery-location", { detail: payload }),
+      );
+    });
   } else {
     setLiveStatus("WebSocket unavailable; backup polling active", true);
   }

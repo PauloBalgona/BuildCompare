@@ -2,13 +2,14 @@ from math import ceil
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db
 from app.models.category import Category
+from app.models.commerce import Delivery, Order
 from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
@@ -23,7 +24,12 @@ def _normalize_category_name(name):
     return " ".join((name or "").split()).casefold()
 
 
-def _render_marketplace(*, customer_dashboard=False, listing_page="landing"):
+def _render_marketplace(
+    *,
+    customer_dashboard=False,
+    listing_page="landing",
+    customer_deliveries=None,
+):
     eligible_product_filters = (
         Product.product_status == "active",
         Product.stock_quantity > 0,
@@ -471,6 +477,8 @@ def _render_marketplace(*, customer_dashboard=False, listing_page="landing"):
         product_page=page,
         product_page_count=page_count,
         total_product_count=total_product_count,
+        customer_deliveries=customer_deliveries or [],
+        mapbox_public_token=current_app.config.get("MAPBOX_PUBLIC_TOKEN", ""),
     )
 
 
@@ -486,7 +494,21 @@ def landing():
 def customer_dashboard():
     if current_user.role != UserRole.CUSTOMER.value:
         return redirect(role_dashboard_url(current_user.role))
-    return _render_marketplace(customer_dashboard=True)
+    customer_deliveries = db.session.scalars(
+        db.select(Delivery)
+        .join(Order, Order.order_id == Delivery.order_id)
+        .options(joinedload(Delivery.order), joinedload(Delivery.driver))
+        .where(
+            Order.customer_id == current_user.id,
+            Delivery.status.in_(("scheduled", "out_for_delivery", "delivered")),
+        )
+        .order_by(Delivery.delivery_date.desc(), Delivery.delivery_id.desc())
+        .limit(4)
+    ).unique().all()
+    return _render_marketplace(
+        customer_dashboard=True,
+        customer_deliveries=customer_deliveries,
+    )
 
 
 def _render_collection(listing_page):

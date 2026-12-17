@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Delivery dashboard{% endblock %} | BuildCompare</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/deliverybase.css') }}" />
+  <script src="https://unpkg.com/lucide@latest" defer></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="delivery-body">
+  {% set store_name = store.store_name if store and store.store_name else owner.store_name or owner.full_name %}
+  {% set store_location = store.city_municipality if store and store.city_municipality else owner.store_location or "" %}
+  {% set delivery_active_section = "profile" if request.endpoint == "owner.team_account" else "history" if request.endpoint == "delivery.history" else "notifications" if request.endpoint == "delivery.notifications" else "route" if request.endpoint == "delivery.active_route" else "deliveries" if request.endpoint == "delivery.assigned_deliveries" else "overview" %}
+
+  <div class="delivery-sidebar-backdrop" data-delivery-sidebar-close></div>
+  <div class="delivery-shell">
+    <aside class="delivery-sidebar" id="deliverySidebar">
+      <a class="delivery-brand" href="{{ url_for('delivery.dashboard') }}">
+        <img src="{{ url_for('static', filename='images/bc-logo.png') }}" alt="" />
+        <span><strong>BUILDCOMPARE</strong><small>Delivery portal</small></span>
+      </a>
+
+      <div class="delivery-store-card">
+        <span>Assigned store</span>
+        <strong>{{ store_name }}</strong>
+        {% if store_location %}<small>{{ store_location }}</small>{% endif %}
+      </div>
+
+      <nav class="delivery-navigation" aria-label="Delivery workspace">
+        <span class="delivery-nav-caption">Delivery workspace</span>
+        <a class="delivery-nav-item {{ 'is-active' if delivery_active_section == 'overview' else '' }}" href="{{ url_for('delivery.dashboard') }}" {% if delivery_active_section == 'overview' %}aria-current="page"{% endif %}>
+          <i data-lucide="layout-dashboard"></i><span>Overview</span>
+        </a>
+        <a class="delivery-nav-item {{ 'is-active' if delivery_active_section == 'deliveries' else '' }}" href="{{ url_for('delivery.assigned_deliveries') }}" {% if delivery_active_section == 'deliveries' %}aria-current="page"{% endif %}>
+          <i data-lucide="truck"></i><span>Assigned deliveries</span>
+        </a>
+        <a class="delivery-nav-item {{ 'is-active' if delivery_active_section == 'route' else '' }}" href="{{ url_for('delivery.active_route') }}" {% if delivery_active_section == 'route' %}aria-current="page"{% endif %}>
+          <i data-lucide="navigation"></i><span>Active route</span>
+        </a>
+        <a class="delivery-nav-item {{ 'is-active' if delivery_active_section == 'notifications' else '' }}" href="{{ url_for('delivery.notifications') }}" {% if delivery_active_section == 'notifications' %}aria-current="page"{% endif %}>
+          <i data-lucide="bell"></i><span>Notifications</span>
+        </a>
+        <a class="delivery-nav-item {{ 'is-active' if delivery_active_section == 'history' else '' }}" href="{{ url_for('delivery.history') }}" {% if delivery_active_section == 'history' %}aria-current="page"{% endif %}>
+          <i data-lucide="history"></i><span>Delivery history</span>
+        </a>
+        <a class="delivery-nav-item {{ 'is-active' if delivery_active_section == 'profile' else '' }}" href="{{ url_for('owner.team_account') }}" {% if delivery_active_section == 'profile' %}aria-current="page"{% endif %}>
+          <i data-lucide="user-round"></i><span>My profile</span>
+        </a>
+      </nav>
+
+      <div class="delivery-sidebar-bottom">
+        <div class="delivery-help-card">
+          <strong>Need help?</strong>
+          <span>Contact your store owner for assignment or account support.</span>
+        </div>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit"><i data-lucide="log-out"></i><span>Log out</span></button>
+        </form>
+      </div>
+    </aside>
+
+    <div class="delivery-main">
+      <header class="delivery-topbar">
+        <div class="delivery-topbar-left">
+          <button class="delivery-mobile-toggle" type="button" data-delivery-sidebar-open aria-label="Open navigation">
+            <i data-lucide="menu"></i>
+          </button>
+          <form class="delivery-search" role="search" method="get" action="{{ url_for('delivery.assigned_deliveries') }}">
+            <i data-lucide="search"></i>
+            <input type="search" name="q" value="{{ search_term|default('') }}" placeholder="Search deliveries, orders or customers" aria-label="Search deliveries" />
+          </form>
+        </div>
+        <div class="delivery-topbar-meta">
+          {% if store_location %}
+            <span class="delivery-location"><i data-lucide="map-pin"></i>{{ store_location }}</span>
+          {% endif %}
+          <span class="delivery-status"><i></i>Live workspace</span>
+          <a class="delivery-profile" href="{{ url_for('owner.team_account') }}">
+            <span>{{ current_user.first_name[:1]|upper }}{{ current_user.last_name[:1]|upper }}</span>
+            <span><strong>{{ current_user.full_name }}</strong><small>Delivery personnel</small></span>
+            <i data-lucide="chevron-down"></i>
+          </a>
+        </div>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="delivery-flashes">
+            {% for category, message in messages %}
+              <div class="delivery-flash is-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <main class="delivery-content">{% block content %}{% endblock %}</main>
+      <footer class="delivery-footer">
+        <span>&copy; {{ current_year }} BuildCompare &middot; Delivery portal</span>
+        <span>Secure store workspace</span>
+      </footer>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/delivery/deliverybase.js') }}" defer></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

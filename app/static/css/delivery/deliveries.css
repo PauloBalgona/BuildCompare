@@ -45,6 +45,7 @@
   font-size: 11px;
   font-weight: 650;
   line-height: 1.2;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   transition: background .16s ease, border-color .16s ease, transform .16s ease;
@@ -367,12 +368,15 @@
   display: inline-flex;
   min-height: 27px;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   border: 1px solid #e9ebf2;
   border-radius: 5px;
   padding: 0 7px;
   color: #65728a;
   font-size: 8px;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
 }
 
@@ -1225,6 +1229,131 @@
 .owner-delivery-inline-link svg {
   width: 12px;
   height: 12px;
+}
+
+.owner-delivery-live-status {
+  display: grid;
+  gap: 7px;
+  padding: 0 14px 12px;
+}
+
+.owner-delivery-live-status > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #657189;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.owner-delivery-live-status > span i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.owner-delivery-live-status > span.is-out-for-delivery {
+  color: #2563eb;
+}
+
+.owner-delivery-live-status > span.is-out-for-delivery i {
+  background: #2563eb;
+  box-shadow: 0 0 0 3px #dbeafe;
+}
+
+.owner-delivery-live-status > span.is-delivered {
+  color: #169657;
+}
+
+.owner-delivery-live-status > span.is-delivered i {
+  background: #22c55e;
+}
+
+.owner-delivery-live-status small {
+  color: #8792a6;
+  font-size: 8px;
+}
+
+.owner-delivery-live-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 14px 14px;
+  border-radius: 6px;
+  background: #f5f7fb;
+  padding: 10px;
+}
+
+.owner-delivery-live-location > svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: #5140ee;
+}
+
+.owner-delivery-live-location > div {
+  display: grid;
+  gap: 2px;
+}
+
+.owner-delivery-live-location strong {
+  color: #35435f;
+  font-size: 9px;
+}
+
+.owner-delivery-live-location small {
+  color: #8792a6;
+  font-size: 8px;
+}
+
+.owner-delivery-monitor-map {
+  position: relative;
+  height: 220px;
+  overflow: hidden;
+  margin: 0 14px 10px;
+  border-radius: 7px;
+  background: #f1f5f9;
+  color: #8792a6;
+  font-size: 9px;
+}
+
+.owner-delivery-monitor-map > span {
+  display: grid;
+  height: 100%;
+  place-items: center;
+}
+
+.owner-delivery-monitor-summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 8px;
+  margin: 0 14px 14px;
+  color: #8792a6;
+  font-size: 8px;
+}
+
+.owner-delivery-monitor-summary strong {
+  color: #35435f;
+  font-size: 8px;
+}
+
+.owner-delivery-monitor-marker {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #5140ee;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 750;
+  box-shadow: 0 3px 10px rgb(15 23 42 / 25%);
+}
+
+.owner-delivery-monitor-marker.is-driver {
+  background: #22c55e;
 }
 
 .owner-delivery-total-card .owner-delivery-detail-card-heading p a {

@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -683,11 +683,21 @@ def test_delivery_permissions_separately_control_assignment_status_and_cod(
 
     _login_as(driver_client, driver_user_id)
     token = csrf_token_for(driver_client)
+    accept_response = driver_client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "accept", "csrf_token": token},
+    )
+    assert accept_response.status_code == 302
     start_response = driver_client.post(
         f"/owner/team/workspace/deliveries/{delivery_id}",
         data={"action": "start", "csrf_token": token},
     )
     assert start_response.status_code == 302
+    workspace_response = driver_client.get("/owner/team/workspace")
+    assert workspace_response.status_code == 200
+    assert b"Continue in-app navigation" in workspace_response.data
+    assert b"Collect COD &amp; mark delivered" not in workspace_response.data
+    assert b"Mark delivered" not in workspace_response.data
     assert driver_client.post(
         f"/owner/team/workspace/deliveries/{delivery_id}",
         data={"action": "complete_cod", "csrf_token": token},
@@ -731,6 +741,7 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
             user_id=driver_user.id,
             driver_name=driver_user.full_name,
             availability_status="available",
+            location_updated_at=datetime.now(timezone.utc),
         )
         db.session.add(driver)
         db.session.flush()
@@ -754,9 +765,14 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
     workspace_response = client.get("/owner/team/workspace")
     assert workspace_response.status_code == 200
     assert b"TEAM-COD-001" in workspace_response.data
-    assert b"Start delivery" in workspace_response.data
+    assert b"Confirm received &amp; accept" in workspace_response.data
 
     csrf_token = csrf_token_for(client)
+    accept_response = client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "accept", "csrf_token": csrf_token},
+    )
+    assert accept_response.status_code == 302
     start_response = client.post(
         f"/owner/team/workspace/deliveries/{delivery_id}",
         data={"action": "start", "csrf_token": csrf_token},
@@ -771,6 +787,9 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
     with app.app_context():
         order = db.session.get(Order, "TEAM-COD-001")
         delivery = db.session.get(Delivery, delivery_id)
+        driver = db.session.scalar(
+            db.select(Driver).where(Driver.user_id == driver_user_id)
+        )
         payment = db.session.scalar(
             db.select(Payment).where(Payment.order_id == "TEAM-COD-001")
         )
@@ -780,3 +799,4 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
         assert payment is not None
         assert payment.amount == Decimal("1250.00")
         assert payment.recorded_by_id == driver_user_id
+        assert driver.location_updated_at is None

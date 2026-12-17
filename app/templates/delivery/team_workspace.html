@@ -21,7 +21,7 @@
 
     <section class="owner-team-card" aria-labelledby="ownerAssignedDeliveriesTitle">
       <div class="owner-team-card-heading">
-        <div><h2 id="ownerAssignedDeliveriesTitle">My assigned deliveries</h2><p>{{ deliveries|length }} active assignment{{ '' if deliveries|length == 1 else 's' }}</p></div>
+        <div><h2 id="ownerAssignedDeliveriesTitle">My assigned deliveries</h2><p>{{ total_count }} active assignment{{ '' if total_count == 1 else 's' }}</p></div>
       </div>
       {% if not permissions.assigned_deliveries %}
         <div class="owner-team-empty"><i data-lucide="shield-check"></i><strong>Delivery access is not enabled</strong><p>Contact your store owner to request delivery access.</p></div>
@@ -34,26 +34,39 @@
                 <span>{{ delivery.delivery_address }}</span>
                 <small>{{ delivery.delivery_date.strftime("%d %b %Y") }} &middot; {{ delivery.time_slot }} &middot; {{ delivery.status|replace("_", " ")|title }}</small>
               </div>
-              <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                {% if not permissions.delivery_status %}
-                  <span class="owner-team-readonly">Status updates are disabled. Contact your store owner.</span>
-                {% elif delivery.status == "scheduled" %}
-                  <input type="hidden" name="action" value="start" />
-                  <button type="submit">Start delivery</button>
-                {% elif delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" and permissions.cod_collection %}
-                  <input type="hidden" name="action" value="complete_cod" />
-                  <button type="submit">Collect COD &amp; mark delivered</button>
-                {% elif delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" %}
-                  <span class="owner-team-readonly">COD collection is disabled. Contact your store owner.</span>
-                {% else %}
-                  <input type="hidden" name="action" value="complete" />
-                  <button type="submit">Mark delivered</button>
-                {% endif %}
-              </form>
+              {% if not permissions.delivery_status %}
+                <span class="owner-team-readonly">Status updates are disabled. Contact your store owner.</span>
+              {% elif delivery.status == "out_for_delivery" %}
+                <a class="owner-team-delivery-action" href="{{ url_for('delivery.active_route') }}">Continue in-app navigation</a>
+              {% elif delivery.status == "scheduled" %}
+                <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  {% if not delivery.accepted_at %}
+                    <input type="hidden" name="action" value="accept" />
+                    <button type="submit">Confirm received &amp; accept</button>
+                  {% elif delivery.order.order_status == "preparing" %}
+                    <input type="hidden" name="action" value="start" />
+                    <button type="submit">Start delivery</button>
+                  {% else %}
+                    <span class="owner-team-readonly">Waiting for the store to prepare this order.</span>
+                  {% endif %}
+                </form>
+              {% endif %}
             </article>
           {% endfor %}
         </div>
+        {% if total_pages > 1 %}
+          <nav class="owner-team-delivery-pagination" aria-label="Assigned delivery pages">
+            <span>Page {{ page }} of {{ total_pages }}</span>
+            <div>
+              {% if page > 1 %}<a href="{{ url_for('owner.team_workspace', page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>{% endif %}
+              {% for page_number in page_numbers %}
+                <a href="{{ url_for('owner.team_workspace', page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+              {% endfor %}
+              {% if page < total_pages %}<a href="{{ url_for('owner.team_workspace', page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>{% endif %}
+            </div>
+          </nav>
+        {% endif %}
       {% else %}
         <div class="owner-team-empty"><i data-lucide="truck"></i><strong>No active deliveries assigned</strong><p>New assignments from your store will appear here.</p></div>
       {% endif %}

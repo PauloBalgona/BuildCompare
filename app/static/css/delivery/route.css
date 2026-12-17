@@ -1,0 +1,904 @@
+.delivery-route-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.75fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.delivery-process-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e6e9f1;
+  border-radius: 8px;
+  background: #fff;
+  list-style: none;
+  box-shadow: 0 2px 9px rgb(34 49 78 / 3%);
+}
+
+.delivery-process-stepper li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 14px;
+  color: #8792a6;
+}
+
+.delivery-process-stepper li:not(:last-child)::after {
+  position: absolute;
+  top: 50%;
+  right: -9px;
+  z-index: 1;
+  width: 18px;
+  height: 1px;
+  background: #dfe4ee;
+  content: "";
+}
+
+.delivery-process-stepper li > span {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dfe4ee;
+  border-radius: 50%;
+  background: #f8fafc;
+}
+
+.delivery-process-stepper li > span svg {
+  width: 14px;
+  height: 14px;
+}
+
+.delivery-process-stepper li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.delivery-process-stepper strong {
+  color: #69758b;
+  font-size: 9px;
+}
+
+.delivery-process-stepper small {
+  overflow: hidden;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delivery-process-stepper li.is-complete > span,
+.delivery-process-stepper li.is-current > span {
+  border-color: #5140ee;
+  background: #5140ee;
+  color: #fff;
+}
+
+.delivery-process-stepper li.is-complete strong,
+.delivery-process-stepper li.is-current strong {
+  color: #253453;
+}
+
+.delivery-process-stepper li.is-current {
+  background: #f7f6ff;
+}
+
+.delivery-route-map-panel,
+.delivery-route-sidebar .delivery-panel {
+  border: 1px solid #e6e9f1;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 9px rgb(34 49 78 / 3%);
+}
+
+.delivery-route-map-panel {
+  overflow: hidden;
+}
+
+.delivery-gps-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #8792a6;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.delivery-gps-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a3adbd;
+}
+
+.delivery-gps-status.is-active {
+  color: #169657;
+}
+
+.delivery-gps-status.is-active i {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px #dcfce7;
+}
+
+.delivery-gps-status.is-error {
+  color: #dc2626;
+}
+
+.delivery-gps-status.is-error i {
+  background: #ef4444;
+}
+
+.delivery-map {
+  position: relative;
+  height: 340px;
+  overflow: hidden;
+  border-top: 1px solid #edf0f5;
+  border-bottom: 1px solid #edf0f5;
+  background:
+    linear-gradient(rgb(248 250 252 / 86%), rgb(248 250 252 / 86%)),
+    radial-gradient(circle at 20% 20%, #cbd5e1 1px, transparent 1px);
+  background-size: auto, 18px 18px;
+}
+
+.delivery-map-fallback {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  color: #8792a6;
+  text-align: center;
+}
+
+.delivery-map-fallback svg {
+  width: 24px;
+  height: 24px;
+  color: #5140ee;
+}
+
+.delivery-map-fallback strong {
+  color: #35435f;
+  font-size: 10px;
+}
+
+.delivery-route-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px 13px;
+}
+
+.delivery-route-footer > div:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.delivery-route-footer > div:first-child > span,
+.delivery-route-footer small {
+  color: #8792a6;
+  font-size: 8px;
+}
+
+.delivery-route-footer strong {
+  overflow: hidden;
+  color: #35435f;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delivery-route-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
+.delivery-route-footer button,
+.delivery-route-footer a {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #d9d5fa;
+  border-radius: 5px;
+  background: #f7f6ff;
+  padding: 0 10px;
+  color: #5140ee;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.delivery-route-footer button.is-active {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #169657;
+}
+
+.delivery-route-footer svg {
+  width: 13px;
+  height: 13px;
+}
+
+.delivery-navigation-instructions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 1px solid #edf0f5;
+  padding: 11px 16px 13px;
+}
+
+.delivery-navigation-instructions > div {
+  display: grid;
+  gap: 3px;
+  border-radius: 6px;
+  background: #f5f7fb;
+  padding: 9px;
+}
+
+.delivery-navigation-instructions span {
+  color: #8792a6;
+  font-size: 8px;
+}
+
+.delivery-navigation-instructions strong {
+  color: #35435f;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.delivery-arrival-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 16px 13px;
+  border: 1px solid #bbf7d0;
+  border-radius: 7px;
+  background: #f0fdf4;
+  padding: 11px;
+  color: #169657;
+}
+
+.delivery-arrival-banner[hidden] {
+  display: none;
+}
+
+.delivery-arrival-banner > svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.delivery-arrival-banner > div {
+  display: grid;
+  gap: 2px;
+}
+
+.delivery-arrival-banner strong {
+  font-size: 10px;
+}
+
+.delivery-arrival-banner span {
+  color: #4d7c63;
+  font-size: 8px;
+}
+
+.delivery-driver-marker,
+.delivery-store-marker {
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #5140ee;
+  box-shadow: 0 3px 10px rgb(15 23 42 / 30%);
+}
+
+.delivery-store-marker {
+  width: 14px;
+  height: 14px;
+  background: #f59e0b;
+}
+
+.delivery-route-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border-top: 1px solid #edf0f5;
+  padding: 11px 16px 13px;
+}
+
+.delivery-route-summary > div {
+  display: grid;
+  gap: 2px;
+}
+
+.delivery-route-summary span {
+  color: #8792a6;
+  font-size: 8px;
+}
+
+.delivery-route-summary strong {
+  color: #35435f;
+  font-size: 9px;
+}
+
+.delivery-route-stop-icon {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #5140ee;
+  color: #fff;
+  box-shadow: 0 3px 10px rgb(15 23 42 / 24%);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.delivery-route-queue ol,
+.delivery-turn-by-turn ol {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0 15px 14px;
+  list-style: none;
+}
+
+.delivery-route-queue li,
+.delivery-turn-by-turn li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border-radius: 6px;
+  background: #f5f7fb;
+  padding: 9px;
+}
+
+.delivery-route-queue li.is-current {
+  background: #f0efff;
+  box-shadow: inset 3px 0 #5140ee;
+}
+
+.delivery-route-queue li > span,
+.delivery-turn-by-turn li > span {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #5140ee;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 750;
+}
+
+.delivery-route-queue li > div,
+.delivery-turn-by-turn li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.delivery-route-queue strong,
+.delivery-turn-by-turn strong {
+  color: #35435f;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.delivery-route-queue small,
+.delivery-turn-by-turn small {
+  color: #8792a6;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.delivery-route-map-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px 12px;
+}
+
+.delivery-route-map-panel h2,
+.delivery-route-sidebar h2 {
+  margin: 0;
+  color: #293754;
+  font-size: 12px;
+}
+
+.delivery-route-map-panel header p,
+.delivery-route-sidebar header p {
+  margin: 4px 0 0;
+  color: #8792a6;
+  font-size: 9px;
+}
+
+.delivery-route-sidebar {
+  display: grid;
+  gap: 12px;
+}
+
+.delivery-route-sidebar .delivery-panel > header {
+  padding: 14px 15px 10px;
+}
+
+.delivery-detail-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0 15px 12px;
+}
+
+.delivery-detail-list div {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 8px;
+  border-top: 1px solid #edf0f5;
+  padding: 8px 0;
+}
+
+.delivery-detail-list dt {
+  color: #8792a6;
+  font-size: 8px;
+}
+
+.delivery-detail-list dd {
+  margin: 0;
+  color: #35435f;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.delivery-route-items {
+  display: grid;
+  gap: 6px;
+  padding: 0 15px 13px;
+}
+
+.delivery-route-items > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-radius: 5px;
+  background: #f5f7fb;
+  padding: 8px;
+}
+
+.delivery-route-items span,
+.delivery-route-items strong {
+  font-size: 9px;
+}
+
+.delivery-route-items span {
+  color: #69758b;
+}
+
+.delivery-route-items strong {
+  color: #35435f;
+  white-space: nowrap;
+}
+
+.delivery-route-items p {
+  margin: 0;
+  color: #8792a6;
+  font-size: 9px;
+}
+
+.delivery-complete-card form {
+  margin: 0;
+  padding: 0 15px 15px;
+}
+
+.delivery-complete-card form button,
+.delivery-complete-card > button {
+  display: inline-flex;
+  width: 100%;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 6px;
+  background: #169657;
+  color: #fff;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+}
+
+.delivery-complete-card button:disabled {
+  background: #e3e6ed;
+  color: #7d8799;
+  cursor: not-allowed;
+}
+
+.delivery-complete-card svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 991px) {
+  .delivery-route-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 575px) {
+  .delivery-process-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .delivery-process-stepper li:nth-child(2)::after {
+    display: none;
+  }
+
+  .delivery-process-stepper li:nth-child(-n + 2) {
+    border-bottom: 1px solid #edf0f5;
+  }
+
+  .delivery-map {
+    height: 260px;
+  }
+
+  .delivery-route-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .delivery-route-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .delivery-navigation-instructions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .delivery-route-actions {
+    width: 100%;
+  }
+
+  .delivery-route-footer button,
+  .delivery-route-footer a {
+    width: 100%;
+  }
+}
+
+.delivery-route-layout {
+  gap: 16px;
+}
+
+.delivery-process-stepper li {
+  padding: 14px 16px;
+}
+
+.delivery-process-stepper strong {
+  font-size: 13px;
+}
+
+.delivery-process-stepper small {
+  font-size: 11px;
+}
+
+.delivery-route-map-panel,
+.delivery-route-sidebar .delivery-panel {
+  border-radius: 12px;
+  box-shadow: 0 8px 26px rgb(34 49 78 / 6%);
+}
+
+.delivery-route-map-panel > header {
+  align-items: center;
+  padding: 18px 20px 15px;
+}
+
+.delivery-route-map-panel h2,
+.delivery-route-sidebar h2 {
+  font-size: 16px;
+}
+
+.delivery-route-map-panel header p,
+.delivery-route-sidebar header p {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.delivery-gps-status {
+  border-radius: 999px;
+  background: #f3f4f6;
+  padding: 7px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.delivery-map {
+  height: min(56vh, 560px);
+  min-height: 380px;
+}
+
+.delivery-navigation-instructions {
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 18px;
+}
+
+.delivery-navigation-instructions > div {
+  min-width: 0;
+  min-height: 76px;
+  align-content: center;
+  gap: 6px;
+  border: 1px solid #e8ebf3;
+  border-radius: 9px;
+  padding: 12px;
+}
+
+.delivery-navigation-instructions .delivery-navigation-primary {
+  border-color: #d7d2ff;
+  background: #f5f3ff;
+}
+
+.delivery-navigation-instructions span {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+
+.delivery-navigation-instructions strong {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.delivery-navigation-instructions .delivery-navigation-primary strong {
+  color: #3425b8;
+  font-size: 20px;
+}
+
+.delivery-navigation-instructions small {
+  color: #69758b;
+  font-size: 12px;
+}
+
+.delivery-route-footer {
+  padding: 14px 18px;
+}
+
+.delivery-route-footer > div:first-child > span,
+.delivery-route-footer small {
+  font-size: 11px;
+}
+
+.delivery-route-footer strong {
+  font-size: 14px;
+}
+
+.delivery-route-footer button,
+.delivery-route-footer a {
+  min-height: 46px;
+  border-radius: 8px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.delivery-route-footer svg {
+  width: 17px;
+  height: 17px;
+}
+
+.delivery-gps-notice {
+  margin: 0;
+  border-top: 1px solid #edf0f5;
+  background: #f8fafc;
+  padding: 10px 18px;
+  color: #657189;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.delivery-route-summary {
+  gap: 12px;
+  padding: 14px 18px 16px;
+}
+
+.delivery-route-summary span {
+  font-size: 11px;
+}
+
+.delivery-route-summary strong {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.delivery-route-queue ol,
+.delivery-turn-by-turn ol {
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+.delivery-route-queue li,
+.delivery-turn-by-turn li {
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 11px;
+}
+
+.delivery-turn-by-turn ol {
+  max-height: 430px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.delivery-route-queue li.is-current,
+.delivery-turn-by-turn li.is-current {
+  border-color: #d7d2ff;
+  background: #f5f3ff;
+  box-shadow: inset 3px 0 #5140ee;
+}
+
+.delivery-route-queue li > span,
+.delivery-turn-by-turn li > span {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.delivery-route-queue strong,
+.delivery-turn-by-turn strong {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.delivery-route-queue small,
+.delivery-turn-by-turn small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.delivery-detail-list div {
+  grid-template-columns: 90px minmax(0, 1fr);
+  padding: 10px 0;
+}
+
+.delivery-detail-list dt {
+  font-size: 12px;
+}
+
+.delivery-detail-list dd {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.delivery-route-items > div {
+  padding: 10px;
+}
+
+.delivery-route-items span,
+.delivery-route-items strong {
+  font-size: 13px;
+}
+
+.delivery-complete-card form button,
+.delivery-complete-card > button {
+  min-height: 48px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+@media (max-width: 991px) {
+  .delivery-route-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 575px) {
+  .delivery-process-stepper li {
+    padding: 11px;
+  }
+
+  .delivery-process-stepper strong {
+    font-size: 12px;
+  }
+
+  .delivery-process-stepper small {
+    font-size: 10px;
+  }
+
+  .delivery-map {
+    height: min(50vh, 460px);
+    min-height: 300px;
+  }
+
+  .delivery-route-map-panel > header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 15px;
+  }
+
+  .delivery-navigation-instructions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+  }
+
+  .delivery-navigation-instructions .delivery-navigation-primary {
+    grid-column: 1 / -1;
+  }
+
+  .delivery-navigation-instructions .delivery-navigation-primary strong {
+    font-size: 18px;
+  }
+
+  .delivery-navigation-instructions > div {
+    min-height: 70px;
+    padding: 10px;
+  }
+
+  .delivery-navigation-instructions span {
+    font-size: 10px;
+  }
+
+  .delivery-navigation-instructions strong {
+    font-size: 13px;
+  }
+
+  .delivery-navigation-instructions small {
+    font-size: 11px;
+  }
+
+  .delivery-route-footer {
+    padding: 12px;
+  }
+
+  .delivery-route-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .delivery-route-actions button {
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .delivery-gps-notice {
+    padding: 10px 12px;
+    font-size: 11px;
+  }
+
+  .delivery-route-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .delivery-route-summary span {
+    font-size: 10px;
+  }
+
+  .delivery-route-summary strong {
+    font-size: 12px;
+  }
+}

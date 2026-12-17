@@ -9,6 +9,7 @@ from app.models.user import AccountStatus, User, UserRole
 STAFF_NAMESPACE = "/staff"
 OWNER_NAMESPACE = "/owner"
 ADMIN_NAMESPACE = "/admin"
+CUSTOMER_NAMESPACE = "/customer"
 
 
 def _owner_id_for_change(instance):
@@ -79,11 +80,72 @@ def _discard_workspace_changes(session):
     session.info.pop("realtime_admin_data_changed", None)
 
 
+def publish_delivery_location(
+    *,
+    owner_id,
+    customer_id,
+    delivery_id,
+    latitude,
+    longitude,
+    accuracy,
+    status,
+    updated_at,
+):
+    payload = {
+        "owner_id": owner_id,
+        "delivery_id": delivery_id,
+        "latitude": latitude,
+        "longitude": longitude,
+        "accuracy": accuracy,
+        "status": status,
+        "updated_at": updated_at.isoformat(),
+    }
+    for namespace in (STAFF_NAMESPACE, OWNER_NAMESPACE):
+        socketio.emit(
+            "delivery_location",
+            payload,
+            namespace=namespace,
+            to=f"store:{owner_id}",
+        )
+    if customer_id is not None:
+        socketio.emit(
+            "delivery_location",
+            payload,
+            namespace=CUSTOMER_NAMESPACE,
+            to=f"customer:{customer_id}",
+        )
+
+
+def publish_delivery_status(
+    *,
+    customer_id,
+    delivery_id,
+    status,
+    accepted,
+    updated_at,
+):
+    if customer_id is None:
+        return
+    socketio.emit(
+        "delivery_status",
+        {
+            "delivery_id": delivery_id,
+            "status": status,
+            "accepted": accepted,
+            "updated_at": updated_at.isoformat(),
+        },
+        namespace=CUSTOMER_NAMESPACE,
+        to=f"customer:{customer_id}",
+    )
+
+
 @socketio.on("connect", namespace=STAFF_NAMESPACE)
 def connect_staff_workspace(auth=None):
     if (
         not current_user.is_authenticated
-        or current_user.role not in {UserRole.STAFF.value, UserRole.DELIVERY.value}
+        or current_user.role != UserRole.STAFF.value
+        or current_user.account_status != AccountStatus.APPROVED.value
+        or not current_user.is_active
         or not current_user.owner_id
     ):
         return False
@@ -124,6 +186,19 @@ def connect_admin_workspace(auth=None):
         return False
 
     join_room("administrators", namespace=ADMIN_NAMESPACE)
+
+
+@socketio.on("connect", namespace=CUSTOMER_NAMESPACE)
+def connect_customer_tracking(auth=None):
+    if (
+        not current_user.is_authenticated
+        or current_user.role != UserRole.CUSTOMER.value
+        or current_user.account_status != AccountStatus.APPROVED.value
+        or not current_user.is_active
+    ):
+        return False
+
+    join_room(f"customer:{current_user.id}", namespace=CUSTOMER_NAMESPACE)
 
 
 def init_realtime(app):

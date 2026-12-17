@@ -1,0 +1,88 @@
+{% extends "layouts/deliverybase.html" %}
+
+{% block title %}Assigned deliveries{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/pages.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="delivery-page">
+  <header class="delivery-page-heading">
+    <div><p>Delivery portal / Assignments</p><h1>Assigned deliveries</h1><span>Receive the products from your store, verify the items, and accept each assignment.</span></div>
+    <span class="delivery-page-count">{{ total_count }} waiting</span>
+  </header>
+
+  <ol class="delivery-process-stepper delivery-process-stepper--compact" aria-label="Delivery process">
+    <li class="{{ 'is-complete' if deliveries else '' }}"><span><i data-lucide="clipboard-check"></i></span><div><strong>Assigned</strong><small>New order</small></div></li>
+    <li class="{{ 'is-current' if deliveries and not deliveries[0].accepted_at else 'is-complete' if deliveries else '' }}"><span><i data-lucide="package-check"></i></span><div><strong>Receive</strong><small>Verify items</small></div></li>
+    <li class="{{ 'is-current' if deliveries and deliveries[0].accepted_at else '' }}"><span><i data-lucide="navigation"></i></span><div><strong>Start route</strong><small>Go to customer</small></div></li>
+    <li><span><i data-lucide="circle-check"></i></span><div><strong>Deliver</strong><small>Complete order</small></div></li>
+  </ol>
+
+  {% if search_term %}
+    <div class="delivery-filter-note">Showing results for “{{ search_term }}” <a href="{{ url_for('delivery.assigned_deliveries') }}">Clear</a></div>
+  {% endif %}
+
+  {% if deliveries %}
+    <div class="delivery-assignment-grid">
+      {% for delivery in deliveries %}
+        <article class="delivery-assignment-card">
+          <header>
+            <div><span>Order {{ delivery.order_id }}</span><strong>{{ delivery.customer_name }}</strong></div>
+            <span class="delivery-status-pill is-scheduled">{{ "Ready to start" if delivery.accepted_at and delivery.order.order_status == "preparing" else "Waiting for store prep" if delivery.accepted_at else "Ready to receive" }}</span>
+          </header>
+          <div class="delivery-assignment-meta">
+            <div><i data-lucide="calendar-clock"></i><span><small>Schedule</small><strong>{{ delivery.delivery_date.strftime("%d %b %Y") }} · {{ delivery.time_slot }}</strong></span></div>
+            <div><i data-lucide="map-pin"></i><span><small>Drop-off</small><strong>{{ delivery.delivery_address }}</strong></span></div>
+          </div>
+          <div class="delivery-items">
+            <div class="delivery-items-heading"><strong>Products to receive</strong><span>{{ delivery.items|length }} item{{ '' if delivery.items|length == 1 else 's' }}</span></div>
+            {% if delivery.items %}
+              {% for item in delivery.items %}
+                <div><span>{{ item.item_name }}</span><strong>{{ item.quantity }} {{ item.unit }}</strong></div>
+              {% endfor %}
+            {% else %}
+              <p>Item details are not available. Confirm the physical items with the store before accepting.</p>
+            {% endif %}
+          </div>
+          <div class="delivery-process-step">
+            <span><i data-lucide="{{ 'navigation' if delivery.accepted_at else 'package-check' }}"></i></span>
+            <div>
+              <strong>{{ "Step 2 · Start route" if delivery.accepted_at else "Step 1 · Receive products" }}</strong>
+              <small>{{ "Products received. Waiting for the store to mark the order as preparing." if delivery.accepted_at and delivery.order.order_status != "preparing" else "Products are received. Start GPS navigation when leaving the store." if delivery.accepted_at else "Check quantities and item condition at the store." }}</small>
+            </div>
+          </div>
+          {% if permissions.delivery_status %}
+            <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              {% if delivery.accepted_at and delivery.order.order_status != "preparing" %}
+                <button type="button" disabled><i data-lucide="package"></i>Waiting for store preparation</button>
+              {% else %}
+                <input type="hidden" name="action" value="{{ 'start' if delivery.accepted_at else 'accept' }}" />
+                <button type="submit"><i data-lucide="{{ 'navigation' if delivery.accepted_at else 'check' }}"></i>{{ "Start route" if delivery.accepted_at else "Confirm received & accept" }}</button>
+              {% endif %}
+            </form>
+          {% else %}
+            <button type="button" disabled>Status updates are disabled</button>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="delivery-empty-panel"><i data-lucide="package-check"></i><h2>No deliveries waiting</h2><p>New assignments from your store will appear here.</p></section>
+  {% endif %}
+  {% if total_pages > 1 %}
+    <nav class="delivery-page-pagination" aria-label="Assigned delivery pages">
+      <span>Showing {{ page_start }}&ndash;{{ page_end }} of {{ total_count }}</span>
+      <div>
+        {% if page > 1 %}<a href="{{ url_for('delivery.assigned_deliveries', q=search_term or none, page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>{% endif %}
+        {% for page_number in page_numbers %}
+          <a href="{{ url_for('delivery.assigned_deliveries', q=search_term or none, page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+        {% endfor %}
+        {% if page < total_pages %}<a href="{{ url_for('delivery.assigned_deliveries', q=search_term or none, page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>{% endif %}
+      </div>
+    </nav>
+  {% endif %}
+</div>
+{% endblock %}

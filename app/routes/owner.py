@@ -52,7 +52,10 @@ from app.models.commerce import (
 from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
+from app.realtime import publish_delivery_status
 from app.services import product_image_storage
+from app.services.delivery_routing import DeliveryRoutingError, geocode_address
+from app.services.delivery_tracking import fresh_driver_location
 from app.utils.email import send_platform_email
 from app.utils.password_validation import validate_strong_password
 from app.utils.team_invites import generate_team_invite_token
@@ -89,7 +92,7 @@ ORDER_PREVIEW_SIZE = 5
 ORDER_PAGE_SIZE = 10
 PAYMENT_PREVIEW_SIZE = 5
 PAYMENT_PAGE_SIZE = 10
-DELIVERY_PREVIEW_SIZE = 5
+DELIVERY_PREVIEW_SIZE = 10
 DELIVERY_PAGE_SIZE = 10
 QUOTATION_PREVIEW_SIZE = 6
 QUOTATION_PAGE_SIZE = 10
@@ -1911,16 +1914,28 @@ def team_workspace():
         abort(403)
     permissions = team_permissions_for(current_user)
     deliveries = []
+    total_count = 0
+    requested_page = max(1, request.args.get("page", 1, type=int) or 1)
+    total_pages = 1
+    page = 1
     if permissions.get("assigned_deliveries", False):
+        delivery_filters = (
+            Delivery.owner_id == owner.id,
+            Delivery.driver_id == driver.driver_id,
+            Delivery.status.in_(("scheduled", "out_for_delivery")),
+        )
+        total_count = db.session.scalar(
+            db.select(func.count(Delivery.delivery_id)).where(*delivery_filters)
+        ) or 0
+        total_pages = max(1, ceil(total_count / DELIVERY_PAGE_SIZE))
+        page = min(requested_page, total_pages)
         deliveries = db.session.scalars(
             db.select(Delivery)
             .options(joinedload(Delivery.order))
-            .where(
-                Delivery.owner_id == owner.id,
-                Delivery.driver_id == driver.driver_id,
-                Delivery.status.in_(("scheduled", "out_for_delivery")),
-            )
+            .where(*delivery_filters)
             .order_by(Delivery.delivery_date, Delivery.delivery_id)
+            .limit(DELIVERY_PAGE_SIZE)
+            .offset((page - 1) * DELIVERY_PAGE_SIZE)
         ).all()
     return render_template(
         "delivery/team_workspace.html",
@@ -1928,6 +1943,13 @@ def team_workspace():
         role="delivery",
         permissions=permissions,
         deliveries=deliveries,
+        total_count=total_count,
+        page=page,
+        total_pages=total_pages,
+        page_numbers=range(
+            max(1, page - 2),
+            min(total_pages, page + 2) + 1,
+        ),
     )
 
 
@@ -2093,9 +2115,21 @@ def team_delivery_update(delivery_id):
         abort(403)
     if action == "complete_cod" and not permissions.get("cod_collection", False):
         abort(403)
-    if action == "start" and delivery.status == "scheduled":
+    if action == "accept" and delivery.status == "scheduled":
+        delivery.accepted_at = delivery.accepted_at or datetime.now(timezone.utc)
+    elif action == "start" and delivery.status == "scheduled":
+        if delivery.accepted_at is None:
+            flash("Confirm receipt of the products before starting this route.", "warning")
+            return redirect(url_for("delivery.assigned_deliveries"))
+        if delivery.order.order_status != "preparing":
+            flash(
+                "The store must mark this order as preparing before it can leave.",
+                "warning",
+            )
+            return redirect(url_for("delivery.assigned_deliveries"))
         delivery.status = "out_for_delivery"
         delivery.order.order_status = "out_for_delivery"
+        delivery.started_at = datetime.now(timezone.utc)
     elif (
         action == "complete"
         and delivery.status == "out_for_delivery"
@@ -2106,6 +2140,7 @@ def team_delivery_update(delivery_id):
     ):
         delivery.status = "delivered"
         delivery.order.order_status = "delivered"
+        delivery.delivered_at = datetime.now(timezone.utc)
     elif (
         action == "complete_cod"
         and permissions.get("cod_collection", False)
@@ -2142,6 +2177,7 @@ def team_delivery_update(delivery_id):
         delivery.order.payment_status = "paid"
         delivery.status = "delivered"
         delivery.order.order_status = "delivered"
+        delivery.delivered_at = datetime.now(timezone.utc)
     else:
         abort(400)
 
@@ -2157,14 +2193,31 @@ def team_delivery_update(delivery_id):
             action,
         )
         raise
+    publish_delivery_status(
+        customer_id=delivery.order.customer_id,
+        delivery_id=delivery.delivery_id,
+        status=delivery.status,
+        accepted=delivery.accepted_at is not None,
+        updated_at=datetime.now(timezone.utc),
+    )
     flash(
-        "Delivery marked as out for delivery."
+        "Delivery accepted. You can now start the route."
+        if action == "accept"
+        else "Delivery marked as out for delivery."
         if action == "start"
         else "COD payment recorded and delivery marked as delivered."
         if action == "complete_cod"
         else "Delivery marked as delivered.",
         "success",
     )
+    if current_user.role == UserRole.DELIVERY.value:
+        if action == "accept":
+            return redirect(url_for("delivery.assigned_deliveries"))
+        if action == "start":
+            return redirect(url_for("delivery.active_route"))
+        if action in {"complete", "complete_cod"}:
+            return redirect(url_for("delivery.history"))
+        return redirect(url_for("delivery.dashboard"))
     return redirect(url_for("owner.team_workspace"))
 
 
@@ -4837,6 +4890,20 @@ def _refresh_delivery_driver(owner_id, driver_id):
     elif driver.availability_status == "on_delivery":
         driver.availability_status = "available"
         driver.current_assignment = None
+    if active_delivery is None:
+        driver.location_updated_at = None
+
+
+def _resolve_delivery_coordinates(delivery_address):
+    try:
+        latitude, longitude = geocode_address(delivery_address)
+        return latitude, longitude, None
+    except DeliveryRoutingError as exc:
+        current_app.logger.warning(
+            "Delivery address could not be geocoded | error=%s",
+            exc,
+        )
+        return None, None, str(exc)
 
 
 @owner_bp.get("/deliveries")
@@ -5013,12 +5080,17 @@ def delivery_create():
         if order is None or delivery_date is None:
             abort(400)
 
+        latitude, longitude, geocoding_error = _resolve_delivery_coordinates(
+            values["delivery_address"]
+        )
         delivery = Delivery(
             owner_id=owner_id,
             order_id=order.order_id,
             customer_name=values["customer_name"],
             contact_number=values["contact_number"] or None,
             delivery_address=values["delivery_address"],
+            delivery_latitude=latitude,
+            delivery_longitude=longitude,
             delivery_date=delivery_date,
             time_slot=values["time_slot"],
             driver_id=driver.driver_id if driver else None,
@@ -5054,7 +5126,12 @@ def delivery_create():
                 order.order_id,
             )
             raise
-        flash("Delivery scheduled successfully.", "success")
+        flash(
+            "Delivery scheduled successfully."
+            if not geocoding_error
+            else "Delivery scheduled, but its address could not be mapped. Verify the address before dispatch.",
+            "warning" if geocoding_error else "success",
+        )
         return redirect(
             url_for("owner.delivery_view", delivery_id=delivery.delivery_id)
         )
@@ -5110,9 +5187,22 @@ def delivery_edit(delivery_id):
             abort(400)
 
         previous_driver_id = delivery.driver_id
+        address_changed = delivery.delivery_address != values["delivery_address"]
         delivery.customer_name = values["customer_name"]
         delivery.contact_number = values["contact_number"] or None
         delivery.delivery_address = values["delivery_address"]
+        if (
+            address_changed
+            or delivery.delivery_latitude is None
+            or delivery.delivery_longitude is None
+        ):
+            latitude, longitude, geocoding_error = _resolve_delivery_coordinates(
+                values["delivery_address"]
+            )
+            delivery.delivery_latitude = latitude
+            delivery.delivery_longitude = longitude
+        else:
+            geocoding_error = None
         delivery.delivery_date = delivery_date
         delivery.time_slot = values["time_slot"]
         delivery.delivery_fee = delivery_fee
@@ -5130,7 +5220,12 @@ def delivery_edit(delivery_id):
                 delivery_id,
             )
             raise
-        flash("Delivery details updated.", "success")
+        flash(
+            "Delivery details updated."
+            if not geocoding_error
+            else "Delivery updated, but its address could not be mapped. Verify the address before dispatch.",
+            "warning" if geocoding_error else "success",
+        )
         return redirect(
             url_for("owner.delivery_view", delivery_id=delivery.delivery_id)
         )
@@ -5152,7 +5247,6 @@ def delivery_view(delivery_id):
         .options(
             joinedload(Delivery.order),
             joinedload(Delivery.driver),
-            selectinload(Delivery.items),
         )
         .where(
             Delivery.delivery_id == delivery_id,
@@ -5177,14 +5271,27 @@ def delivery_view(delivery_id):
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             delivery.status = "out_for_delivery"
             delivery.order.order_status = "out_for_delivery"
+            dispatch_time = datetime.now(timezone.utc)
+            delivery.accepted_at = delivery.accepted_at or dispatch_time
+            delivery.started_at = dispatch_time
             _refresh_delivery_driver(owner_id, delivery.driver_id)
             success_message = "Delivery is now out for delivery."
         elif action == "complete":
             if delivery.status != "out_for_delivery":
                 flash("Only active deliveries can be marked delivered.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            if (
+                delivery.order.payment_method == "cod"
+                and delivery.order.payment_status != "paid"
+            ):
+                flash(
+                    "Record the COD payment before completing this delivery.",
+                    "warning",
+                )
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             delivery.status = "delivered"
             delivery.order.order_status = "delivered"
+            delivery.delivered_at = datetime.now(timezone.utc)
             _refresh_delivery_driver(owner_id, delivery.driver_id)
             success_message = "Delivery marked as delivered."
         elif action == "cancel":
@@ -5212,13 +5319,49 @@ def delivery_view(delivery_id):
                 action,
             )
             raise
+        publish_delivery_status(
+            customer_id=delivery.order.customer_id,
+            delivery_id=delivery.delivery_id,
+            status=delivery.status,
+            accepted=delivery.accepted_at is not None,
+            updated_at=datetime.now(timezone.utc),
+        )
         flash(success_message, "success")
         return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+
+    item_count = db.session.scalar(
+        db.select(func.count(DeliveryItem.delivery_item_id)).where(
+            DeliveryItem.delivery_id == delivery.delivery_id
+        )
+    ) or 0
+    requested_items_page = max(
+        1,
+        request.args.get("items_page", 1, type=int) or 1,
+    )
+    items_total_pages = max(1, ceil(item_count / DELIVERY_PAGE_SIZE))
+    items_page = min(requested_items_page, items_total_pages)
+    delivery_items = db.session.scalars(
+        db.select(DeliveryItem)
+        .options(joinedload(DeliveryItem.product))
+        .where(DeliveryItem.delivery_id == delivery.delivery_id)
+        .order_by(DeliveryItem.delivery_item_id)
+        .limit(DELIVERY_PAGE_SIZE)
+        .offset((items_page - 1) * DELIVERY_PAGE_SIZE)
+    ).unique().all()
 
     return render_template(
         "delivery/delivery_view.html",
         **_owner_layout_context(owner_id),
         delivery=delivery,
+        delivery_items=delivery_items,
+        item_count=item_count,
+        items_page=items_page,
+        items_total_pages=items_total_pages,
+        items_page_numbers=range(
+            max(1, items_page - 2),
+            min(items_total_pages, items_page + 2) + 1,
+        ),
+        driver_location_fresh=fresh_driver_location(delivery.driver),
         status_label=DELIVERY_STATUS_LABELS.get(delivery.status, "Unknown"),
         can_dispatch=(
             delivery.status == "scheduled"
@@ -5229,6 +5372,11 @@ def delivery_view(delivery_id):
             delivery.status == "scheduled"
             and delivery.order.order_status in {"to_process", "preparing"}
         ),
+        delivery_monitor_url=url_for(
+            "delivery.monitor_route_plan",
+            delivery_id=delivery.delivery_id,
+        ),
+        mapbox_public_token=current_app.config.get("MAPBOX_PUBLIC_TOKEN", ""),
     )
 
 
@@ -5442,9 +5590,25 @@ def order_view(order_id):
                     "warning",
                 )
                 return redirect(url_for("owner.order_view", order_id=order.order_id))
+            if (
+                next_status == "delivered"
+                and order.payment_method == "cod"
+                and order.payment_status != "paid"
+            ):
+                flash(
+                    "Record the COD payment before completing this delivery.",
+                    "warning",
+                )
+                return redirect(url_for("owner.order_view", order_id=order.order_id))
             order.order_status = next_status
             if delivery and next_status in {"out_for_delivery", "delivered"}:
                 delivery.status = next_status
+                if next_status == "out_for_delivery":
+                    dispatch_time = datetime.now(timezone.utc)
+                    delivery.accepted_at = delivery.accepted_at or dispatch_time
+                    delivery.started_at = delivery.started_at or dispatch_time
+                else:
+                    delivery.delivered_at = datetime.now(timezone.utc)
                 _refresh_delivery_driver(owner_id, delivery.driver_id)
             success_message = (
                 "Order marked as completed."

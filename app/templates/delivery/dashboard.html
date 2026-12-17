@@ -1,0 +1,116 @@
+{% extends "layouts/deliverybase.html" %}
+
+{% block title %}Overview{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/dashboard.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="delivery-dashboard">
+  <header class="delivery-page-heading">
+    <div>
+      <p>Delivery portal / Overview</p>
+      <h1>Your delivery shift</h1>
+      <span>See what needs attention next for {{ store_name if store_name is defined else store.store_name }}.</span>
+    </div>
+    <div class="delivery-heading-actions">
+      <time datetime="{{ dashboard_date_iso }}">{{ dashboard_date }}</time>
+      <a href="{{ url_for('delivery.assigned_deliveries') }}"><i data-lucide="truck"></i>View assignments</a>
+    </div>
+  </header>
+
+  <section class="delivery-metrics" aria-label="Delivery overview">
+    <article>
+      <div class="delivery-metric-icon is-indigo"><i data-lucide="truck"></i></div>
+      <div><span>Active assignments</span><strong>{{ active_count }}</strong><small>Scheduled and on the road</small></div>
+    </article>
+    <article>
+      <div class="delivery-metric-icon is-orange"><i data-lucide="calendar-clock"></i></div>
+      <div><span>Scheduled</span><strong>{{ scheduled_count }}</strong><small>Waiting to start</small></div>
+    </article>
+    <article>
+      <div class="delivery-metric-icon is-blue"><i data-lucide="route"></i></div>
+      <div><span>On the road</span><strong>{{ out_for_delivery_count }}</strong><small>Currently in progress</small></div>
+    </article>
+    <article>
+      <div class="delivery-metric-icon is-green"><i data-lucide="circle-check"></i></div>
+      <div><span>Completed today</span><strong>{{ completed_today }}</strong><small>{{ completed_this_week }} completed this week</small></div>
+    </article>
+  </section>
+
+  <section class="delivery-dashboard-grid delivery-dashboard-main">
+    <article class="delivery-panel delivery-current-work">
+      <header>
+        <div>
+          <span class="delivery-panel-eyebrow">{{ "Current route" if live_delivery else "Up next" }}</span>
+          <h2>{{ "Delivery in progress" if live_delivery else "Next assignment" }}</h2>
+          <p>{{ "Continue navigation and confirm the handoff when you arrive." if live_delivery else "Receive the items, then start the route when the store is ready." }}</p>
+        </div>
+        <a href="{{ url_for('delivery.assigned_deliveries') }}">Manage assignments</a>
+      </header>
+      {% if next_delivery %}
+        <div class="delivery-task-summary">
+          <div class="delivery-task-summary-heading">
+            <div>
+              <span class="delivery-status-pill is-{{ next_delivery.status|replace('_', '-') }}">{{ status_labels[next_delivery.status] }}</span>
+              <h3>{{ next_delivery.order_id }}</h3>
+              <p>{{ next_delivery.customer_name }}</p>
+            </div>
+            <span class="delivery-task-icon"><i data-lucide="{{ 'navigation' if live_delivery else 'package-check' }}"></i></span>
+          </div>
+          <div class="delivery-task-address"><i data-lucide="map-pin"></i><span>{{ next_delivery.delivery_address }}</span></div>
+          <dl class="delivery-task-facts">
+            <div><dt>Delivery window</dt><dd>{{ next_delivery.delivery_date.strftime("%d %b %Y") }} · {{ next_delivery.time_slot }}</dd></div>
+            <div><dt>Payment</dt><dd>{{ "Cash on delivery" if next_delivery.order.payment_method == "cod" else next_delivery.order.payment_method|upper }}</dd></div>
+          </dl>
+          {% if live_delivery %}
+            <div class="delivery-task-hint"><i data-lucide="map"></i><span>GPS sharing and delivery confirmation are managed from the active route.</span></div>
+            <a class="delivery-task-action" href="{{ url_for('delivery.active_route') }}"><i data-lucide="navigation"></i>Continue navigation</a>
+          {% elif not permissions.delivery_status %}
+            <button class="delivery-task-action" type="button" disabled>Status updates are disabled</button>
+          {% elif next_delivery.accepted_at and next_delivery.order.order_status != "preparing" %}
+            <div class="delivery-task-hint"><i data-lucide="clock-3"></i><span>Items are received. Waiting for the store to mark the order as preparing.</span></div>
+            <button class="delivery-task-action" type="button" disabled>Waiting for store preparation</button>
+          {% else %}
+            <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=next_delivery.delivery_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <input type="hidden" name="action" value="{{ 'start' if next_delivery.accepted_at else 'accept' }}" />
+              <button class="delivery-task-action" type="submit">
+                <i data-lucide="{{ 'navigation' if next_delivery.accepted_at else 'package-check' }}"></i>
+                {{ "Start delivery" if next_delivery.accepted_at else "Confirm received & accept" }}
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="delivery-empty-state"><i data-lucide="calendar-check"></i><strong>All caught up</strong><p>New assignments from your store will appear here.</p></div>
+      {% endif %}
+    </article>
+
+    <aside class="delivery-panel delivery-progress-panel">
+      <header>
+        <div><span class="delivery-panel-eyebrow">Daily summary</span><h2>Your progress</h2><p>Completed deliveries scheduled for today</p></div>
+      </header>
+      <div class="delivery-progress-ring" style="--delivery-progress: {{ progress }}%">
+        <span><strong>{{ progress }}%</strong><small>complete</small></span>
+      </div>
+      <p>{{ completed_today }} of {{ today_deliveries|length }} deliveries completed today.</p>
+      <div class="delivery-progress-notes">
+        {% for notification in notifications[:2] %}
+          <div><i data-lucide="{{ notification.icon }}"></i><span><strong>{{ notification.title }}</strong><small>{{ notification.message }}</small></span></div>
+        {% else %}
+          <div><i data-lucide="sparkles"></i><span><strong>Ready for your next route</strong><small>Assignments will appear here automatically.</small></span></div>
+        {% endfor %}
+      </div>
+    </aside>
+  </section>
+
+  <section class="delivery-panel delivery-overview-links">
+    <a href="{{ url_for('delivery.assigned_deliveries') }}"><i data-lucide="package-check"></i><span><strong>Assigned deliveries</strong><small>Receive and accept orders</small></span></a>
+    <a href="{{ url_for('delivery.active_route') }}"><i data-lucide="navigation"></i><span><strong>Active route</strong><small>Follow GPS and complete delivery</small></span></a>
+    <a href="{{ url_for('delivery.history') }}"><i data-lucide="history"></i><span><strong>Delivery history</strong><small>Review completed routes</small></span></a>
+  </section>
+</div>
+{% endblock %}
+
