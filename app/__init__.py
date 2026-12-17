@@ -17,6 +17,7 @@ from werkzeug.exceptions import NotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.routes.admin import admin_bp
+from app.routes.delivery import delivery_bp
 from app.routes.owner import owner_bp
 from app.services.product_image_storage import (
     ProductImageStorageError,
@@ -46,6 +47,7 @@ def create_app(config_overrides=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=trusted_proxy_count)
 
     app.register_blueprint(admin_bp)
+    app.register_blueprint(delivery_bp)
     app.register_blueprint(owner_bp)
     db.init_app(app)
     migrate.init_app(app, db)

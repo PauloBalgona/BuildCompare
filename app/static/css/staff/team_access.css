@@ -457,6 +457,7 @@
 .owner-team-dialog-actions button,
 .owner-team-manage-form button,
 .owner-team-access-toggle button,
+.owner-team-delivery-action,
 .owner-team-delivery-list button {
   display: inline-flex;
   min-height: 34px;
@@ -470,12 +471,15 @@
   font: inherit;
   font-size: 9px;
   font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
 
 .owner-team-dialog-actions button,
 .owner-team-manage-form button,
+.owner-team-delivery-action,
 .owner-team-delivery-list button {
   border-color: #5140ee;
   background: #5140ee;
@@ -484,6 +488,7 @@
 
 .owner-team-dialog-actions button:hover,
 .owner-team-manage-form button:hover,
+.owner-team-delivery-action:hover,
 .owner-team-delivery-list button:hover {
   border-color: #4232dc;
   background: #4232dc;
@@ -913,6 +918,49 @@
 .owner-team-delivery-list {
   display: grid;
   padding: 0 14px 10px;
+}
+
+.owner-team-delivery-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #edf0f5;
+  padding: 10px 14px;
+  color: #8792a6;
+  font-size: 9px;
+}
+
+.owner-team-delivery-pagination > div {
+  display: flex;
+  gap: 4px;
+}
+
+.owner-team-delivery-pagination a {
+  display: inline-flex;
+  min-width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e6e9f1;
+  border-radius: 5px;
+  background: #fff;
+  padding: 0 6px;
+  color: #69758b;
+  font-size: 9px;
+  text-decoration: none;
+}
+
+.owner-team-delivery-pagination a.is-current,
+.owner-team-delivery-pagination a:hover {
+  border-color: #d7d2ff;
+  background: #f1f0ff;
+  color: #5140ee;
+}
+
+.owner-team-delivery-pagination svg {
+  width: 13px;
+  height: 13px;
 }
 
 .owner-team-delivery-list article {

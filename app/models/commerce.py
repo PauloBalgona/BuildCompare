@@ -446,6 +446,9 @@ class Driver(db.Model):
         index=True,
     )
     current_assignment = db.Column(db.String(150), nullable=True)
+    current_latitude = db.Column(db.Float, nullable=True)
+    current_longitude = db.Column(db.Float, nullable=True)
+    location_updated_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
     owner = db.relationship("User", foreign_keys=[owner_id])
     user = db.relationship("User", foreign_keys=[user_id])
@@ -479,6 +482,8 @@ class Delivery(db.Model):
     customer_name = db.Column(db.String(150), nullable=False)
     contact_number = db.Column(db.String(50), nullable=True)
     delivery_address = db.Column(db.Text, nullable=False)
+    delivery_latitude = db.Column(db.Float, nullable=True)
+    delivery_longitude = db.Column(db.Float, nullable=True)
     delivery_date = db.Column(db.Date, nullable=False, index=True)
     time_slot = db.Column(db.String(50), nullable=False)
     driver_id = db.Column(
@@ -498,6 +503,9 @@ class Delivery(db.Model):
         default=Decimal("0.00"),
     )
     status = db.Column(db.String(24), nullable=False, default="scheduled", index=True)
+    accepted_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    started_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    delivered_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,

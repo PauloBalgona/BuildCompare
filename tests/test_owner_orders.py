@@ -229,6 +229,8 @@ def test_delivery_order_view_advances_through_delivery_statuses(
             "to_process",
             "delivery",
         )
+        order.payment_method = "cash"
+        order.payment_status = "paid"
         product = Product(
             owner_id=owner.id,
             sku="ORDER-CEMENT",
@@ -344,6 +346,8 @@ def test_pickup_order_has_complete_action_and_cannot_be_cancelled_after_dispatch
             "preparing",
             "pickup",
         )
+        pickup_order.payment_method = "cash"
+        pickup_order.payment_status = "paid"
         delivery_order = _create_order(
             owner.id,
             "ORD-5002",

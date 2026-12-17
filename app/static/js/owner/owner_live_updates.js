@@ -461,6 +461,11 @@ document.addEventListener("DOMContentLoaded", () => {
       setLiveStatus("WebSocket unavailable; backup polling active", true);
     });
     socket.on("workspace_changed", () => refreshPage().catch(console.error));
+    socket.on("delivery_location", (payload) => {
+      document.dispatchEvent(
+        new CustomEvent("buildcompare:delivery-location", { detail: payload }),
+      );
+    });
   } else {
     setLiveStatus("WebSocket unavailable; backup polling active", true);
   }

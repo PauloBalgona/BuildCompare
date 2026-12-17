@@ -4,6 +4,7 @@ from decimal import Decimal
 from app.extensions import db
 from app.models.commerce import Delivery, DeliveryItem, Driver, Order, OrderItem
 from app.models.user import AccountStatus, User, UserRole
+from app.services.delivery_routing import DeliveryRoutingError
 
 
 def _create_owner(email):
@@ -97,6 +98,56 @@ def test_deliveries_page_filters_owner_data_and_links_actions(app, client):
     assert b"ORD-DLV-1001" in scheduled_response.data
 
 
+def test_delivery_schedule_shows_ten_rows_per_page(app, client):
+    with app.app_context():
+        owner = _create_owner("delivery-pagination-owner@example.com")
+        delivery_id = None
+        for index in range(11):
+            order = _create_order(owner.id, f"PAGE-DLV-{index:02d}")
+            delivery = _create_delivery(owner.id, order)
+            if index == 0:
+                delivery_id = delivery.delivery_id
+                db.session.add_all(
+                    [
+                        DeliveryItem(
+                            delivery_id=delivery.delivery_id,
+                            item_name=f"Delivery item {item_index:02d}",
+                            quantity=1,
+                            unit="piece",
+                            line_total=Decimal("100.00"),
+                        )
+                        for item_index in range(11)
+                    ]
+                )
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    preview_response = client.get("/owner/deliveries")
+    all_response = client.get("/owner/deliveries?view=all")
+    second_page_response = client.get("/owner/deliveries?view=all&page=2")
+    item_first_page_response = client.get(
+        f"/owner/deliveries/{delivery_id}/view"
+    )
+    item_second_page_response = client.get(
+        f"/owner/deliveries/{delivery_id}/view?items_page=2"
+    )
+
+    assert preview_response.status_code == 200
+    assert preview_response.data.count(b'class="owner-delivery-reference"') == 10
+    assert all_response.status_code == 200
+    assert all_response.data.count(b'class="owner-delivery-reference"') == 10
+    assert b'href="/owner/deliveries?status=all&amp;view=all&amp;page=2"' in all_response.data
+    assert second_page_response.status_code == 200
+    assert second_page_response.data.count(b'class="owner-delivery-reference"') == 1
+    assert item_first_page_response.status_code == 200
+    assert item_first_page_response.data.count(b"<td><strong>Delivery item ") == 10
+    assert b"Delivery item 10" not in item_first_page_response.data
+    assert item_second_page_response.status_code == 200
+    assert item_second_page_response.data.count(b"<td><strong>Delivery item ") == 1
+    assert b"Delivery item 10" in item_second_page_response.data
+
+
 def test_driver_availability_hides_unactivated_and_deactivated_accounts(app, client):
     with app.app_context():
         owner = _create_owner("delivery-active-filter-owner@example.com")
@@ -129,7 +180,16 @@ def test_driver_availability_hides_unactivated_and_deactivated_accounts(app, cli
     assert b"Pending Driver" not in response.data
 
 
-def test_scheduling_delivery_copies_order_items_and_owner_driver(app, client, csrf_token_for):
+def test_scheduling_delivery_copies_order_items_and_owner_driver(
+    app,
+    client,
+    csrf_token_for,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "app.routes.owner.geocode_address",
+        lambda address: (14.5995, 120.9842),
+    )
     with app.app_context():
         owner = _create_owner("delivery-create-owner@example.com")
         order = _create_order(owner.id, "ORD-DLV-2001")
@@ -181,6 +241,8 @@ def test_scheduling_delivery_copies_order_items_and_owner_driver(app, client, cs
         assert delivery.status == "scheduled"
         assert delivery.total_amount == Decimal("1250.00")
         assert delivery.delivery_fee == Decimal("150.00")
+        assert delivery.delivery_latitude == 14.5995
+        assert delivery.delivery_longitude == 120.9842
         assert len(delivery.items) == 1
         assert isinstance(delivery.items[0], DeliveryItem)
         assert delivery.items[0].item_name == "Cement bag"
@@ -237,12 +299,19 @@ def test_edit_and_view_delivery_are_owner_scoped_and_update_details(
     app,
     client,
     csrf_token_for,
+    monkeypatch,
 ):
+    monkeypatch.setattr(
+        "app.routes.owner.geocode_address",
+        lambda address: (14.5764, 121.0851),
+    )
     with app.app_context():
         owner = _create_owner("delivery-edit-owner@example.com")
         other_owner = _create_owner("delivery-edit-other@example.com")
         order = _create_order(owner.id, "ORD-DLV-3001")
         delivery = _create_delivery(owner.id, order)
+        delivery.delivery_latitude = 14.5000
+        delivery.delivery_longitude = 120.9000
         delivery_id = delivery.delivery_id
         other_id = other_owner.id
         owner_id = owner.id
@@ -274,10 +343,57 @@ def test_edit_and_view_delivery_are_owner_scoped_and_update_details(
         assert delivery.contact_number == "09998887777"
         assert delivery.time_slot == "1:00 PM - 3:00 PM"
         assert delivery.delivery_fee == Decimal("200.00")
+        assert delivery.delivery_latitude == 14.5764
+        assert delivery.delivery_longitude == 121.0851
 
     _login_as(client, other_id)
     assert client.get(f"/owner/deliveries/{delivery_id}/view").status_code == 404
     assert client.get(f"/owner/deliveries/{delivery_id}/edit").status_code == 404
+
+
+def test_scheduling_delivery_keeps_record_and_warns_when_address_cannot_be_geocoded(
+    app,
+    client,
+    csrf_token_for,
+    monkeypatch,
+):
+    def fail_geocoding(address):
+        raise DeliveryRoutingError("The delivery address could not be located.")
+
+    monkeypatch.setattr("app.routes.owner.geocode_address", fail_geocoding)
+    with app.app_context():
+        owner = _create_owner("delivery-geocode-failure@example.com")
+        _create_order(owner.id, "ORD-DLV-GEOCODE-FAIL")
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    response = client.post(
+        "/owner/deliveries/new",
+        data={
+            "csrf_token": csrf_token_for(client),
+            "order_id": "ORD-DLV-GEOCODE-FAIL",
+            "customer_name": "Ana Ramos",
+            "contact_number": "",
+            "delivery_address": "12 Sampaguita St., Quezon City",
+            "delivery_date": date.today().isoformat(),
+            "time_slot": "9:00 AM - 12:00 PM",
+            "delivery_fee": "0.00",
+            "driver_id": "",
+        },
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    assert b"Delivery scheduled, but its address could not be mapped." in response.data
+    with app.app_context():
+        delivery = db.session.scalar(
+            db.select(Delivery).where(Delivery.order_id == "ORD-DLV-GEOCODE-FAIL")
+        )
+        assert delivery is not None
+        assert delivery.delivery_address == "12 Sampaguita St., Quezon City"
+        assert delivery.delivery_latitude is None
+        assert delivery.delivery_longitude is None
 
 
 def test_delivery_workflow_updates_order_and_driver_availability(
@@ -288,6 +404,8 @@ def test_delivery_workflow_updates_order_and_driver_availability(
     with app.app_context():
         owner = _create_owner("delivery-status-owner@example.com")
         order = _create_order(owner.id, "ORD-DLV-4001")
+        order.payment_method = "cash"
+        order.payment_status = "paid"
         driver = Driver(
             owner_id=owner.id,
             driver_name="Nico Reyes",
@@ -333,6 +451,48 @@ def test_delivery_workflow_updates_order_and_driver_availability(
         assert order.order_status == "delivered"
         assert driver.availability_status == "available"
         assert driver.current_assignment is None
+
+
+def test_unpaid_cod_cannot_be_completed_from_owner_delivery_or_order_page(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("delivery-cod-owner@example.com")
+        order = _create_order(
+            owner.id,
+            "ORD-DLV-COD-GUARD",
+            status="out_for_delivery",
+        )
+        order.payment_method = "cod"
+        order.payment_status = "awaiting_payment"
+        delivery = _create_delivery(owner.id, order, status="out_for_delivery")
+        delivery_id = delivery.delivery_id
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    delivery_response = client.post(
+        f"/owner/deliveries/{delivery_id}/view",
+        data={"csrf_token": csrf_token_for(client), "action": "complete"},
+        follow_redirects=True,
+    )
+    assert delivery_response.status_code == 200
+    assert b"Record the COD payment before completing this delivery." in delivery_response.data
+
+    order_response = client.post(
+        "/owner/orders/ORD-DLV-COD-GUARD/view",
+        data={"csrf_token": csrf_token_for(client), "action": "advance"},
+        follow_redirects=True,
+    )
+    assert order_response.status_code == 200
+    assert b"Record the COD payment before completing this delivery." in order_response.data
+    with app.app_context():
+        saved_delivery = db.session.get(Delivery, delivery_id)
+        saved_order = db.session.get(Order, "ORD-DLV-COD-GUARD")
+        assert saved_delivery.status == "out_for_delivery"
+        assert saved_order.order_status == "out_for_delivery"
 
 
 def test_advancing_order_updates_assigned_driver_availability(

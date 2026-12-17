@@ -1,0 +1,41 @@
+{% extends "layouts/deliverybase.html" %}
+
+{% block title %}Notifications{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/pages.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="delivery-page">
+  <header class="delivery-page-heading">
+    <div><p>Delivery portal / Notifications</p><h1>Notifications</h1><span>Assignments, route updates, and completed deliveries.</span></div>
+    <span class="delivery-page-count">{{ total_count }} updates</span>
+  </header>
+  {% if notifications %}
+    <section class="delivery-notification-list">
+      {% for notification in notifications %}
+        <article>
+          <span><i data-lucide="{{ notification.icon }}"></i></span>
+          <div><strong>{{ notification.title }}</strong><p>{{ notification.message }}</p><small>{{ notification.date.strftime("%d %b %Y") }}</small></div>
+          <span class="delivery-status-pill">{{ notification.status }}</span>
+        </article>
+      {% endfor %}
+    </section>
+  {% else %}
+    <section class="delivery-empty-panel"><i data-lucide="bell"></i><h2>No notifications yet</h2><p>Assignment and delivery updates will appear here.</p></section>
+  {% endif %}
+  {% if total_pages > 1 %}
+    <nav class="delivery-page-pagination" aria-label="Notification pages">
+      <span>Showing {{ page_start }}&ndash;{{ page_end }} of {{ total_count }}</span>
+      <div>
+        {% if page > 1 %}<a href="{{ url_for('delivery.notifications', page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>{% endif %}
+        {% for page_number in page_numbers %}
+          <a href="{{ url_for('delivery.notifications', page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+        {% endfor %}
+        {% if page < total_pages %}<a href="{{ url_for('delivery.notifications', page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>{% endif %}
+      </div>
+    </nav>
+  {% endif %}
+</div>
+{% endblock %}

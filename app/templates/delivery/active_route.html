@@ -1,0 +1,154 @@
+{% extends "layouts/deliverybase.html" %}
+
+{% block title %}Active route{% endblock %}
+
+{% block extra_head %}
+  {% if mapbox_public_token %}
+    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" />
+  {% else %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/pages.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/route.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="delivery-page">
+  <header class="delivery-page-heading">
+    <div><p>Delivery portal / Active route</p><h1>Active route</h1><span>Follow the route, share live GPS, and complete the customer delivery.</span></div>
+    {% if delivery %}<span class="delivery-page-count is-live">In progress</span>{% endif %}
+  </header>
+
+  {% if delivery %}
+    <ol class="delivery-process-stepper" aria-label="Delivery process">
+      <li class="is-complete"><span><i data-lucide="clipboard-check"></i></span><div><strong>Assigned</strong><small>Order received</small></div></li>
+      <li class="is-complete"><span><i data-lucide="package-check"></i></span><div><strong>Received</strong><small>Items verified</small></div></li>
+      <li class="is-current"><span><i data-lucide="navigation"></i></span><div><strong>On route</strong><small data-gps-step-status>Connecting GPS</small></div></li>
+      <li><span><i data-lucide="circle-check"></i></span><div><strong>Delivered</strong><small>Confirm handoff</small></div></li>
+    </ol>
+    <section class="delivery-route-layout">
+      <article class="delivery-route-map-panel">
+        <header>
+          <div><h2>Live route · {{ delivery.order_id }}</h2><p>{{ delivery.customer_name }} · {{ delivery.delivery_address }}</p></div>
+          <span class="delivery-gps-status" data-gps-status><i></i><span>GPS ready</span></span>
+        </header>
+        <div
+          class="delivery-map"
+          data-delivery-map
+          data-location-url="{{ url_for('delivery.update_location') }}"
+          data-route-url="{{ url_for('delivery.route_plan') }}"
+          data-csrf-token="{{ csrf_token() }}"
+          data-mapbox-token="{{ mapbox_public_token }}"
+          data-delivery-id="{{ delivery.delivery_id }}"
+          data-current-latitude="{{ driver.current_latitude if driver_location_fresh else '' }}"
+          data-current-longitude="{{ driver.current_longitude if driver_location_fresh else '' }}"
+          data-current-updated-at="{{ driver.location_updated_at.isoformat() if driver_location_fresh else '' }}"
+          data-destination-latitude="{{ delivery.delivery_latitude if delivery.delivery_latitude is not none else '' }}"
+          data-destination-longitude="{{ delivery.delivery_longitude if delivery.delivery_longitude is not none else '' }}"
+          data-store-latitude="{{ store.latitude if store and store.latitude is not none else '' }}"
+          data-store-longitude="{{ store.longitude if store and store.longitude is not none else '' }}"
+          data-destination="{{ delivery.delivery_address }}"
+        >
+          <div class="delivery-map-fallback"><i data-lucide="map"></i><strong>Loading live map</strong></div>
+        </div>
+        <div class="delivery-navigation-instructions" data-navigation-instructions aria-live="polite">
+          <div class="delivery-navigation-primary"><span>Continue to</span><strong data-current-instruction>Follow the highlighted route</strong></div>
+          <div><span>Next maneuver</span><strong data-next-instruction>Arrive at your destination</strong><small data-next-maneuver-distance>Calculating distance</small></div>
+          <div><span>Remaining distance</span><strong data-remaining-distance>—</strong></div>
+          <div><span>Estimated arrival</span><strong data-estimated-arrival>—</strong></div>
+        </div>
+        <div class="delivery-arrival-banner" data-arrival-banner hidden>
+          <i data-lucide="map-pin-check"></i>
+          <div><strong>You have arrived at the destination</strong><span>Confirm the handoff below. The order will not complete automatically.</span></div>
+        </div>
+        <div class="delivery-route-footer">
+          <div><span>Driver position</span><strong data-gps-location>Waiting for GPS</strong><small data-gps-updated>Location updates appear here</small></div>
+          <div class="delivery-route-actions">
+            <button type="button" data-gps-toggle><i data-lucide="crosshair"></i><span>Start live GPS</span></button>
+            <button type="button" data-map-center><i data-lucide="locate-fixed"></i><span>Center on me</span></button>
+            <button type="button" data-voice-toggle aria-pressed="false"><i data-lucide="volume-2"></i><span>Voice off</span></button>
+          </div>
+        </div>
+        <p class="delivery-gps-notice" data-gps-notice aria-live="polite">Live GPS starts when this route opens. Allow location access and keep this page open; background tracking may pause.</p>
+        <div class="delivery-route-summary" data-route-summary>
+          <div><span>Driving route</span><strong>Calculating road route...</strong></div>
+          <div><span>Distance</span><strong>—</strong></div>
+          <div><span>Est. travel time</span><strong>—</strong></div>
+        </div>
+      </article>
+
+      <aside class="delivery-route-sidebar">
+        <section class="delivery-panel delivery-route-queue">
+          <header><div><h2>Current delivery</h2><p>Route to the customer for this delivery</p></div></header>
+          <ol data-route-stops>
+            {% for route_delivery in route_deliveries %}
+              <li class="{{ 'is-current' if route_delivery.delivery_id == delivery.delivery_id else '' }}">
+                <span>{{ loop.index }}</span>
+                <div><strong>{{ route_delivery.order_id }} · {{ route_delivery.customer_name }}</strong><small>{{ route_delivery.delivery_address }}</small></div>
+              </li>
+            {% endfor %}
+          </ol>
+        </section>
+
+        <section class="delivery-panel delivery-turn-by-turn">
+          <header><div><h2>Turn-by-turn directions</h2><p>Road guidance for this delivery</p></div></header>
+          <ol data-route-instructions>
+            <li><span><i data-lucide="route"></i></span><div><strong>Calculating route</strong><small>Road directions will appear here.</small></div></li>
+          </ol>
+        </section>
+
+        <section class="delivery-panel">
+          <header><div><h2>Delivery details</h2><p>Customer and payment information</p></div></header>
+          <dl class="delivery-detail-list">
+            <div><dt>Customer</dt><dd>{{ delivery.customer_name }}</dd></div>
+            <div><dt>Contact</dt><dd>{{ delivery.contact_number or "Not provided" }}</dd></div>
+            <div><dt>Address</dt><dd>{{ delivery.delivery_address }}</dd></div>
+            <div><dt>Schedule</dt><dd>{{ delivery.delivery_date.strftime("%d %b %Y") }} · {{ delivery.time_slot }}</dd></div>
+            <div><dt>Payment</dt><dd>{{ "Cash on delivery" if delivery.order.payment_method == "cod" else delivery.order.payment_method|upper }}</dd></div>
+            <div><dt>Amount</dt><dd>₱{{ "{:,.2f}".format(delivery.total_amount) }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="delivery-panel">
+          <header><div><h2>Products in this route</h2><p>Verify before handoff</p></div></header>
+          <div class="delivery-route-items">
+            {% for item in delivery.items %}
+              <div><span>{{ item.item_name }}</span><strong>{{ item.quantity }} {{ item.unit }}</strong></div>
+            {% else %}
+              <p>No item details were copied to this delivery.</p>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="delivery-panel delivery-complete-card">
+          <header><div><h2>Complete delivery</h2><p>Confirm only after customer handoff.</p></div></header>
+          {% if permissions.delivery_status %}
+            <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <input type="hidden" name="action" value="{{ 'complete_cod' if delivery.order.payment_method == 'cod' and delivery.order.payment_status != 'paid' and permissions.cod_collection else 'complete' }}" />
+              {% if delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" and not permissions.cod_collection %}
+                <button type="button" disabled>COD collection is disabled</button>
+              {% else %}
+                <button type="submit"><i data-lucide="circle-check"></i>{{ "Collect COD & complete" if delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" else "Confirm delivered" }}</button>
+              {% endif %}
+            </form>
+          {% else %}
+            <button type="button" disabled>Status updates are disabled</button>
+          {% endif %}
+        </section>
+      </aside>
+    </section>
+  {% else %}
+    <section class="delivery-empty-panel"><i data-lucide="navigation"></i><h2>No active route</h2><p>Accept an assignment, then start its route from Assigned deliveries.</p><a href="{{ url_for('delivery.assigned_deliveries') }}">View assignments</a></section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  {% if mapbox_public_token %}
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js" defer></script>
+  {% else %}
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/delivery/route.js') }}" defer></script>
+{% endblock %}

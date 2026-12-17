@@ -1,6 +1,12 @@
-{% extends "layouts/staffbase.html" %}
+{% extends "layouts/deliverybase.html" if current_user.role == "delivery" else "layouts/staffbase.html" %}
 
 {% block title %}My account{% endblock %}
+
+{% block extra_head %}
+  {% if current_user.role == "delivery" %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/staffbase.css') }}" />
+  {% endif %}
+{% endblock %}
 
 {% block content %}
 <section class="staff-account-page">

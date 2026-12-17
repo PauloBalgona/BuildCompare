@@ -4,6 +4,11 @@
 
 {% block extra_head %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/deliveries.css') }}" />
+  {% if mapbox_public_token %}
+    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" />
+  {% else %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -26,12 +31,12 @@
   </header>
 
   <section class="owner-delivery-progress" aria-label="Delivery progress">
-    {% for value, label in [("scheduled", "Scheduled"), ("out_for_delivery", "On the way"), ("delivered", "Delivered")] %}
-      {% set is_complete = delivery.status == "delivered" or (delivery.status == "out_for_delivery" and value == "scheduled") or (delivery.status == "out_for_delivery" and value == "out_for_delivery") or (delivery.status == "scheduled" and value == "scheduled") %}
+    {% for value, label in [("scheduled", "Scheduled"), ("accepted", "Received"), ("out_for_delivery", "On the way"), ("delivered", "Delivered")] %}
+      {% set is_complete = delivery.status == "delivered" or (delivery.status == "out_for_delivery" and value in ["scheduled", "accepted", "out_for_delivery"]) or (delivery.status == "scheduled" and value == "scheduled") or (delivery.accepted_at and value == "accepted") %}
       <div class="owner-delivery-progress-step {{ 'is-complete' if is_complete else '' }} {{ 'is-cancelled' if delivery.status == 'cancelled' }}">
         <span><i data-lucide="{{ 'check' if is_complete else 'circle' }}"></i></span><strong>{{ label }}</strong>
       </div>
-      {% if not loop.last %}<span class="owner-delivery-progress-line {{ 'is-complete' if delivery.status in ['out_for_delivery', 'delivered'] }}"></span>{% endif %}
+      {% if not loop.last %}<span class="owner-delivery-progress-line {{ 'is-complete' if (delivery.status in ['out_for_delivery', 'delivered'] or (delivery.accepted_at and value == 'scheduled')) }}"></span>{% endif %}
     {% endfor %}
     {% if delivery.status == "cancelled" %}<span class="owner-delivery-cancelled-note"><i data-lucide="circle-x"></i>Delivery cancelled</span>{% endif %}
   </section>
@@ -53,20 +58,32 @@
 
       <section class="owner-delivery-detail-card">
         <div class="owner-delivery-detail-card-heading">
-          <div><span class="owner-delivery-detail-icon"><i data-lucide="package"></i></span><div><h2>Items in this delivery</h2><p>{{ delivery.items|length }} item{% if delivery.items|length != 1 %}s{% endif %} from order {{ delivery.order_id }}</p></div></div>
+          <div><span class="owner-delivery-detail-icon"><i data-lucide="package"></i></span><div><h2>Items in this delivery</h2><p>{{ item_count }} item{% if item_count != 1 %}s{% endif %} from order {{ delivery.order_id }}</p></div></div>
           {% if current_user.role == "owner" or team_permissions.get("orders") %}<a href="{{ url_for('owner.order_view', order_id=delivery.order_id) }}">View order</a>{% endif %}
         </div>
-        {% if delivery.items %}
+        {% if delivery_items %}
           <div class="owner-delivery-items-table-scroll">
             <table class="owner-delivery-items-table">
               <thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Line total</th></tr></thead>
               <tbody>
-                {% for item in delivery.items %}
+                {% for item in delivery_items %}
                   <tr><td><strong>{{ item.item_name }}</strong>{% if item.product %}<small>{{ item.product.product_name }}</small>{% endif %}</td><td>{{ item.quantity }} {{ item.unit }}</td><td>₱{{ "{:,.2f}".format(item.line_total) }}</td></tr>
                 {% endfor %}
               </tbody>
             </table>
           </div>
+          {% if items_total_pages > 1 %}
+            <nav class="owner-delivery-pagination" aria-label="Delivery item pages">
+              <span>Page {{ items_page }} of {{ items_total_pages }}</span>
+              <div>
+                {% if items_page > 1 %}<a href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id, items_page=items_page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>{% endif %}
+                {% for page_number in items_page_numbers %}
+                  <a href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id, items_page=page_number) }}" class="{{ 'is-current' if page_number == items_page else '' }}" {% if page_number == items_page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+                {% endfor %}
+                {% if items_page < items_total_pages %}<a href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id, items_page=items_page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>{% endif %}
+              </div>
+            </nav>
+          {% endif %}
         {% else %}
           <p class="owner-delivery-detail-empty">No item details were saved with this delivery. View the linked order for its current items.</p>
         {% endif %}
@@ -89,6 +106,46 @@
           <div class="owner-delivery-no-driver"><i data-lucide="user-round-plus"></i><div><strong>No driver assigned</strong><span>Assign an available driver before dispatch.</span></div></div>
           <a class="owner-delivery-inline-link" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">Assign a driver <i data-lucide="arrow-right"></i></a>
         {% endif %}
+      </section>
+
+      <section class="owner-delivery-detail-card owner-delivery-live-card">
+        <div class="owner-delivery-detail-card-heading">
+          <div><span class="owner-delivery-detail-icon"><i data-lucide="radio"></i></span><div><h2>Live delivery status</h2><p>Shared with the assigned driver and customer</p></div></div>
+        </div>
+        <div class="owner-delivery-live-status">
+          <span class="is-{{ delivery.status|replace('_', '-') }}"><i></i>{{ status_label }}</span>
+          {% if delivery.accepted_at %}
+            <small>Received {{ delivery.accepted_at.strftime("%d %b, %I:%M %p") }}</small>
+          {% endif %}
+          {% if delivery.started_at %}
+            <small>Route started {{ delivery.started_at.strftime("%d %b, %I:%M %p") }}</small>
+          {% endif %}
+          {% if delivery.delivered_at %}
+            <small>Delivered {{ delivery.delivered_at.strftime("%d %b, %I:%M %p") }}</small>
+          {% endif %}
+        </div>
+        {% if delivery.driver and delivery.driver.current_latitude is not none %}
+          <div class="owner-delivery-live-location">
+            <i data-lucide="map-pin"></i>
+            <div><strong>{{ "%.5f"|format(delivery.driver.current_latitude) }}, {{ "%.5f"|format(delivery.driver.current_longitude) }}</strong><small>{{ "Live GPS updated" if driver_location_fresh else "Last GPS fix" }} {{ delivery.driver.location_updated_at.strftime("%d %b, %I:%M %p") if delivery.driver.location_updated_at else "time unavailable" }}</small></div>
+          </div>
+        {% else %}
+          <p class="owner-delivery-detail-empty">Live GPS appears when the driver starts the route.</p>
+        {% endif %}
+        <div
+          class="owner-delivery-monitor-map"
+          data-delivery-monitor-map
+          data-route-url="{{ delivery_monitor_url }}"
+          data-mapbox-token="{{ mapbox_public_token }}"
+          data-delivery-id="{{ delivery.delivery_id }}"
+          data-monitor-namespace="{{ '/owner' if current_user.role == 'owner' else '/staff' }}"
+          aria-label="Live driver tracking for {{ delivery.order_id }}"
+        ><span>Loading live tracking...</span></div>
+        <div class="owner-delivery-monitor-summary" data-monitor-summary>
+          <span>Route</span><strong>Calculating...</strong>
+          <span>ETA</span><strong>—</strong>
+          <span>Driver location</span><strong>{{ "Live" if driver_location_fresh else "Stale" if delivery.driver and delivery.driver.current_latitude is not none else "Waiting" }}</strong>
+        </div>
       </section>
 
       <section class="owner-delivery-detail-card owner-delivery-total-card">
@@ -123,11 +180,27 @@
               <form method="post" class="owner-delivery-workflow-form" onsubmit="return confirm('Cancel this delivery and its linked order?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-danger-button" type="submit" name="action" value="cancel">Cancel delivery</button></form>
             {% endif %}
           {% else %}
-            <form method="post" class="owner-delivery-workflow-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-primary-button" type="submit" name="action" value="complete"><i data-lucide="circle-check"></i>Mark delivered</button></form>
+            {% if delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" %}
+              <p class="owner-delivery-detail-empty">Record the cash-on-delivery payment before marking this order delivered.</p>
+              {% if current_user.role == "owner" or team_permissions.get("payments") %}
+                <a class="owner-delivery-primary-button owner-delivery-wide-button" href="{{ url_for('owner.payments', q=delivery.order_id) }}"><i data-lucide="banknote"></i>Record COD payment</a>
+              {% endif %}
+            {% else %}
+              <form method="post" class="owner-delivery-workflow-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-primary-button" type="submit" name="action" value="complete"><i data-lucide="circle-check"></i>Mark delivered</button></form>
+            {% endif %}
           {% endif %}
         </section>
       {% endif %}
     </aside>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+  {% if mapbox_public_token %}
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js" defer></script>
+  {% else %}
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/delivery/delivery_monitor.js') }}" defer></script>
 {% endblock %}

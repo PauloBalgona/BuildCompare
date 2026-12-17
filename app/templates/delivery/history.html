@@ -1,0 +1,43 @@
+{% extends "layouts/deliverybase.html" %}
+
+{% block title %}Delivery history{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/pages.css') }}" />
+{% endblock %}
+
+{% block content %}
+<div class="delivery-page">
+  <header class="delivery-page-heading">
+    <div><p>Delivery portal / History</p><h1>Delivery history</h1><span>Review completed and cancelled routes.</span></div>
+    <span class="delivery-page-count">{{ total_count }} records</span>
+  </header>
+  {% if search_term %}<div class="delivery-filter-note">Showing results for “{{ search_term }}” <a href="{{ url_for('delivery.history') }}">Clear</a></div>{% endif %}
+  {% if deliveries %}
+    <section class="delivery-history-page">
+      {% for delivery in deliveries %}
+        <article>
+          <span class="delivery-history-icon"><i data-lucide="{{ 'circle-check' if delivery.status == 'delivered' else 'circle-x' }}"></i></span>
+          <div><strong>{{ delivery.order_id }} · {{ delivery.customer_name }}</strong><small>{{ delivery.delivery_address }}</small></div>
+          <dl><div><dt>Completed</dt><dd>{{ delivery.delivered_at.strftime("%d %b %Y, %I:%M %p") if delivery.delivered_at else delivery.delivery_date.strftime("%d %b %Y") }}</dd></div></dl>
+          <span class="delivery-status-pill is-{{ delivery.status|replace('_', '-') }}">{{ status_labels[delivery.status] }}</span>
+        </article>
+      {% endfor %}
+    </section>
+  {% else %}
+    <section class="delivery-empty-panel"><i data-lucide="history"></i><h2>No delivery history yet</h2><p>Completed deliveries will appear here.</p></section>
+  {% endif %}
+  {% if total_pages > 1 %}
+    <nav class="delivery-page-pagination" aria-label="Delivery history pages">
+      <span>Showing {{ page_start }}&ndash;{{ page_end }} of {{ total_count }}</span>
+      <div>
+        {% if page > 1 %}<a href="{{ url_for('delivery.history', q=search_term or none, page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>{% endif %}
+        {% for page_number in page_numbers %}
+          <a href="{{ url_for('delivery.history', q=search_term or none, page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
+        {% endfor %}
+        {% if page < total_pages %}<a href="{{ url_for('delivery.history', q=search_term or none, page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>{% endif %}
+      </div>
+    </nav>
+  {% endif %}
+</div>
+{% endblock %}
