@@ -1,11 +1,15 @@
 from decimal import Decimal
 from io import BytesIO
 
+from PIL import Image
+
 from app.extensions import db
 from app.models.catalog import Classification, MeasurementUnit
 from app.models.category import Category
 from app.models.product import Product
 from app.models.user import AccountStatus, User, UserRole
+from app.routes import owner as owner_routes
+from app.services.product_image_storage import ProductImageStorageError
 
 
 def _create_owner(email):
@@ -209,6 +213,98 @@ def test_owner_can_create_edit_and_search_categories(app, client, csrf_token_for
     filtered_response = client.get("/owner/categories?q=insulation")
     assert b"Roofing &amp; insulation" in filtered_response.data
     assert b"Inactive" in filtered_response.data
+
+
+def test_category_image_upload_uses_persistent_storage(
+    app,
+    client,
+    csrf_token_for,
+    monkeypatch,
+):
+    with app.app_context():
+        owner = _create_owner("category-storage-owner@example.com")
+        db.session.commit()
+        owner_id = owner.id
+
+    monkeypatch.setattr(
+        owner_routes.product_image_storage,
+        "upload_category_image",
+        lambda _image: "supabase:categories/roofing.png",
+    )
+    image = BytesIO()
+    Image.new("RGB", (4, 4), color="orange").save(image, format="PNG")
+    image.seek(0)
+    _login_as(client, owner_id)
+    response = client.post(
+        "/owner/catalog/category/new",
+        data={
+            "csrf_token": csrf_token_for(client),
+            "name": "Roofing",
+            "description": "Roofing materials",
+            "status": "active",
+            "image": (image, "roofing.png"),
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 302
+    with app.app_context():
+        category = db.session.scalar(
+            db.select(Category).where(
+                Category.owner_id == owner_id,
+                Category.category_name == "Roofing",
+            )
+        )
+        assert category.image_url == "supabase:categories/roofing.png"
+
+    category_page = client.get("/owner/categories")
+    assert b'/product-images/categories/roofing.png' in category_page.data
+
+
+def test_category_image_upload_failure_is_reported_without_creating_category(
+    app,
+    client,
+    csrf_token_for,
+    monkeypatch,
+):
+    with app.app_context():
+        owner = _create_owner("category-storage-failure@example.com")
+        db.session.commit()
+        owner_id = owner.id
+
+    def fail_upload(_image):
+        raise ProductImageStorageError("Supabase upload failed.")
+
+    monkeypatch.setattr(
+        owner_routes.product_image_storage,
+        "upload_category_image",
+        fail_upload,
+    )
+    image = BytesIO()
+    Image.new("RGB", (4, 4), color="orange").save(image, format="PNG")
+    image.seek(0)
+    _login_as(client, owner_id)
+    response = client.post(
+        "/owner/catalog/category/new",
+        data={
+            "csrf_token": csrf_token_for(client),
+            "name": "Roofing",
+            "description": "Roofing materials",
+            "status": "active",
+            "image": (image, "roofing.png"),
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 503
+    assert b"Category image could not be uploaded" in response.data
+    with app.app_context():
+        assert db.session.scalar(
+            db.select(Category.category_id).where(
+                Category.owner_id == owner_id,
+                Category.category_name == "Roofing",
+            )
+        ) is None
 
 
 def test_owner_can_manage_shared_units_and_classifications(

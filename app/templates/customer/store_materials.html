@@ -3,7 +3,7 @@
 {% block title %}Materials at {{ store.name }} — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-13') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-14') }}">
 {% endblock %}
 
 {% block content %}
@@ -164,6 +164,13 @@
               <button type="button" class="store-material-add" disabled title="Shopping cart is coming soon">
                 <i class="bi bi-cart-plus" aria-hidden="true"></i>Add to Cart
               </button>
+              <form method="post" action="{{ url_for('main.compare_prices_add_from_product') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="product_id" value="{{ material.id }}">
+                <button type="submit" class="store-material-compare">
+                  <i class="bi bi-bar-chart-line" aria-hidden="true"></i>Compare prices
+                </button>
+              </form>
             </div>
           </div>
         </article>

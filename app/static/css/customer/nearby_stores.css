@@ -1023,9 +1023,15 @@
 }
 
 .store-material-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.35rem;
   margin-top: 0.25rem;
+}
+
+.store-material-actions form {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .store-material-quantity {
@@ -1088,6 +1094,28 @@
   opacity: 0.92;
 }
 
+.store-material-compare {
+  display: inline-flex;
+  width: 100%;
+  min-height: 1.7rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border: 1px solid #e8a66c;
+  border-radius: 0.3rem;
+  background: #fff7ed;
+  color: #9a3412;
+  font: inherit;
+  font-size: 0.48rem;
+  font-weight: 600;
+}
+
+.store-material-compare:hover {
+  border-color: var(--customer-accent);
+  background: var(--customer-accent);
+  color: #fff;
+}
+
 .store-material-grid.is-list {
   grid-template-columns: 1fr;
 }
@@ -1133,6 +1161,7 @@
 
 .store-material-quantity button:focus-visible,
 .store-material-add:focus-visible,
+.store-material-compare:focus-visible,
 .store-material-favorite:focus-visible,
 .store-material-view-toggle a:focus-visible {
   outline: 2px solid rgb(194 65 12 / 35%);

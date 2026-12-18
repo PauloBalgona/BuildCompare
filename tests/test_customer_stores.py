@@ -265,8 +265,10 @@ def test_manual_location_store_details_and_store_material_filters(app, client):
         )
         db.session.commit()
         steel_category_id = steel_category.category_id
+        cement_product_id = cement.product_id
     _login(client, customer_id)
 
+    dashboard_response = client.get("/customer/dashboard")
     form_response = client.get("/customer/stores")
     search_response = client.post(
         "/customer/stores",
@@ -305,6 +307,10 @@ def test_manual_location_store_details_and_store_material_filters(app, client):
     assert b"+ \xe2\x82\xb120.00 (7.5%)" in materials_response.data
     assert b"Out of Stock Cement" not in materials_response.data
     assert b"Inactive Cement" not in materials_response.data
+    assert b"action=\"/compare-prices/products/add\"" in materials_response.data
+    assert f'name="product_id" value="{cement_product_id}"'.encode() in materials_response.data
+    assert b"action=\"/compare-prices/products/add\"" in dashboard_response.data
+    assert f'name="product_id" value="{cement_product_id}"'.encode() in dashboard_response.data
     assert sorted_materials_response.status_code == 200
     assert b'class="store-material-grid is-list"' in sorted_materials_response.data
     assert sorted_materials_response.data.index(b"Portland Cement") < (

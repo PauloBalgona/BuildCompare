@@ -2,9 +2,30 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from app.extensions import db, socketio
+from app.models.comparison import CustomerComparisonList
 from app.models.product import Product
 from app.models.user import AccountStatus, User, UserRole
-from app.realtime import publish_delivery_location, publish_delivery_status
+from app.realtime import (
+    init_realtime,
+    publish_delivery_location,
+    publish_delivery_status,
+)
+
+
+def test_init_realtime_uses_configured_message_queue(app, monkeypatch):
+    queue_url = "redis://redis.internal:6379/0"
+    captured_options = {}
+
+    def capture_init_app(_app, **options):
+        captured_options.update(options)
+
+    monkeypatch.setattr(socketio, "init_app", capture_init_app)
+    app.config["SOCKETIO_MESSAGE_QUEUE"] = queue_url
+
+    init_realtime(app)
+
+    assert captured_options["message_queue"] == queue_url
+    assert captured_options["async_mode"] == "threading"
 
 
 def _create_user(email, role, owner_id=None):
@@ -88,10 +109,16 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     assert b'data-live-transport="websocket"' in workspace_response.data
     assert b"data-staff-update-notice" in workspace_response.data
     assert b"latest store changes are now available" in workspace_response.data
+    customer_response = customer_flask_client.get("/materials")
+    assert customer_response.status_code == 200
+    assert b'data-customer-live-transport="websocket"' in customer_response.data
     app.config["DEBUG"] = True
     debug_workspace_response = staff_flask_client.get("/owner/team/workspace")
     assert debug_workspace_response.status_code == 200
     assert b'data-live-transport="polling"' in debug_workspace_response.data
+    debug_customer_response = customer_flask_client.get("/materials")
+    assert debug_customer_response.status_code == 200
+    assert b'data-customer-live-transport="polling"' in debug_customer_response.data
     polling_handshake = staff_flask_client.get(
         "/socket.io/?EIO=4&transport=polling"
     )
@@ -185,6 +212,45 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
             "marketplace_changed"
         ]
         assert customer_events[0]["args"][0] == {"refresh": True}
+
+    with app.app_context():
+        owner = db.session.get(User, owner_id)
+        owner.store_name = "Updated Realtime Hardware"
+        db.session.commit()
+
+    for customer_events in (
+        customer_socket.get_received("/customer"),
+        other_customer_socket.get_received("/customer"),
+    ):
+        assert [event["name"] for event in customer_events] == [
+            "marketplace_changed"
+        ]
+    assert [event["name"] for event in admin_socket.get_received("/admin")] == [
+        "admin_data_changed"
+    ]
+    assert [event["name"] for event in owner_socket.get_received("/owner")] == [
+        "workspace_changed"
+    ]
+    assert [event["name"] for event in staff_socket.get_received("/staff")] == [
+        "workspace_changed"
+    ]
+    assert other_staff_socket.get_received("/staff") == []
+
+    with app.app_context():
+        db.session.add(
+            CustomerComparisonList(
+                customer_id=customer_id,
+                project_name="Realtime project",
+            )
+        )
+        db.session.commit()
+
+    customer_events = customer_socket.get_received("/customer")
+    assert [event["name"] for event in customer_events] == [
+        "customer_data_changed"
+    ]
+    assert customer_events[0]["args"][0] == {"refresh": True}
+    assert other_customer_socket.get_received("/customer") == []
 
     with app.app_context():
         db.session.add(

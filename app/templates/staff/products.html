@@ -144,7 +144,7 @@
                     {% if product.category and product.category.image_url %}
                       <img
                         class="owner-product-category-image"
-                        src="{{ url_for('static', filename=product.category.image_url) }}"
+                        src="{{ product.category.image_url|product_image_src }}"
                         onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                         alt=""
                         loading="lazy"

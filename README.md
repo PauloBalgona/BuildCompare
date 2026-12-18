@@ -92,13 +92,19 @@ For the already-deployed Render **Web Service**:
 gunicorn --worker-class gthread --workers 1 --threads 100 wsgi:app
 ```
 
-4. Keep the service at one instance for now. WebSockets use the same HTTPS host
-   and connect securely as WSS; no extra public port is needed.
-5. To scale to multiple instances later, add a shared Redis/Valkey service and
-   set `SOCKETIO_MESSAGE_QUEUE` (or `REDIS_URL`) to its private connection URL.
-   Multi-instance Socket.IO also needs load-balancer sticky sessions.
-6. Product images use Supabase Storage. Create a public bucket named
-   `product-images`, then set these variables in the Render service environment:
+4. WebSockets use the same HTTPS host and connect securely as WSS; no extra
+   public port is needed. Production pages use WebSocket-only Socket.IO
+   connections, so load-balancer sticky sessions are not needed.
+5. To scale to multiple instances, create a Redis/Valkey **Key Value** service
+   in the same Render region, then copy its **internal/private URL** into the
+   web service's `SOCKETIO_MESSAGE_QUEUE` environment variable. Keep one
+   Gunicorn worker per web-service instance and scale the number of instances.
+   The queue is optional for one instance; without it, Socket.IO events are
+   delivered only to clients connected to the same process. If clients are
+   changed to use polling transport, sticky sessions are required instead.
+6. Product and category images use Supabase Storage. Create a public bucket
+   named `product-images` (objects use `products/` and `categories/` prefixes),
+   then set these variables in the Render service environment:
 
    ```text
    SUPABASE_URL=https://<project-ref>.supabase.co
@@ -109,13 +115,14 @@ gunicorn --worker-class gthread --workers 1 --threads 100 wsgi:app
 
    Keep the service role key server-side; never expose it to browser code.
    Existing product rows and legacy local image paths are preserved. Old local
-   image files are not migrated automatically; re-upload or restore any that are
-   no longer available.
+   product/category image files are not migrated automatically; re-upload or
+   restore any that are no longer available.
 
-The threading server needs `simple-websocket`, which is included in
-`requirements.txt`. Without Redis/Valkey, notifications are local to one server
-process. The browser retains a 30-second HTTP fallback if the WebSocket
-connection cannot be established.
+The threading server needs `simple-websocket`, and Socket.IO's Redis manager
+uses the `redis` package; both are included in `requirements.txt`. Redis/Valkey
+shares Socket.IO broadcasts between instances, but it does not create events
+for data changes that have no emitter. The browser retains a 30-second HTTP
+fallback if the WebSocket connection cannot be established.
 
 The current migration adds an authentication version used to invalidate password
 reset links after use and revoke sessions created before a password reset.

@@ -28,6 +28,7 @@ from app.routes.owner import (
     timezone,
     url_for,
 )
+from app.services import product_image_storage
 
 
 def _managed_catalog_type(catalog_type):
@@ -495,11 +496,27 @@ def catalog_item_create(catalog_type):
                 status=400,
             )
         image_upload = values.pop("_image_upload", None)
-        image_url = (
-            _save_category_image(image_upload)
-            if catalog_type == "category" and image_upload
-            else None
-        )
+        try:
+            image_url = (
+                _save_category_image(image_upload)
+                if catalog_type == "category" and image_upload
+                else None
+            )
+        except product_image_storage.ProductImageStorageError:
+            current_app.logger.exception(
+                "Category image upload failed | owner_id=%s",
+                owner_id,
+            )
+            return _render_categories_page(
+                owner_id,
+                category_search=request.args.get("q", "").strip()[:100],
+                modal_catalog_type=catalog_type,
+                form_values=request.form,
+                errors=[
+                    "Category image could not be uploaded. Check Supabase Storage configuration and try again."
+                ],
+                status=503,
+            )
         if catalog_type == "category":
             values["image_url"] = image_url
         try:
@@ -570,11 +587,29 @@ def catalog_item_edit(catalog_type, item_id):
             )
         image_upload = values.pop("_image_upload", None)
         previous_image_url = item.image_url if catalog_type == "category" else None
-        image_url = (
-            _save_category_image(image_upload)
-            if catalog_type == "category" and image_upload
-            else values.get("image_url")
-        )
+        try:
+            image_url = (
+                _save_category_image(image_upload)
+                if catalog_type == "category" and image_upload
+                else values.get("image_url")
+            )
+        except product_image_storage.ProductImageStorageError:
+            current_app.logger.exception(
+                "Category image upload failed | owner_id=%s category_id=%s",
+                owner_id,
+                item_id,
+            )
+            return _render_categories_page(
+                owner_id,
+                category_search=request.args.get("q", "").strip()[:100],
+                modal_catalog_type=catalog_type,
+                modal_item=item,
+                form_values=request.form,
+                errors=[
+                    "Category image could not be uploaded. Check Supabase Storage configuration and try again."
+                ],
+                status=503,
+            )
         if catalog_type == "category":
             values["image_url"] = image_url
         try:

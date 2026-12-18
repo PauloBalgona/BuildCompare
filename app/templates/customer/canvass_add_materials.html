@@ -1,0 +1,160 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Add materials — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/canvass.css', v='customer-canvass-8') }}">
+{% endblock %}
+
+{% block content %}
+<div class="canvass-page canvass-add-page">
+  <nav class="canvass-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.canvass_lists', list_id=canvass_list.list_id) }}">Canvass lists</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>{{ canvass_list.project_name }}</span>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>Add materials</span>
+  </nav>
+
+  <header class="canvass-heading">
+    <div>
+      <p class="canvass-eyebrow">CANVASS MATERIALS</p>
+      <h1>Add materials</h1>
+      <p>Select materials to add to <strong>{{ canvass_list.project_name }}</strong>.</p>
+    </div>
+  </header>
+
+  <form class="canvass-catalog-search" method="get" action="{{ url_for('main.canvass_add_materials', list_id=canvass_list.list_id) }}" role="search">
+    <label class="visually-hidden" for="canvassMaterialSearch">Search materials</label>
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input id="canvassMaterialSearch" type="search" name="q" value="{{ search_term }}" maxlength="100" placeholder="Search materials by name or specification">
+    {% if selected_category_id %}
+      <input type="hidden" name="category" value="{{ selected_category_id }}">
+    {% endif %}
+    <button class="canvass-primary-button" type="submit"><i class="bi bi-search" aria-hidden="true"></i>Search</button>
+  </form>
+
+  <nav class="canvass-category-tabs" aria-label="Material categories">
+    <a class="{{ 'is-active' if not selected_category_id else '' }}" href="{{ url_for('main.canvass_add_materials', list_id=canvass_list.list_id, q=search_term or none) }}">All</a>
+    {% for category_id, category_name in categories %}
+      <a
+        class="{{ 'is-active' if category_id == selected_category_id else '' }}"
+        href="{{ url_for('main.canvass_add_materials', list_id=canvass_list.list_id, q=search_term or none, category=category_id) }}"
+      >{{ category_name }}</a>
+    {% endfor %}
+  </nav>
+  <p class="canvass-catalog-note"><i class="bi bi-info-circle" aria-hidden="true"></i>Availability may change before your order is confirmed.</p>
+
+  <form
+    method="post"
+    action="{{ url_for('main.canvass_add_materials', list_id=canvass_list.list_id, q=search_term or none, category=selected_category_id, page=page) }}"
+    class="canvass-catalog-form"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if materials %}
+      <div class="canvass-catalog-table-scroll" role="region" aria-label="Available materials" tabindex="0">
+        <table class="canvass-catalog-table">
+          <thead>
+            <tr>
+              <th scope="col" class="canvass-select-cell"><span class="visually-hidden">Select</span></th>
+              <th scope="col">Material</th>
+              <th scope="col">Category</th>
+              <th scope="col">Unit price</th>
+              <th scope="col">Availability</th>
+              <th scope="col" class="canvass-quantity-cell">Quantity</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for material in materials %}
+              <tr data-canvass-catalog-row>
+                <td class="canvass-select-cell">
+                  <input
+                    type="checkbox"
+                    name="product_ids"
+                    value="{{ material.product.product_id }}"
+                    data-material-checkbox
+                    aria-label="Select {{ material.product.product_name }}"
+                    {% if remaining_items == 0 %}disabled{% endif %}
+                  >
+                </td>
+                <th scope="row">
+                  <span class="canvass-catalog-material">
+                    <span class="canvass-catalog-image">
+                      {% if material.product.image_url %}
+                        <img src="{{ material.product.image_url|product_image_src }}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                        <i class="bi bi-box-seam" aria-hidden="true" hidden></i>
+                      {% else %}
+                        <i class="bi bi-box-seam" aria-hidden="true"></i>
+                      {% endif %}
+                    </span>
+                    <span>
+                      <strong>{{ material.product.product_name }}</strong>
+                      {% if material.product.brand %}<small>{{ material.product.brand }}</small>{% endif %}
+                      <small>{{ material.product.specification or "No specification provided" }}</small>
+                      <small>{{ material.store_name }}</small>
+                    </span>
+                  </span>
+                </th>
+                <td><span class="canvass-category-label">{{ material.category_name }}</span></td>
+                <td class="canvass-catalog-price">₱{{ "{:,.2f}".format(material.product.retail_price) }}<small>per {{ material.unit }}</small></td>
+                <td>
+                  <span class="canvass-availability is-available">In stock</span>
+                  <small class="canvass-stock-count">{{ material.product.stock_quantity }} {{ material.unit }} available</small>
+                </td>
+                <td class="canvass-quantity-cell">
+                  <div class="canvass-quantity-control" data-canvass-quantity>
+                    <button type="button" data-quantity-step="-1" aria-label="Decrease {{ material.product.product_name }} quantity">−</button>
+                    <input type="number" name="quantity_{{ material.product.product_id }}" value="1" min="1" max="{{ max_quantity }}" inputmode="numeric" aria-label="{{ material.product.product_name }} quantity" required>
+                    <button type="button" data-quantity-step="1" aria-label="Increase {{ material.product.product_name }} quantity">+</button>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page_count > 1 %}
+        <nav class="canvass-pagination" aria-label="Material catalog pages">
+          {% if page > 1 %}
+            <a href="{{ url_for('main.canvass_add_materials', list_id=canvass_list.list_id, q=search_term or none, category=selected_category_id, page=page - 1) }}">Previous</a>
+          {% else %}
+            <span class="is-disabled" aria-disabled="true">Previous</span>
+          {% endif %}
+          <span>Page {{ page }} of {{ page_count }} · {{ total_count }} materials</span>
+          {% if page < page_count %}
+            <a href="{{ url_for('main.canvass_add_materials', list_id=canvass_list.list_id, q=search_term or none, category=selected_category_id, page=page + 1) }}">Next</a>
+          {% else %}
+            <span class="is-disabled" aria-disabled="true">Next</span>
+          {% endif %}
+        </nav>
+      {% else %}
+        <p class="canvass-results-count">{{ total_count }} available {{ "material" if total_count == 1 else "materials" }}</p>
+      {% endif %}
+    {% else %}
+      <section class="canvass-catalog-empty">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <h2>No materials found</h2>
+        <p>Try a different search or category. Materials must be listed by an active verified store.</p>
+      </section>
+    {% endif %}
+
+    <footer class="canvass-selection-bar">
+      <div>
+        <strong><span data-selected-count>0</span> materials selected</strong>
+        <span><span data-selected-quantity>0</span> total quantity</span>
+        <small>{{ remaining_items }} materials can still be added to this canvass.</small>
+      </div>
+      <div class="canvass-action-buttons">
+        <a class="canvass-secondary-button" href="{{ url_for('main.canvass_lists', list_id=canvass_list.list_id) }}">Cancel</a>
+        <button class="canvass-primary-button" type="submit" {% if not materials or remaining_items == 0 %}disabled{% endif %}>
+          Add selected materials<i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </footer>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/canvass.js', v='customer-canvass-4') }}" defer></script>
+{% endblock %}

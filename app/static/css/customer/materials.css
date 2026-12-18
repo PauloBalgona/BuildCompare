@@ -645,7 +645,7 @@
 
 .customer-material-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.2rem;
   margin-top: auto;
   border-top: 1px solid #edf0f5;
@@ -671,12 +671,18 @@
   text-decoration: none;
 }
 
+.customer-material-actions form {
+  display: grid;
+  min-width: 0;
+}
+
 .customer-material-actions a i,
 .customer-material-actions button i {
   font-size: 0.62rem;
 }
 
-.customer-material-actions a:hover {
+.customer-material-actions a:hover,
+.customer-material-actions button[type="submit"]:hover {
   border-color: #e8a66c;
   background: #fff3e5;
   color: #9a3412;
@@ -998,14 +1004,21 @@
   font-size: 0.55rem;
 }
 
+.customer-material-filter form > .customer-filter-clear,
+.customer-material-filter form > .customer-filter-apply {
+  width: 100%;
+  height: 2rem;
+  min-height: 2rem;
+  box-sizing: border-box;
+}
+
 .customer-material-filter form > .customer-filter-clear {
   display: grid;
-  min-height: 1.75rem;
   align-content: center;
   border: 1px solid #8a8f99;
   border-radius: 0.32rem;
   color: #39465d;
-  font-size: 0.52rem;
+  font-size: 0.56rem;
 }
 
 .customer-material-filter form > .customer-filter-apply {
@@ -1089,21 +1102,42 @@
   display: grid;
 }
 
+.customer-material-recommendation-form {
+  margin: 0;
+}
+
 .customer-material-recommendation {
   display: grid;
+  width: 100%;
   min-width: 0;
   grid-template-columns: 2rem minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.4rem;
+  border: 0;
   border-top: 1px solid #edf0f5;
+  background: transparent;
   padding: 0.35rem 0;
+  appearance: none;
   color: inherit;
+  font: inherit;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .customer-material-recommendation:first-child {
   border-top: 0;
   padding-top: 0.1rem;
+}
+
+.customer-material-recommendation:hover,
+.customer-material-recommendation:focus-visible {
+  color: var(--customer-accent-dark);
+}
+
+.customer-material-recommendation:focus-visible {
+  outline: 2px solid rgb(194 65 12 / 45%);
+  outline-offset: 2px;
 }
 
 .customer-material-recommendation-image {
@@ -1213,11 +1247,6 @@
   min-height: 1.25rem;
   padding-block: 0.12rem;
   font-size: 0.5rem;
-}
-
-.customer-material-discovery-page .customer-material-filter form > .customer-filter-clear {
-  min-height: 1.1rem;
-  font-size: 0.48rem;
 }
 
 .customer-material-discovery-page .customer-material-detail {
@@ -1384,7 +1413,7 @@
   width: 100%;
 }
 
-.customer-material-discovery-page .customer-material-detail > button {
+.customer-material-discovery-page .customer-material-detail > a {
   margin-top: 0.45rem;
 }
 
@@ -1728,7 +1757,8 @@
     gap: 0.3rem;
   }
 
-  .customer-material-actions a {
+  .customer-material-actions a,
+  .customer-material-actions form {
     grid-column: 1 / -1;
   }
 

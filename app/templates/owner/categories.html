@@ -120,7 +120,7 @@
                   <span class="owner-category-name">
                   {% if category.image_url %}
                     <img
-                      src="{{ url_for('static', filename=category.image_url) }}"
+                      src="{{ category.image_url|product_image_src }}"
                       onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                       alt=""
                       loading="lazy"

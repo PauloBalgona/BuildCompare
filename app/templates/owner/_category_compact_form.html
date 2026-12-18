@@ -50,8 +50,8 @@
       {% if item and item.image_url and form_values.get('remove_image', '0') != '1' %}
         <img
           id="categoryImagePreview"
-          src="{{ url_for('static', filename=item.image_url) }}"
-          data-original-src="{{ url_for('static', filename=item.image_url) }}"
+          src="{{ item.image_url|product_image_src }}"
+          data-original-src="{{ item.image_url|product_image_src }}"
           alt="Category image preview"
         />
         <label id="categoryImagePlaceholder" for="categoryImageInput" hidden>

@@ -598,10 +598,9 @@ def test_customer_price_comparison_returns_to_filtered_marketplace(app, client):
         "/compare-prices?category=category%3Acement&q=Portland+Cement"
     )
 
-    assert response.status_code == 302
-    assert response.headers["Location"].startswith(
-        "/customer/dashboard?category=category:cement&q=Portland+Cement"
-    )
+    assert response.status_code == 200
+    assert b"Start your first price comparison" in response.data
+    assert b"Create material list" in response.data
 
 
 def test_customer_pages_use_the_customer_portal_without_changing_guest_pages(

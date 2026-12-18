@@ -21,8 +21,8 @@ from app.routes.delivery import delivery_bp
 from app.routes.owner import owner_bp
 from app.services.product_image_storage import (
     ProductImageStorageError,
-    download_product_image,
-    is_supabase_product_image,
+    download_image,
+    is_supabase_image,
 )
 from app.utils.team_permissions import team_permissions_for
 from app.utils.user_live import get_admin_user_live_state
@@ -89,7 +89,7 @@ def create_app(config_overrides=None):
             return ""
         if image_reference.startswith(("http://", "https://")):
             return image_reference
-        if is_supabase_product_image(image_reference):
+        if is_supabase_image(image_reference):
             image_path = image_reference[len("supabase:") :]
             return url_for("supabase_product_image", image_path=image_path)
         return url_for("static", filename=image_reference)
@@ -98,10 +98,10 @@ def create_app(config_overrides=None):
     def supabase_product_image(image_path):
         image_reference = f"supabase:{image_path}"
         try:
-            image_bytes, content_type = download_product_image(image_reference)
+            image_bytes, content_type = download_image(image_reference)
         except ProductImageStorageError as exc:
             current_app.logger.error(
-                "Supabase product image could not be retrieved | image_path=%s error=%s",
+                "Supabase image could not be retrieved | image_path=%s error=%s",
                 image_path,
                 exc,
             )
