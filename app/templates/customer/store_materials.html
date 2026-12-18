@@ -3,7 +3,7 @@
 {% block title %}Materials at {{ store.name }} — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-7') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-13') }}">
 {% endblock %}
 
 {% block content %}
@@ -157,9 +157,9 @@
             {% endif %}
             <div class="store-material-actions">
               <div class="store-material-quantity" role="group" aria-label="Quantity for {{ material.name }}">
-                <button type="button" disabled aria-label="Decrease quantity">−</button>
-                <span>1</span>
-                <button type="button" disabled aria-label="Increase quantity">+</button>
+                <button type="button" data-store-quantity-step="-1" disabled aria-label="Decrease quantity">−</button>
+                <span data-store-quantity-value aria-live="polite" aria-atomic="true">1</span>
+                <button type="button" data-store-quantity-step="1" disabled aria-label="Increase quantity">+</button>
               </div>
               <button type="button" class="store-material-add" disabled title="Shopping cart is coming soon">
                 <i class="bi bi-cart-plus" aria-hidden="true"></i>Add to Cart
@@ -195,7 +195,8 @@
     </div>
   {% endif %}
 
-  <footer class="store-materials-footer">
-    <a href="{{ url_for('main.customer_stores') }}">Back to Stores</a>
-  </footer>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/store_materials.js', v='store-materials-1') }}" defer></script>
 {% endblock %}
