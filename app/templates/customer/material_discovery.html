@@ -9,8 +9,8 @@
   {% else %}
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/dashboard.css', v='customer-dashboard-1') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-20') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/dashboard.css', v='customer-dashboard-2') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-25') }}">
 {% endblock %}
 
 {% block content %}
@@ -220,12 +220,11 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{{ url_for('static', filename='js/customer/materials.js', v='customer-materials-5') }}" defer></script>
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
+  <script src="{{ url_for('static', filename='js/customer/materials.js', v='customer-materials-6') }}" defer></script>
   {% if mapbox_public_token %}
     <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js" defer></script>
   {% else %}
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   {% endif %}
-  <script src="{{ url_for('static', filename='js/customer/delivery_tracking.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/customer/delivery_tracking.js', v='customer-delivery-2') }}" defer></script>
 {% endblock %}

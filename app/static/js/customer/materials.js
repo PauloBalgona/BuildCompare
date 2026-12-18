@@ -1,4 +1,4 @@
-(() => {
+const initializeCustomerMaterialInteractions = () => {
   document.querySelectorAll("[data-material-filter-jump]").forEach((button) => {
     button.addEventListener("click", () => {
       const filterPanel = document.getElementById(
@@ -167,4 +167,10 @@
       selectMaterial(card);
     });
   });
-})();
+};
+
+initializeCustomerMaterialInteractions();
+document.addEventListener(
+  "customer:content-updated",
+  initializeCustomerMaterialInteractions,
+);

@@ -1,6 +1,4 @@
 (() => {
-  const maps = document.querySelectorAll("[data-customer-route-map]");
-  if (!maps.length) return;
   const liveMaps = new Map();
   const pendingLocations = new Map();
   const initializingMaps = new WeakSet();
@@ -285,7 +283,7 @@
             source: "customer-route",
             layout: { "line-cap": "round", "line-join": "round" },
             paint: {
-              "line-color": "#5140ee",
+              "line-color": "#c2410c",
               "line-width": 5,
               "line-opacity": 0.85,
             },
@@ -317,7 +315,7 @@
           attribution: "&copy; OpenStreetMap contributors",
         }).addTo(map);
         tracking.routeLine = window.L.polyline(plan.route.geometry, {
-          color: "#5140ee",
+          color: "#c2410c",
           weight: 5,
           opacity: 0.85,
         }).addTo(map);
@@ -379,11 +377,13 @@
     }
   }
 
-  if (window.io) {
-    const socket = window.io("/customer");
+  const socket =
+    window.customerLiveSocket ||
+    (typeof window.io === "function" ? window.io("/customer") : null);
+  if (socket) {
     socket.on("delivery_status", updateDeliveryStatus);
     socket.on("connect_error", () => {
-      maps.forEach((mapElement) => {
+      document.querySelectorAll("[data-customer-route-map]").forEach((mapElement) => {
         const liveStatus = mapElement.parentElement.querySelector(
           "[data-customer-route-live-status]",
         );
@@ -436,7 +436,14 @@
     });
   }
 
-  maps.forEach((mapElement) => {
-    if (!mapElement.hidden) renderMap(mapElement);
+  function initializeMaps(root = document) {
+    root.querySelectorAll("[data-customer-route-map]").forEach((mapElement) => {
+      if (!mapElement.hidden) renderMap(mapElement);
+    });
+  }
+
+  initializeMaps();
+  document.addEventListener("customer:content-updated", () => {
+    initializeMaps(document.querySelector("#customer-deliveries") || document);
   });
 })();

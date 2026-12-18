@@ -1,13 +1,15 @@
 from decimal import Decimal, InvalidOperation
-from math import ceil
+from math import asin, ceil, cos, isfinite, radians, sin, sqrt
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
 from flask import (
     Blueprint,
+    abort,
     current_app,
     flash,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
@@ -17,7 +19,8 @@ from flask_login import current_user, login_required
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.extensions import db
+from app.extensions import db, limiter
+from app.models.catalog import PriceHistory
 from app.models.category import Category
 from app.models.delivery import Delivery
 from app.models.orders import Order
@@ -33,6 +36,9 @@ CUSTOMER_MATERIALS_PAGE_SIZE = 24
 MAX_MARKETPLACE_FILTER_PRICE = Decimal("9999999999.99")
 MIN_SEARCH_SUGGESTION_LENGTH = 3
 MARKETPLACE_SEARCH_SUGGESTION_LIMIT = 8
+CUSTOMER_STORE_SEARCH_RADIUS_OPTIONS = (5, 10, 25, 50)
+CUSTOMER_STORE_MATERIALS_PAGE_SIZE = 24
+EARTH_RADIUS_KM = 6371.0
 
 
 def _normalize_category_name(name):
@@ -74,6 +80,210 @@ def _verified_marketplace_owner_filters():
         User.verified_at.is_not(None),
         func.nullif(func.trim(User.store_name), "").is_not(None),
     )
+
+
+def _customer_store_coordinate(value, minimum, maximum):
+    if value is None or value == "":
+        return None
+    try:
+        coordinate = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "Enter a valid location or use your current location."
+        ) from exc
+    if not isfinite(coordinate) or not minimum <= coordinate <= maximum:
+        raise ValueError("Enter a valid location or use your current location.")
+    return coordinate
+
+
+def _customer_store_distance_km(latitude, longitude, store_latitude, store_longitude):
+    if (
+        store_latitude is None
+        or store_longitude is None
+        or not isfinite(store_latitude)
+        or not isfinite(store_longitude)
+        or not -90 <= store_latitude <= 90
+        or not -180 <= store_longitude <= 180
+    ):
+        return None
+    latitude_delta = radians(store_latitude - latitude)
+    longitude_delta = radians(store_longitude - longitude)
+    haversine = (
+        sin(latitude_delta / 2) ** 2
+        + cos(radians(latitude))
+        * cos(radians(store_latitude))
+        * sin(longitude_delta / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_KM * asin(min(1.0, sqrt(haversine)))
+
+
+def _customer_store_location(details, account_location=""):
+    if details is None:
+        return account_location or "Location not provided"
+    return (
+        ", ".join(
+            part
+            for part in (
+                details.street_address,
+                details.barangay,
+                details.city_municipality,
+                details.province,
+            )
+            if part
+        )
+        or account_location
+        or "Location not provided"
+    )
+
+
+def _customer_store_view(owner, details, *, distance_km=None):
+    store_name = (
+        details.store_name if details and details.store_name else owner.store_name
+    )
+    location = _customer_store_location(details, owner.store_location or "")
+    destination = (
+        f"{details.latitude},{details.longitude}"
+        if details and details.latitude is not None and details.longitude is not None
+        else location
+    )
+    opening_time = (
+        details.opening_time.strftime("%I:%M %p").lstrip("0")
+        if details and details.opening_time
+        else None
+    )
+    closing_time = (
+        details.closing_time.strftime("%I:%M %p").lstrip("0")
+        if details and details.closing_time
+        else None
+    )
+    hours = (
+        f"{details.operating_days or 'Hours'} · {opening_time} - {closing_time}"
+        if opening_time and closing_time
+        else details.operating_days
+        if details and details.operating_days
+        else "Hours not provided"
+    )
+    return SimpleNamespace(
+        id=owner.id,
+        name=store_name,
+        location=location,
+        street_address=details.street_address if details else "",
+        barangay=details.barangay if details else "",
+        city=details.city_municipality if details else "",
+        province=details.province if details else "",
+        postal_code=details.postal_code if details else "",
+        business_type=details.business_type if details else "",
+        description=details.business_description if details else "",
+        image_url=details.store_image_url if details else "",
+        phone=details.phone_number if details else "",
+        email=details.email_address if details else "",
+        operating_days=details.operating_days if details else "",
+        opening_time=opening_time,
+        closing_time=closing_time,
+        hours=hours,
+        is_open=details.is_open if details else None,
+        distance_km=distance_km,
+        distance_label=(
+            (
+                "<0.1 km away"
+                if distance_km < 0.1
+                else f"{distance_km:.1f} km away"
+            )
+            if distance_km is not None
+            else ""
+        ),
+        directions_url=(
+            "https://www.google.com/maps/dir/?"
+            + urlencode({"api": "1", "destination": destination})
+        ),
+    )
+
+
+def _customer_store_material_view(
+    product,
+    category_name,
+    category_status,
+    latest_price_change,
+):
+    category = (
+        category_name
+        if category_name and category_status == "active"
+        else "Other materials"
+    )
+    classification = (
+        product.classification.classification_name
+        if product.classification and product.classification.status == "active"
+        else ""
+    )
+    unit = (
+        product.measurement_unit.abbreviation
+        if product.measurement_unit
+        else ""
+    )
+    price_change_label = "Price history unavailable"
+    price_change_tone = ""
+    previous_price = None
+    if latest_price_change and latest_price_change.new_price == product.retail_price:
+        previous_price = latest_price_change.old_price
+        difference = product.retail_price - previous_price
+        if difference == 0:
+            price_change_label = "No change (0%)"
+        else:
+            percentage = (
+                f" ({abs(difference / previous_price * 100):.1f}%)"
+                if previous_price > 0
+                else ""
+            )
+            sign = "+" if difference > 0 else "-"
+            price_change_tone = "up" if difference > 0 else "down"
+            price_change_label = (
+                f"{sign} ₱{abs(difference):,.2f}{percentage}"
+            )
+
+    tags = []
+    for tag in (category, classification):
+        if tag and tag != "Other materials" and tag not in tags:
+            tags.append(tag)
+    return SimpleNamespace(
+        id=product.product_id,
+        name=product.product_name,
+        brand=product.brand,
+        specification=product.specification,
+        description=product.description,
+        image_url=product.image_url,
+        price=product.retail_price,
+        previous_price=previous_price,
+        price_change_label=price_change_label,
+        price_change_tone=price_change_tone,
+        category=category,
+        classification=classification,
+        unit=unit,
+        stock_quantity=product.stock_quantity,
+        stock_label=(
+            f"{product.stock_quantity} {unit}"
+            if unit
+            else f"{product.stock_quantity} available"
+        ),
+        updated_at=product.updated_at,
+        tags=tags,
+    )
+
+
+def _customer_store_profile(store_owner_id):
+    return db.session.execute(
+        db.select(User, StoreDetails)
+        .outerjoin(StoreDetails, StoreDetails.owner_id == User.id)
+        .where(
+            User.id == store_owner_id,
+            *_verified_marketplace_owner_filters(),
+        )
+    ).first()
+
+
+def _customer_store_response(template_name, **context):
+    response = make_response(render_template(template_name, **context))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _marketplace_search_matches(search_term):
@@ -663,6 +873,7 @@ def landing():
 
 @main_bp.get("/customer/material-search-suggestions")
 @login_required
+@limiter.limit("30 per minute")
 def customer_material_search_suggestions():
     if current_user.role != UserRole.CUSTOMER.value:
         return jsonify(error="Customer access is required."), 403
@@ -885,6 +1096,318 @@ def all_materials():
 @main_bp.get("/stores")
 def all_stores():
     return _render_collection("stores")
+
+
+@main_bp.route("/customer/stores", methods=["GET", "POST"])
+@login_required
+@limiter.limit("30 per minute")
+def customer_stores():
+    if current_user.role != UserRole.CUSTOMER.value:
+        return redirect(role_dashboard_url(current_user.role))
+
+    location_query = ""
+    search_radius = CUSTOMER_STORE_SEARCH_RADIUS_OPTIONS[0]
+    latitude = None
+    longitude = None
+    stores = []
+    has_searched = request.method == "POST"
+    location_error = ""
+
+    if has_searched:
+        location_query = request.form.get("location", "").strip()
+        try:
+            if len(location_query) > 100:
+                raise ValueError("Location must be 100 characters or fewer.")
+            search_radius = int(request.form.get("radius", search_radius))
+            if search_radius not in CUSTOMER_STORE_SEARCH_RADIUS_OPTIONS:
+                raise ValueError("Choose a supported search radius.")
+            latitude = _customer_store_coordinate(
+                request.form.get("latitude"),
+                -90,
+                90,
+            )
+            longitude = _customer_store_coordinate(
+                request.form.get("longitude"),
+                -180,
+                180,
+            )
+            if (latitude is None) != (longitude is None):
+                raise ValueError(
+                    "Location coordinates are incomplete. Try sharing your location again."
+                )
+            if latitude is None and not location_query:
+                raise ValueError("Enter a city or use your current location.")
+        except ValueError as exc:
+            location_error = str(exc)
+        else:
+            store_rows = db.session.execute(
+                db.select(User, StoreDetails)
+                .outerjoin(StoreDetails, StoreDetails.owner_id == User.id)
+                .where(*_verified_marketplace_owner_filters())
+            ).all()
+            normalized_location = location_query.casefold()
+            for owner, details in store_rows:
+                distance_km = None
+                if latitude is not None and longitude is not None:
+                    if details is None:
+                        continue
+                    distance_km = _customer_store_distance_km(
+                        latitude,
+                        longitude,
+                        details.latitude,
+                        details.longitude,
+                    )
+                    if distance_km is None or distance_km > search_radius:
+                        continue
+                elif (
+                    normalized_location
+                    not in " ".join(
+                        (
+                            owner.store_name or "",
+                            owner.store_location or "",
+                            details.street_address if details else "",
+                            (details.barangay or "") if details else "",
+                            (details.city_municipality or "") if details else "",
+                            (details.province or "") if details else "",
+                        )
+                    ).casefold()
+                ):
+                    continue
+                stores.append(
+                    _customer_store_view(
+                        owner,
+                        details,
+                        distance_km=distance_km,
+                    )
+                )
+            stores.sort(
+                key=lambda store: (
+                    store.distance_km
+                    if store.distance_km is not None
+                    else float("inf"),
+                    store.name.casefold(),
+                    store.id,
+                )
+            )
+
+    response = _customer_store_response(
+        "customer/nearby_stores.html",
+        stores=stores,
+        location_query=location_query,
+        search_radius=search_radius,
+        radius_options=CUSTOMER_STORE_SEARCH_RADIUS_OPTIONS,
+        has_searched=has_searched,
+        used_current_location=latitude is not None,
+        location_error=location_error,
+        customer_location=(
+            "Current location (used for this search)"
+            if latitude is not None
+            else location_query or "Location not shared"
+        ),
+    )
+    if location_error:
+        response.status_code = 400
+    return response
+
+
+@main_bp.get("/customer/stores/<int:store_owner_id>")
+@login_required
+@limiter.limit("60 per minute")
+def customer_store_detail(store_owner_id):
+    if current_user.role != UserRole.CUSTOMER.value:
+        return redirect(role_dashboard_url(current_user.role))
+    profile = _customer_store_profile(store_owner_id)
+    if profile is None:
+        abort(404)
+    owner, details = profile
+    store = _customer_store_view(owner, details)
+    product_count = db.session.scalar(
+        db.select(func.count(Product.product_id)).where(
+            Product.owner_id == owner.id,
+            Product.product_status == "active",
+            Product.stock_quantity > 0,
+        )
+    )
+    return _customer_store_response(
+        "customer/store_detail.html",
+        store=store,
+        product_count=product_count or 0,
+        customer_location="Location not shared",
+    )
+
+
+@main_bp.get("/customer/stores/<int:store_owner_id>/materials")
+@login_required
+@limiter.limit("60 per minute")
+def customer_store_materials(store_owner_id):
+    if current_user.role != UserRole.CUSTOMER.value:
+        return redirect(role_dashboard_url(current_user.role))
+    profile = _customer_store_profile(store_owner_id)
+    if profile is None:
+        abort(404)
+    owner, details = profile
+    store = _customer_store_view(owner, details)
+
+    search_term = request.args.get("q", "").strip()[:100]
+    categories = db.session.execute(
+        db.select(Category.category_id, Category.category_name)
+        .join(
+            Product,
+            and_(
+                Product.category_id == Category.category_id,
+                Product.owner_id == Category.owner_id,
+            ),
+        )
+        .where(
+            Category.owner_id == owner.id,
+            Category.status == "active",
+            Product.product_status == "active",
+            Product.stock_quantity > 0,
+        )
+        .distinct()
+        .order_by(func.lower(Category.category_name), Category.category_id)
+    ).all()
+    category_ids = {category_id for category_id, _ in categories}
+    try:
+        selected_category_id = int(request.args.get("category", ""))
+    except ValueError:
+        selected_category_id = None
+    if selected_category_id not in category_ids:
+        selected_category_id = None
+
+    sort_options = {
+        "price_low": "Price: Low to High",
+        "price_high": "Price: High to Low",
+        "name": "Name: A to Z",
+    }
+    sort_by = request.args.get("sort", "price_low")
+    if sort_by not in sort_options:
+        sort_by = "price_low"
+    view_mode = request.args.get("view", "grid")
+    if view_mode not in {"grid", "list"}:
+        view_mode = "grid"
+
+    page_value = request.args.get("page", "1")
+    try:
+        page = max(1, int(page_value))
+    except ValueError:
+        page = 1
+    product_filters = [
+        Product.owner_id == owner.id,
+        Product.product_status == "active",
+        Product.stock_quantity > 0,
+    ]
+    if selected_category_id is not None:
+        product_filters.append(Product.category_id == selected_category_id)
+    if search_term:
+        escaped_term = search_term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        search_pattern = f"%{escaped_term}%"
+        product_filters.append(
+            or_(
+                Product.product_name.ilike(search_pattern, escape="\\"),
+                Product.brand.ilike(search_pattern, escape="\\"),
+                Product.specification.ilike(search_pattern, escape="\\"),
+            )
+        )
+    total_product_count = (
+        db.session.scalar(
+            db.select(func.count(Product.product_id)).where(*product_filters)
+        )
+        or 0
+    )
+    page_count = ceil(total_product_count / CUSTOMER_STORE_MATERIALS_PAGE_SIZE)
+    if page_count and page > page_count:
+        page = page_count
+    sort_columns = {
+        "price_low": (Product.retail_price.asc(), func.lower(Product.product_name)),
+        "price_high": (
+            Product.retail_price.desc(),
+            func.lower(Product.product_name),
+        ),
+        "name": (func.lower(Product.product_name), Product.product_id),
+    }
+    product_rows = db.session.execute(
+        db.select(
+            Product,
+            Category.category_name,
+            Category.status,
+        )
+        .options(
+            joinedload(Product.classification),
+            joinedload(Product.measurement_unit),
+        )
+        .outerjoin(
+            Category,
+            and_(
+                Category.category_id == Product.category_id,
+                Category.owner_id == Product.owner_id,
+            ),
+        )
+        .where(*product_filters)
+        .order_by(*sort_columns[sort_by], Product.product_id)
+        .offset((page - 1) * CUSTOMER_STORE_MATERIALS_PAGE_SIZE)
+        .limit(CUSTOMER_STORE_MATERIALS_PAGE_SIZE)
+    ).all()
+    product_ids = [product.product_id for product, _, _ in product_rows]
+    latest_price_by_product = {}
+    if product_ids:
+        latest_price_changes = (
+            db.select(
+                PriceHistory.product_id.label("product_id"),
+                func.max(PriceHistory.changed_at).label("changed_at"),
+            )
+            .where(PriceHistory.product_id.in_(product_ids))
+            .group_by(PriceHistory.product_id)
+            .subquery()
+        )
+        history_rows = db.session.scalars(
+            db.select(PriceHistory)
+            .join(
+                latest_price_changes,
+                and_(
+                    PriceHistory.product_id == latest_price_changes.c.product_id,
+                    PriceHistory.changed_at == latest_price_changes.c.changed_at,
+                ),
+            )
+            .order_by(PriceHistory.price_history_id.desc())
+        ).all()
+        for history in history_rows:
+            latest_price_by_product.setdefault(history.product_id, history)
+
+    latest_store_price_update = db.session.scalar(
+        db.select(func.max(PriceHistory.changed_at))
+        .join(Product, Product.product_id == PriceHistory.product_id)
+        .where(
+            Product.owner_id == owner.id,
+            Product.product_status == "active",
+            Product.stock_quantity > 0,
+        )
+    )
+    materials = [
+        _customer_store_material_view(
+            product,
+            category_name,
+            category_status,
+            latest_price_by_product.get(product.product_id),
+        )
+        for product, category_name, category_status in product_rows
+    ]
+    return _customer_store_response(
+        "customer/store_materials.html",
+        store=store,
+        materials=materials,
+        categories=categories,
+        selected_category_id=selected_category_id,
+        search_term=search_term,
+        sort_by=sort_by,
+        sort_options=sort_options,
+        view_mode=view_mode,
+        page=page,
+        page_count=page_count,
+        total_product_count=total_product_count,
+        latest_store_price_update=latest_store_price_update,
+        customer_location="Location not shared",
+    )
 
 
 @main_bp.get("/compare-prices")
