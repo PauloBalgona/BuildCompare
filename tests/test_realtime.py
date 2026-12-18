@@ -177,6 +177,14 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     assert other_store_events == []
     assert [event["name"] for event in owner_events] == ["workspace_changed"]
     assert [event["name"] for event in admin_events] == ["admin_data_changed"]
+    for customer_events in (
+        customer_socket.get_received("/customer"),
+        other_customer_socket.get_received("/customer"),
+    ):
+        assert [event["name"] for event in customer_events] == [
+            "marketplace_changed"
+        ]
+        assert customer_events[0]["args"][0] == {"refresh": True}
 
     with app.app_context():
         db.session.add(

@@ -10,11 +10,11 @@
   justify-content: space-between;
   overflow: hidden;
   border-radius: 0.9rem;
-  background:
-    radial-gradient(circle at 88% 20%, rgb(111 91 255 / 28%), transparent 15rem),
-    linear-gradient(115deg, #1d2b48 5%, #293b60 100%);
+  border: 1px solid #f1dfcf;
+  border-left: 4px solid var(--customer-accent);
+  background: linear-gradient(115deg, #fff3e5 0%, #fff8f1 62%, #fff 100%);
   padding: clamp(1.4rem, 3vw, 2.3rem);
-  color: #fff;
+  color: var(--customer-text);
 }
 
 .customer-welcome > div:first-child {
@@ -26,14 +26,14 @@
 .customer-welcome .customer-eyebrow,
 .customer-section-heading .customer-eyebrow {
   margin-bottom: 0.45rem;
-  color: #796cff;
+  color: #9a3412;
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.12em;
 }
 
 .customer-welcome .customer-eyebrow {
-  color: #b7b0ff;
+  color: #9a3412;
 }
 
 .customer-welcome h1 {
@@ -46,13 +46,13 @@
 }
 
 .customer-welcome h1 span {
-  color: #b8b1ff;
+  color: var(--customer-accent);
 }
 
 .customer-welcome p:last-child {
   max-width: 570px;
   margin: 0;
-  color: #d3d9e7;
+  color: #59667b;
   font-size: 0.82rem;
 }
 
@@ -63,10 +63,10 @@
   width: 9.5rem;
   height: 9.5rem;
   place-items: center;
-  border: 1px solid rgb(255 255 255 / 15%);
+  border: 1px solid rgb(194 65 12 / 12%);
   border-radius: 2rem;
-  background: rgb(255 255 255 / 6%);
-  color: rgb(255 255 255 / 25%);
+  background: rgb(194 65 12 / 5%);
+  color: rgb(194 65 12 / 18%);
   font-size: 5.2rem;
   transform: rotate(9deg);
 }
@@ -152,14 +152,14 @@
 }
 
 .customer-category-strip a i {
-  color: #7770df;
+  color: var(--customer-accent);
 }
 
 .customer-category-strip a:hover,
 .customer-category-strip a.is-selected {
-  border-color: #cbc6ff;
-  background: #f0efff;
-  color: #4639c8;
+  border-color: #e8a66c;
+  background: #fff3e5;
+  color: #9a3412;
 }
 
 .customer-category-empty {
@@ -282,8 +282,8 @@
 
 .customer-filter-panel input:focus,
 .customer-filter-panel select:focus {
-  border-color: #a9a2ff;
-  box-shadow: 0 0 0 3px rgb(81 64 238 / 9%);
+  border-color: #e8a66c;
+  box-shadow: 0 0 0 3px rgb(194 65 12 / 9%);
 }
 
 .customer-filter-panel form > button {

@@ -4,6 +4,10 @@ from flask_socketio import join_room
 from sqlalchemy import event
 
 from app.extensions import db, socketio
+from app.models.catalog import PriceHistory
+from app.models.category import Category
+from app.models.product import Product
+from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 
 STAFF_NAMESPACE = "/staff"
@@ -22,6 +26,10 @@ def _owner_id_for_change(instance):
 def _collect_changed_owners(session, flush_context, instances):
     changed_owners = session.info.setdefault("realtime_changed_owners", set())
     admin_data_changed = session.info.get("realtime_admin_data_changed", False)
+    marketplace_data_changed = session.info.get(
+        "realtime_marketplace_data_changed",
+        False,
+    )
     tracked_objects = list(session.new) + list(session.dirty) + list(session.deleted)
     for instance in tracked_objects:
         if (
@@ -32,6 +40,8 @@ def _collect_changed_owners(session, flush_context, instances):
             continue
         if isinstance(instance, User):
             admin_data_changed = True
+        if isinstance(instance, (Category, PriceHistory, Product, StoreDetails)):
+            marketplace_data_changed = True
         owner_id = _owner_id_for_change(instance)
         if owner_id is not None:
             changed_owners.add(owner_id)
@@ -39,12 +49,22 @@ def _collect_changed_owners(session, flush_context, instances):
         session.info["realtime_admin_data_changed"] = True
     if changed_owners:
         session.info["realtime_admin_data_changed"] = True
+    if marketplace_data_changed:
+        session.info["realtime_marketplace_data_changed"] = True
 
 
 def _publish_workspace_changes(session):
     changed_owners = session.info.pop("realtime_changed_owners", set())
     admin_data_changed = session.info.pop("realtime_admin_data_changed", False)
-    if (not changed_owners and not admin_data_changed) or not has_app_context():
+    marketplace_data_changed = session.info.pop(
+        "realtime_marketplace_data_changed",
+        False,
+    )
+    if (
+        not changed_owners
+        and not admin_data_changed
+        and not marketplace_data_changed
+    ) or not has_app_context():
         return
 
     for owner_id in changed_owners:
@@ -74,10 +94,22 @@ def _publish_workspace_changes(session):
         except Exception:
             current_app.logger.exception("Admin data notification failed")
 
+    if marketplace_data_changed:
+        try:
+            socketio.emit(
+                "marketplace_changed",
+                {"refresh": True},
+                namespace=CUSTOMER_NAMESPACE,
+                to="customers",
+            )
+        except Exception:
+            current_app.logger.exception("Customer marketplace notification failed")
+
 
 def _discard_workspace_changes(session):
     session.info.pop("realtime_changed_owners", None)
     session.info.pop("realtime_admin_data_changed", None)
+    session.info.pop("realtime_marketplace_data_changed", None)
 
 
 def publish_delivery_location(
@@ -199,6 +231,7 @@ def connect_customer_tracking(auth=None):
         return False
 
     join_room(f"customer:{current_user.id}", namespace=CUSTOMER_NAMESPACE)
+    join_room("customers", namespace=CUSTOMER_NAMESPACE)
 
 
 def init_realtime(app):

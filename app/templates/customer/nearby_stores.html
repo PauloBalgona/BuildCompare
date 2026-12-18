@@ -1,0 +1,147 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Nearby Hardware Stores — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-7') }}">
+{% endblock %}
+
+{% block content %}
+  <nav class="nearby-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.customer_dashboard') }}">Customer</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>Nearby stores</span>
+  </nav>
+
+  <header class="nearby-heading">
+    <p class="nearby-eyebrow">CUSTOMER / NEARBY HARDWARE STORES</p>
+    <h1>Nearby hardware stores</h1>
+    <p>Use your current location for distance-ranked results, or search for stores by city or barangay.</p>
+  </header>
+
+  <form
+    class="nearby-location-form"
+    method="post"
+    action="{{ url_for('main.customer_stores') }}"
+    data-nearby-location-form
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="latitude" value="" data-nearby-latitude>
+    <input type="hidden" name="longitude" value="" data-nearby-longitude>
+    <div class="nearby-location-field">
+      <label for="nearbyLocation">Preferred location</label>
+      <input
+        id="nearbyLocation"
+        name="location"
+        type="text"
+        value="{{ location_query }}"
+        maxlength="100"
+        autocomplete="address-level2"
+        placeholder="Enter a city, municipality, or barangay"
+        data-nearby-location-input
+      >
+    </div>
+    <div class="nearby-radius-field">
+      <label for="nearbyRadius">Radius for current location</label>
+      <select id="nearbyRadius" name="radius">
+        {% for radius in radius_options %}
+          <option value="{{ radius }}" {% if search_radius == radius %}selected{% endif %}>{{ radius }} km</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="nearby-current-location" type="button" data-nearby-use-location>
+      <i class="bi bi-crosshair" aria-hidden="true"></i>Use current location
+    </button>
+    <button class="nearby-submit" type="submit">
+      <i class="bi bi-search" aria-hidden="true"></i>Find stores
+    </button>
+    <p class="nearby-location-privacy">
+      <i class="bi bi-shield-check" aria-hidden="true"></i>
+      Your precise location is used for this search and its live refreshes while this page is open. It is not saved.
+    </p>
+    <p class="nearby-location-status" role="status" aria-live="polite" data-nearby-location-status></p>
+    {% if location_error %}
+      <p class="nearby-location-error" role="alert">{{ location_error }}</p>
+    {% endif %}
+  </form>
+
+  <section class="nearby-results" aria-labelledby="nearbyResultsTitle">
+    <div class="nearby-results-heading">
+      <div>
+        {% if has_searched and not location_error %}
+          <h2 id="nearbyResultsTitle">
+            {% if used_current_location %}
+              {{ stores|length }} participating {{ "store" if stores|length == 1 else "stores" }} within {{ search_radius }} km
+            {% else %}
+              {{ stores|length }} {{ "store" if stores|length == 1 else "stores" }} matching {{ location_query }}
+            {% endif %}
+          </h2>
+        {% else %}
+          <h2 id="nearbyResultsTitle">Find a store near your project</h2>
+        {% endif %}
+      </div>
+      {% if stores and used_current_location %}
+        <span class="nearby-sort-label"><i class="bi bi-sort-down" aria-hidden="true"></i>Nearest first</span>
+      {% endif %}
+    </div>
+
+    {% if stores %}
+      <div class="nearby-store-list">
+        {% for store in stores %}
+          <article class="nearby-store-card">
+            <div class="nearby-store-copy">
+              <div class="nearby-store-title">
+                <h3>{{ store.name }}</h3>
+                <span class="nearby-verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i>Verified</span>
+              </div>
+              <p class="nearby-store-location">
+                <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                {% if store.distance_label %}{{ store.distance_label }} · {% endif %}{{ store.location }}
+              </p>
+              <p class="nearby-store-hours">
+                {% if store.is_open is not none %}
+                  <i class="bi bi-clock" aria-hidden="true"></i>{{ "Store reports open" if store.is_open else "Store reports closed" }} ·
+                {% endif %}
+                {{ store.hours }}
+              </p>
+              <p class="nearby-store-note">
+                {% if store.phone %}<i class="bi bi-telephone" aria-hidden="true"></i>{{ store.phone }}{% else %}Contact and availability details are on the store page.{% endif %}
+              </p>
+            </div>
+            <a class="nearby-store-link" href="{{ url_for('main.customer_store_detail', store_owner_id=store.id) }}">
+              View store <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+          </article>
+        {% endfor %}
+      </div>
+    {% elif location_error %}
+      <div class="nearby-empty-state" role="status">
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        <h3>Check your location details</h3>
+        <p>Correct the highlighted information and search again.</p>
+      </div>
+    {% elif has_searched %}
+      <div class="nearby-empty-state">
+        <i class="bi bi-shop" aria-hidden="true"></i>
+        <h3>{{ "No verified stores found within this radius" if used_current_location else "No stores match this location" }}</h3>
+        <p>
+          {% if used_current_location %}
+            Try a wider search radius, or enter a city or barangay instead.
+          {% else %}
+            Check the spelling or try a nearby city or barangay.
+          {% endif %}
+        </p>
+      </div>
+    {% else %}
+      <div class="nearby-empty-state">
+        <i class="bi bi-geo-alt" aria-hidden="true"></i>
+        <h3>Your search starts with a location</h3>
+        <p>Enter a city or barangay, or choose Use current location to find the nearest participating stores.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/nearby_stores.js', v='nearby-stores-2') }}" defer></script>
+{% endblock %}

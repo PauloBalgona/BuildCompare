@@ -1,0 +1,201 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Materials at {{ store.name }} — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-7') }}">
+{% endblock %}
+
+{% block content %}
+  <nav class="nearby-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.customer_stores') }}">Nearby stores</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <a href="{{ url_for('main.customer_store_detail', store_owner_id=store.id) }}">{{ store.name }}</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>Materials</span>
+  </nav>
+
+  <section class="store-materials-summary">
+    <div class="store-materials-summary-image">
+      {% if store.image_url %}
+        <img src="{{ store.image_url|product_image_src }}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+        <span class="store-materials-summary-placeholder" aria-hidden="true" hidden><i class="bi bi-shop-window"></i></span>
+      {% else %}
+        <span class="store-materials-summary-placeholder" aria-hidden="true"><i class="bi bi-shop-window"></i></span>
+      {% endif %}
+    </div>
+    <div class="store-materials-summary-copy">
+      <div class="store-materials-title-row">
+        <h1>{{ store.name }}</h1>
+        <span class="nearby-verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i>Verified store</span>
+      </div>
+      <p><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ store.location }}</p>
+      <div class="store-materials-store-meta">
+        <span class="store-materials-open {{ 'is-open' if store.is_open else 'is-closed' }}">
+          <i class="bi bi-circle-fill" aria-hidden="true"></i>
+          {{ "Open now" if store.is_open else "Store hours not confirmed" if store.is_open is none else "Reported closed" }}
+        </span>
+        <span><i class="bi bi-clock" aria-hidden="true"></i>{{ store.hours }}</span>
+        <span><i class="bi bi-truck" aria-hidden="true"></i>Delivery details not listed</span>
+        <span><i class="bi bi-shop" aria-hidden="true"></i>Pickup details not listed</span>
+      </div>
+    </div>
+    <div class="store-materials-rating" aria-label="Customer ratings coming soon">
+      <i class="bi bi-star" aria-hidden="true"></i>
+      <strong>Reviews</strong>
+      <span>Coming soon</span>
+    </div>
+  </section>
+
+  <nav class="store-profile-tabs" aria-label="Store pages">
+    <a href="{{ url_for('main.customer_store_detail', store_owner_id=store.id) }}">Overview</a>
+    <a class="is-active" href="{{ url_for('main.customer_store_materials', store_owner_id=store.id) }}" aria-current="page">Materials ({{ total_product_count }})</a>
+  </nav>
+
+  <form class="store-material-toolbar" method="get" action="{{ url_for('main.customer_store_materials', store_owner_id=store.id) }}" role="search">
+    <label class="store-material-search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <span class="visually-hidden">Search materials in this store</span>
+      <input type="search" name="q" value="{{ search_term }}" maxlength="100" placeholder="Search materials in this store">
+    </label>
+    <label class="store-material-select">
+      <span class="visually-hidden">Filter by category</span>
+      <select name="category" aria-label="Filter by category">
+        <option value="">All Categories</option>
+        {% for category_id, category_name in categories %}
+          <option value="{{ category_id }}" {% if selected_category_id == category_id %}selected{% endif %}>{{ category_name }}</option>
+        {% endfor %}
+      </select>
+      <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    </label>
+    <label class="store-material-select">
+      <span class="visually-hidden">Sort materials</span>
+      <select name="sort" aria-label="Sort materials">
+        {% for value, label in sort_options.items() %}
+          <option value="{{ value }}" {% if sort_by == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    </label>
+    <input type="hidden" name="view" value="{{ view_mode }}">
+    <button class="store-material-search-submit" type="submit" aria-label="Apply search and filters">
+      <i class="bi bi-search" aria-hidden="true"></i>
+    </button>
+  </form>
+
+  <div class="store-materials-heading">
+    <div class="store-materials-price-note">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      <span>Availability and prices are provided by this store.</span>
+      {% if latest_store_price_update %}
+        <span class="store-materials-updated"><i class="bi bi-clock-history" aria-hidden="true"></i>Latest price update: {{ latest_store_price_update.strftime("%b %d, %Y") }}</span>
+      {% else %}
+        <span class="store-materials-updated"><i class="bi bi-clock-history" aria-hidden="true"></i>Price history not available yet</span>
+      {% endif %}
+    </div>
+    <div class="store-material-view-toggle" aria-label="Material layout">
+      <a
+        class="{{ 'is-active' if view_mode == 'grid' else '' }}"
+        href="{{ url_for('main.customer_store_materials', store_owner_id=store.id, q=search_term or none, category=selected_category_id, sort=sort_by, view='grid') }}"
+        aria-label="Grid view"
+        {% if view_mode == 'grid' %}aria-current="page"{% endif %}
+      ><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i></a>
+      <a
+        class="{{ 'is-active' if view_mode == 'list' else '' }}"
+        href="{{ url_for('main.customer_store_materials', store_owner_id=store.id, q=search_term or none, category=selected_category_id, sort=sort_by, view='list') }}"
+        aria-label="List view"
+        {% if view_mode == 'list' %}aria-current="page"{% endif %}
+      ><i class="bi bi-list-ul" aria-hidden="true"></i></a>
+    </div>
+  </div>
+
+  {% if materials %}
+    <div class="store-material-grid {{ 'is-list' if view_mode == 'list' else '' }}">
+      {% for material in materials %}
+        <article class="store-material-card" data-stock-quantity="{{ material.stock_quantity }}">
+          <div class="store-material-image">
+            {% if material.image_url %}
+              <img src="{{ material.image_url|product_image_src }}" alt="{{ material.name }}" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+              <span class="store-material-placeholder" aria-hidden="true" hidden><i class="bi bi-box-seam"></i></span>
+            {% else %}
+              <span class="store-material-placeholder" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
+            {% endif %}
+            <span class="store-material-stock"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>In stock</span>
+            <button type="button" class="store-material-favorite" disabled title="Favorites are coming soon" aria-label="Favorite {{ material.name }} (coming soon)">
+              <i class="bi bi-heart" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="store-material-copy">
+            <div class="store-material-meta">
+              <span class="store-material-category">{{ material.category }}</span>
+              <span class="store-material-price-change {{ 'is-' ~ material.price_change_tone if material.price_change_tone else '' }}">
+                {{ material.price_change_label }}
+              </span>
+            </div>
+            <h2>{{ material.name }}</h2>
+            <p class="store-material-spec">{{ material.specification }}{% if material.unit %} · Sold per {{ material.unit }}{% endif %}</p>
+            <div class="store-material-price-row">
+              <strong>₱{{ "{:,.2f}".format(material.price) }}</strong>
+              {% if material.unit %}<span>/ {{ material.unit }}</span>{% endif %}
+            </div>
+            <p class="store-material-previous-price {{ 'has-previous' if material.previous_price is not none else '' }}">
+              {% if material.previous_price is not none %}
+                Previously ₱{{ "{:,.2f}".format(material.previous_price) }}{% if material.unit %} / {{ material.unit }}{% endif %}
+              {% else %}
+                Previous price not available
+              {% endif %}
+            </p>
+            <div class="store-material-stock-row">
+              <span>Stock available</span>
+              <strong>{{ material.stock_label }}</strong>
+            </div>
+            <p class="store-material-description">{{ material.description or "Product details haven't been provided by the store." }}</p>
+            {% if material.tags %}
+              <div class="store-material-tags" aria-label="Product categories">
+                {% for tag in material.tags %}<span>{{ tag }}</span>{% endfor %}
+              </div>
+            {% endif %}
+            <div class="store-material-actions">
+              <div class="store-material-quantity" role="group" aria-label="Quantity for {{ material.name }}">
+                <button type="button" disabled aria-label="Decrease quantity">−</button>
+                <span>1</span>
+                <button type="button" disabled aria-label="Increase quantity">+</button>
+              </div>
+              <button type="button" class="store-material-add" disabled title="Shopping cart is coming soon">
+                <i class="bi bi-cart-plus" aria-hidden="true"></i>Add to Cart
+              </button>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+    {% if page_count > 1 %}
+      <nav class="store-material-pagination" aria-label="Store material pages">
+        {% if page > 1 %}
+          <a href="{{ url_for('main.customer_store_materials', store_owner_id=store.id, q=search_term or none, category=selected_category_id, sort=sort_by, view=view_mode, page=page - 1) }}">Previous</a>
+        {% else %}
+          <span aria-disabled="true">Previous</span>
+        {% endif %}
+        <span>Page {{ page }} of {{ page_count }}</span>
+        {% if page < page_count %}
+          <a href="{{ url_for('main.customer_store_materials', store_owner_id=store.id, q=search_term or none, category=selected_category_id, sort=sort_by, view=view_mode, page=page + 1) }}">Next</a>
+        {% else %}
+          <span aria-disabled="true">Next</span>
+        {% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <div class="nearby-empty-state">
+      <i class="bi bi-box-seam" aria-hidden="true"></i>
+      <h3>{{ "No materials match these filters" if search_term or selected_category_id else "No in-stock materials listed yet" }}</h3>
+      <p>{{ "Try another search or category." if search_term or selected_category_id else "This store's available materials will appear here when listed." }}</p>
+      {% if search_term or selected_category_id %}
+        <a href="{{ url_for('main.customer_store_materials', store_owner_id=store.id) }}">Clear filters</a>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <footer class="store-materials-footer">
+    <a href="{{ url_for('main.customer_stores') }}">Back to Stores</a>
+  </footer>
+{% endblock %}

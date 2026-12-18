@@ -1,0 +1,94 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}{{ store.name }} — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-7') }}">
+{% endblock %}
+
+{% block content %}
+  <nav class="nearby-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.customer_stores') }}">Nearby stores</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>{{ store.name }}</span>
+  </nav>
+
+  <section class="store-profile-banner" aria-label="{{ store.name }} store banner">
+    {% if store.image_url %}
+      <img src="{{ store.image_url|product_image_src }}" alt="{{ store.name }}" loading="lazy">
+    {% else %}
+      <div class="store-profile-banner-placeholder" aria-hidden="true"><i class="bi bi-shop-window"></i></div>
+    {% endif %}
+    <span class="nearby-verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i>Verified partner</span>
+  </section>
+
+  <header class="store-profile-heading">
+    <div>
+      <h1>{{ store.name }} <span class="nearby-verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i>Verified</span></h1>
+      <p><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ store.location }}</p>
+      <p>
+        <i class="bi bi-clock" aria-hidden="true"></i>
+        {% if store.is_open is not none %}{{ "Store reports open" if store.is_open else "Store reports closed" }} · {% endif %}{{ store.hours }}
+      </p>
+      <p class="store-contact-line">
+        {% if store.phone %}<i class="bi bi-telephone" aria-hidden="true"></i>{{ store.phone }}{% endif %}
+        {% if store.email %}<i class="bi bi-envelope" aria-hidden="true"></i>{{ store.email }}{% endif %}
+        {% if not store.phone and not store.email %}<i class="bi bi-info-circle" aria-hidden="true"></i>Contact details have not been provided yet.{% endif %}
+      </p>
+    </div>
+    <div class="store-profile-rating" aria-label="Store reviews are coming soon">
+      <i class="bi bi-star" aria-hidden="true"></i>
+      <span>Reviews coming soon</span>
+    </div>
+  </header>
+
+  <nav class="store-profile-tabs" aria-label="Store pages">
+    <a class="is-active" href="{{ url_for('main.customer_store_detail', store_owner_id=store.id) }}" aria-current="page">About</a>
+    <a href="{{ url_for('main.customer_store_materials', store_owner_id=store.id) }}">Materials ({{ product_count }})</a>
+  </nav>
+
+  <div class="store-profile-grid">
+    <div class="store-profile-main">
+      <section class="store-info-panel">
+        <h2>Store information</h2>
+        <dl>
+          <div><dt>Store type</dt><dd>{{ store.business_type or "Not provided" }}</dd></div>
+          <div><dt>Address</dt><dd>{{ store.location }}</dd></div>
+          <div><dt>Operating hours</dt><dd>{{ store.hours }}</dd></div>
+          <div><dt>Materials listed</dt><dd>{{ product_count }} in-stock {{ "item" if product_count == 1 else "items" }}</dd></div>
+          {% if store.phone %}<div><dt>Phone</dt><dd>{{ store.phone }}</dd></div>{% endif %}
+          {% if store.email %}<div><dt>Email</dt><dd>{{ store.email }}</dd></div>{% endif %}
+        </dl>
+      </section>
+
+      <section class="store-about-panel">
+        <div>
+          <h2>About this store</h2>
+          <p>{{ store.description or "Store information has not been added yet. Check back later for more details." }}</p>
+        </div>
+        <span class="store-about-icon" aria-hidden="true"><i class="bi bi-shop"></i></span>
+      </section>
+    </div>
+
+    <aside class="store-service-panel">
+      <h2>Before you visit</h2>
+      <p class="store-service-note">Confirm current prices, stock, and delivery or pickup options directly with the store.</p>
+      {% if store.phone %}
+        <p><i class="bi bi-telephone" aria-hidden="true"></i>{{ store.phone }}</p>
+      {% endif %}
+      {% if store.email %}
+        <p><i class="bi bi-envelope" aria-hidden="true"></i>{{ store.email }}</p>
+      {% endif %}
+      <a href="{{ store.directions_url }}" target="_blank" rel="noopener noreferrer">
+        <i class="bi bi-map" aria-hidden="true"></i>Get directions
+      </a>
+    </aside>
+  </div>
+
+  <footer class="store-profile-actions">
+    <a class="store-back-link" href="{{ url_for('main.customer_stores') }}">Back to stores</a>
+    <a class="store-materials-link" href="{{ url_for('main.customer_store_materials', store_owner_id=store.id) }}">
+      Browse store materials <i class="bi bi-arrow-right" aria-hidden="true"></i>
+    </a>
+  </footer>
+{% endblock %}
