@@ -11,6 +11,11 @@ from werkzeug.utils import secure_filename
 
 SUPABASE_IMAGE_PREFIX = "supabase:"
 PRODUCT_OBJECT_PREFIX = "products/"
+CATEGORY_OBJECT_PREFIX = "categories/"
+IMAGE_OBJECT_PREFIXES = (
+    PRODUCT_OBJECT_PREFIX,
+    CATEGORY_OBJECT_PREFIX,
+)
 _PRODUCT_IMAGE_MIME_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -23,17 +28,40 @@ class ProductImageStorageError(RuntimeError):
 
 
 def is_supabase_product_image(image_reference: str | None) -> bool:
-    return bool(image_reference and image_reference.startswith(SUPABASE_IMAGE_PREFIX))
+    return bool(
+        image_reference
+        and image_reference.startswith(
+            f"{SUPABASE_IMAGE_PREFIX}{PRODUCT_OBJECT_PREFIX}"
+        )
+    )
 
 
-def _storage_path(image_reference: str) -> str:
+def is_supabase_category_image(image_reference: str | None) -> bool:
+    return bool(
+        image_reference
+        and image_reference.startswith(
+            f"{SUPABASE_IMAGE_PREFIX}{CATEGORY_OBJECT_PREFIX}"
+        )
+    )
+
+
+def is_supabase_image(image_reference: str | None) -> bool:
+    return is_supabase_product_image(image_reference) or is_supabase_category_image(
+        image_reference
+    )
+
+
+def _storage_path(
+    image_reference: str,
+    allowed_prefixes: tuple[str, ...] = IMAGE_OBJECT_PREFIXES,
+) -> str:
     path = image_reference[len(SUPABASE_IMAGE_PREFIX) :]
     parts = path.split("/")
     if (
-        not path.startswith(PRODUCT_OBJECT_PREFIX)
+        not any(path.startswith(prefix) for prefix in allowed_prefixes)
         or any(part in {"", ".", ".."} for part in parts)
     ):
-        raise ProductImageStorageError("Invalid Supabase product image path.")
+        raise ProductImageStorageError("Invalid Supabase image path.")
     return path
 
 
@@ -47,7 +75,7 @@ def _storage_settings(*, require_service_key: bool = True) -> tuple[str, str, st
         or (require_service_key and not service_key)
     ):
         raise ProductImageStorageError(
-            "Supabase Storage is not fully configured for product images."
+            "Supabase Storage is not fully configured for product and category images."
         )
     return supabase_url, bucket, service_key
 
@@ -60,7 +88,7 @@ def public_product_image_url(image_reference: str) -> str | None:
     if not supabase_url.startswith(("https://", "http://")) or not bucket:
         return None
     try:
-        path = _storage_path(image_reference)
+        path = _storage_path(image_reference, (PRODUCT_OBJECT_PREFIX,))
     except ProductImageStorageError:
         current_app.logger.warning(
             "Invalid Supabase product image reference | image_reference=%s",
@@ -73,12 +101,16 @@ def public_product_image_url(image_reference: str) -> str | None:
     )
 
 
-def download_product_image(image_reference: str) -> tuple[bytes, str]:
-    path = _storage_path(image_reference)
+def _download_image(
+    image_reference: str,
+    allowed_prefixes: tuple[str, ...],
+    image_label: str,
+) -> tuple[bytes, str]:
+    path = _storage_path(image_reference, allowed_prefixes)
     extension = os.path.splitext(path)[1].lower()
     content_type = _PRODUCT_IMAGE_MIME_TYPES.get(extension)
     if content_type is None:
-        raise ProductImageStorageError("Unsupported product image format.")
+        raise ProductImageStorageError(f"Unsupported {image_label} image format.")
 
     supabase_url, bucket, service_key = _storage_settings()
     object_url = (
@@ -105,8 +137,28 @@ def download_product_image(image_reference: str) -> tuple[bytes, str]:
         ) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise ProductImageStorageError(
-            "Could not reach Supabase Storage to retrieve a product image."
+            f"Could not reach Supabase Storage to retrieve a {image_label} image."
         ) from exc
+
+
+def download_product_image(image_reference: str) -> tuple[bytes, str]:
+    return _download_image(
+        image_reference,
+        (PRODUCT_OBJECT_PREFIX,),
+        "product",
+    )
+
+
+def download_category_image(image_reference: str) -> tuple[bytes, str]:
+    return _download_image(
+        image_reference,
+        (CATEGORY_OBJECT_PREFIX,),
+        "category",
+    )
+
+
+def download_image(image_reference: str) -> tuple[bytes, str]:
+    return _download_image(image_reference, IMAGE_OBJECT_PREFIXES, "stored")
 
 
 def _send_storage_request(request: Request, action: str) -> None:
@@ -120,19 +172,23 @@ def _send_storage_request(request: Request, action: str) -> None:
         ) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise ProductImageStorageError(
-            f"Could not reach Supabase Storage to {action} a product image."
+            f"Could not reach Supabase Storage to {action} an image."
         ) from exc
 
 
-def upload_product_image(image: FileStorage) -> str:
+def _upload_image(
+    image: FileStorage,
+    object_prefix: str,
+    image_label: str,
+) -> str:
     filename = secure_filename(image.filename or "")
     extension = os.path.splitext(filename)[1].lower()
     content_type = _PRODUCT_IMAGE_MIME_TYPES.get(extension)
     if content_type is None:
-        raise ProductImageStorageError("Unsupported product image format.")
+        raise ProductImageStorageError(f"Unsupported {image_label} image format.")
 
     supabase_url, bucket, service_key = _storage_settings()
-    path = f"{PRODUCT_OBJECT_PREFIX}{uuid4().hex}{extension}"
+    path = f"{object_prefix}{uuid4().hex}{extension}"
     object_url = (
         f"{supabase_url}/storage/v1/object/"
         f"{quote(bucket, safe='')}/{quote(path, safe='/')}"
@@ -142,12 +198,12 @@ def upload_product_image(image: FileStorage) -> str:
         image_bytes = image.stream.read()
     except OSError as exc:
         raise ProductImageStorageError(
-            "Could not read the uploaded product image."
+            f"Could not read the uploaded {image_label} image."
         ) from exc
     finally:
         image.stream.seek(0)
     if not image_bytes:
-        raise ProductImageStorageError("The uploaded product image is empty.")
+        raise ProductImageStorageError(f"The uploaded {image_label} image is empty.")
 
     storage_request = Request(
         object_url,
@@ -163,8 +219,19 @@ def upload_product_image(image: FileStorage) -> str:
     return f"{SUPABASE_IMAGE_PREFIX}{path}"
 
 
-def delete_product_image(image_reference: str) -> None:
-    path = _storage_path(image_reference)
+def upload_product_image(image: FileStorage) -> str:
+    return _upload_image(image, PRODUCT_OBJECT_PREFIX, "product")
+
+
+def upload_category_image(image: FileStorage) -> str:
+    return _upload_image(image, CATEGORY_OBJECT_PREFIX, "category")
+
+
+def _delete_image(
+    image_reference: str,
+    allowed_prefixes: tuple[str, ...],
+) -> None:
+    path = _storage_path(image_reference, allowed_prefixes)
     supabase_url, bucket, service_key = _storage_settings()
     delete_url = (
         f"{supabase_url}/storage/v1/object/{quote(bucket, safe='')}"
@@ -180,3 +247,11 @@ def delete_product_image(image_reference: str) -> None:
         method="DELETE",
     )
     _send_storage_request(storage_request, "delete")
+
+
+def delete_product_image(image_reference: str) -> None:
+    _delete_image(image_reference, (PRODUCT_OBJECT_PREFIX,))
+
+
+def delete_category_image(image_reference: str) -> None:
+    _delete_image(image_reference, (CATEGORY_OBJECT_PREFIX,))

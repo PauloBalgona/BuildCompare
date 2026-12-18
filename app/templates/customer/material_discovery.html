@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/dashboard.css', v='customer-dashboard-2') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-25') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-28') }}">
 {% endblock %}
 
 {% block content %}
@@ -135,7 +135,10 @@
             <strong data-material-detail-price>{{ selected_material.price_label }}</strong>
           </div>
         </div>
-        <button type="button" disabled title="Canvass is coming soon">Add to canvass</button>
+        <a
+          href="{{ url_for('main.canvass_lists', add_product_id=selected_material.product_id) }}"
+          data-material-detail-canvass
+        ><i class="bi bi-list-check" aria-hidden="true"></i>Add to canvass list</a>
       </section>
       {% if popular_materials|length > 1 %}
       <section class="customer-material-recommendations" aria-labelledby="customerMaterialRecommendationsTitle">
@@ -145,7 +148,10 @@
         </div>
         <div class="customer-material-recommendations-list">
           {% for item in popular_materials[1:5] %}
-            <a class="customer-material-recommendation" href="{{ url_for('main.compare_prices', q=item.name, category=item.category_key) }}" aria-label="Compare {{ item.name }} prices">
+            <form class="customer-material-recommendation-form" method="post" action="{{ url_for('main.compare_prices_add_from_product') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="product_id" value="{{ item.product_id }}">
+              <button class="customer-material-recommendation" type="submit" aria-label="Compare {{ item.name }} prices">
               <span class="customer-material-recommendation-image">
                 {% if item.image_url %}
                   <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="" loading="lazy" decoding="async">
@@ -158,7 +164,8 @@
                 <small>{{ item.category_name }} · {{ item.price_label }}</small>
               </span>
               <i class="bi bi-chevron-right" aria-hidden="true"></i>
-            </a>
+              </button>
+            </form>
           {% endfor %}
         </div>
       </section>
@@ -220,7 +227,7 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{{ url_for('static', filename='js/customer/materials.js', v='customer-materials-6') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/customer/materials.js', v='customer-materials-7') }}" defer></script>
   {% if mapbox_public_token %}
     <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js" defer></script>
   {% else %}

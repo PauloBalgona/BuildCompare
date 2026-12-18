@@ -1,0 +1,257 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Compare prices — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/comparison.css', v='customer-comparison-9') }}">
+{% endblock %}
+
+{% block content %}
+<div class="customer-comparison-page">
+  <nav class="comparison-breadcrumb" aria-label="Breadcrumb">
+    <span>Customer</span><span aria-hidden="true">/</span><span>Compare prices</span>
+  </nav>
+
+  <header class="comparison-page-heading">
+    <div>
+      <p class="comparison-eyebrow">CANVASS &amp; COMPARE</p>
+      <h1>Multi-store comparison</h1>
+      <p>Compare like-for-like materials, available stock, and listed prices across verified hardware stores.</p>
+    </div>
+  </header>
+
+  {% if comparison_lists %}
+    {% if comparison_lists|length > 1 %}
+      <nav class="comparison-list-tabs" aria-label="Your material lists">
+        {% for saved_list in comparison_lists %}
+          <a
+            href="{{ url_for('main.compare_prices', list_id=saved_list.list_id) }}"
+            class="{{ 'is-active' if comparison_list and saved_list.list_id == comparison_list.list_id else '' }}"
+            {% if comparison_list and saved_list.list_id == comparison_list.list_id %}aria-current="page"{% endif %}
+          >{{ saved_list.project_name }}</a>
+        {% endfor %}
+      </nav>
+    {% endif %}
+
+    <section class="comparison-project-summary">
+      <div>
+        <h2>{{ comparison_list.project_name }}</h2>
+        <p>
+          {{ matched_item_count }} of {{ comparison_list.items|length }} matched materials
+          <span aria-hidden="true">·</span>
+          {{ total_store_count }} participating {{ "store" if total_store_count == 1 else "stores" }}
+        </p>
+      </div>
+      <a class="comparison-secondary-button comparison-edit-button" href="{{ url_for('main.compare_prices_edit', list_id=comparison_list.list_id) }}">
+        <i class="bi bi-pencil" aria-hidden="true"></i>Edit material list
+      </a>
+    </section>
+
+    {% if comparison_list.items and stores %}
+      {% if store_page_count > 1 %}
+        <nav class="comparison-store-pagination" aria-label="Store comparison pages">
+          <span>Showing {{ store_page_start }}–{{ store_page_end }} of {{ total_store_count }} stores</span>
+          <div class="comparison-store-page-controls">
+            {% if store_page > 1 %}
+              <a href="{{ url_for('main.compare_prices', list_id=comparison_list.list_id, store_page=store_page - 1) }}">Previous</a>
+            {% else %}
+              <span class="is-disabled" aria-disabled="true">Previous</span>
+            {% endif %}
+            <span>Page {{ store_page }} of {{ store_page_count }}</span>
+            {% if store_page < store_page_count %}
+              <a href="{{ url_for('main.compare_prices', list_id=comparison_list.list_id, store_page=store_page + 1) }}">Next</a>
+            {% else %}
+              <span class="is-disabled" aria-disabled="true">Next</span>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+      <div class="comparison-table-scroll" role="region" aria-label="Store price comparison; lowest complete total highlighted" tabindex="0">
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th scope="col">Material / quantity</th>
+              {% for store in stores %}
+                {% set is_lowest_store = lowest_total_store and store.owner_id == lowest_total_store.owner_id %}
+                <th scope="col" class="{{ 'is-lowest-store' if is_lowest_store else '' }}">
+                  {% if is_lowest_store %}<span class="comparison-best-store-badge"><i class="bi bi-trophy-fill" aria-hidden="true"></i>Lowest total</span>{% endif %}
+                  <span class="comparison-store-name">{{ store.name }}</span>
+                  {% if store.location %}<small>{{ store.location }}</small>{% endif %}
+                  <small>Delivery fee confirmed in quotation</small>
+                </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in comparison_list.items %}
+              <tr>
+                <th scope="row">
+                  <span class="comparison-material-name">{{ item.product_name }}</span>
+                  {% if item.brand %}<small>{{ item.brand }}</small>{% endif %}
+                  {% if item.specification %}<small>{{ item.specification }}</small>{% endif %}
+                  <small>{{ item.quantity }} {{ item.unit }}</small>
+                </th>
+                {% for store in stores %}
+                  {% set offer = store.offers.get(item.item_id) %}
+                  {% set is_lowest_store = lowest_total_store and store.owner_id == lowest_total_store.owner_id %}
+                  <td class="{{ 'is-lowest-store' if is_lowest_store else '' }}">
+                    {% if offer %}
+                      <strong>₱{{ "{:,.2f}".format(offer.product.retail_price) }} / {{ offer.unit }}</strong>
+                      {% if offer.enough_stock %}
+                        <small class="comparison-stock is-available">In stock</small>
+                      {% elif offer.product.stock_quantity > 0 %}
+                        <small class="comparison-stock is-limited">Only {{ offer.product.stock_quantity }} available</small>
+                      {% else %}
+                        <small class="comparison-stock is-unavailable">Out of stock</small>
+                      {% endif %}
+                    {% else %}
+                      <span class="comparison-unlisted">Not listed</span>
+                    {% endif %}
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot class="comparison-cost-summary">
+            <tr>
+              <th scope="row">Materials subtotal</th>
+              {% for store in stores %}
+                {% set is_lowest_store = lowest_total_store and store.owner_id == lowest_total_store.owner_id %}
+                <td class="{{ 'is-lowest-store' if is_lowest_store else '' }}">
+                  {% if store.complete %}
+                    <strong>₱{{ "{:,.2f}".format(store.subtotal) }}</strong>
+                  {% else %}
+                    <span class="comparison-unlisted">Not all quantities available</span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+            <tr>
+              <th scope="row">Delivery fee</th>
+              {% for store in stores %}
+                {% set is_lowest_store = lowest_total_store and store.owner_id == lowest_total_store.owner_id %}
+                <td class="{{ 'is-lowest-store' if is_lowest_store else '' }}">Confirm in quotation</td>
+              {% endfor %}
+            </tr>
+            <tr class="comparison-purchase-total">
+              <th scope="row">Total before delivery</th>
+              {% for store in stores %}
+                {% set is_lowest_store = lowest_total_store and store.owner_id == lowest_total_store.owner_id %}
+                <td class="{{ 'is-lowest-store' if is_lowest_store else '' }}">
+                  {% if store.complete %}
+                    <strong>₱{{ "{:,.2f}".format(store.subtotal) }}</strong>
+                  {% else %}
+                    <span class="comparison-unlisted">Unavailable</span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {% if store_page_count > 1 %}
+        <nav class="comparison-store-pagination comparison-store-pagination-bottom" aria-label="Store comparison pages">
+          <span>Showing {{ store_page_start }}–{{ store_page_end }} of {{ total_store_count }} stores</span>
+          <div class="comparison-store-page-controls">
+            {% if store_page > 1 %}
+              <a href="{{ url_for('main.compare_prices', list_id=comparison_list.list_id, store_page=store_page - 1) }}">Previous</a>
+            {% else %}
+              <span class="is-disabled" aria-disabled="true">Previous</span>
+            {% endif %}
+            <span>Page {{ store_page }} of {{ store_page_count }}</span>
+            {% if store_page < store_page_count %}
+              <a href="{{ url_for('main.compare_prices', list_id=comparison_list.list_id, store_page=store_page + 1) }}">Next</a>
+            {% else %}
+              <span class="is-disabled" aria-disabled="true">Next</span>
+            {% endif %}
+          </div>
+        </nav>
+      {% endif %}
+
+      <div class="comparison-bottom-bar">
+        <div>
+          <p>Prices and stock are provided by stores and may change. Delivery fees are confirmed in the quotation.</p>
+          {% if lowest_total_store %}
+            <strong class="comparison-lowest-total"><i class="bi bi-trophy-fill" aria-hidden="true"></i>Lowest material subtotal: {{ lowest_total_store.name }} — ₱{{ "{:,.2f}".format(lowest_total_store.subtotal) }}</strong>
+          {% else %}
+            <strong>No store currently has all requested quantities in stock.</strong>
+          {% endif %}
+        </div>
+        {% if complete_stores %}
+          <button type="button" class="comparison-primary-button comparison-quote-trigger" data-open-quote>
+            <i class="bi bi-receipt" aria-hidden="true"></i>Request quotation
+          </button>
+        {% else %}
+          <button type="button" class="comparison-primary-button comparison-quote-trigger" disabled title="No store can supply all requested quantities">
+            <i class="bi bi-receipt" aria-hidden="true"></i>Request quotation
+          </button>
+        {% endif %}
+      </div>
+
+      {% if complete_stores %}
+        <dialog class="comparison-quote-dialog" data-quote-dialog aria-labelledby="comparisonQuoteTitle">
+          <form
+            method="post"
+            action="{{ url_for('main.compare_prices_request_quotation', list_id=comparison_list.list_id) }}"
+            class="comparison-quote-form"
+            data-quote-form
+          >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="button" class="comparison-dialog-close" data-close-quote aria-label="Close dialog">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+            <p class="comparison-eyebrow">NEXT STEP</p>
+            <h2 id="comparisonQuoteTitle">Request a store quotation</h2>
+            <p class="comparison-quote-intro">Choose a store and fulfillment method. The store will confirm availability and delivery fees.</p>
+            <div class="comparison-quote-field">
+              <label for="comparisonQuoteStore">Hardware store</label>
+              <select id="comparisonQuoteStore" name="store_id" required>
+                {% for store in complete_stores %}
+                  <option value="{{ store.owner_id }}" {% if lowest_total_store and store.owner_id == lowest_total_store.owner_id %}selected{% endif %}>
+                    {{ store.name }} — ₱{{ "{:,.2f}".format(store.subtotal) }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="comparison-quote-field">
+              <label for="comparisonFulfillment">Fulfillment preference</label>
+              <select id="comparisonFulfillment" name="fulfillment_method" required>
+                <option value="delivery">Delivery</option>
+                <option value="pickup">Pickup</option>
+              </select>
+            </div>
+            <div class="comparison-form-actions">
+              <button type="button" class="comparison-secondary-button" data-close-quote>Cancel</button>
+              <button type="submit" class="comparison-primary-button">Send quotation request</button>
+            </div>
+          </form>
+        </dialog>
+      {% endif %}
+    {% elif comparison_list.items %}
+      <section class="comparison-empty-state">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <h2>No matching store prices yet</h2>
+        <p>Stores may use different product names or specifications. You can edit the list and choose another catalog material.</p>
+      </section>
+    {% else %}
+      <section class="comparison-empty-state">
+        <i class="bi bi-clipboard2-plus" aria-hidden="true"></i>
+        <h2>Your material list is empty</h2>
+        <p>Add materials to compare prices, stock, and store availability.</p>
+        <a class="comparison-primary-button" href="{{ url_for('main.compare_prices_edit', list_id=comparison_list.list_id) }}">Add materials</a>
+      </section>
+    {% endif %}
+  {% else %}
+    <section class="comparison-empty-state comparison-first-list">
+      <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+      <h2>Start your first price comparison</h2>
+      <p>Create a project list, add materials and quantities, then compare current offers from participating hardware stores.</p>
+      <a class="comparison-primary-button" href="{{ url_for('main.compare_prices_new', q=initial_search or none) }}">Create material list</a>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/comparison.js', v='customer-comparison-4') }}" defer></script>
+{% endblock %}

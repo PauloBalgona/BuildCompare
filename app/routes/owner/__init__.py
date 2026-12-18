@@ -553,19 +553,13 @@ def _validate_store_image():
 
 
 def _save_category_image(image):
-    filename = secure_filename(image.filename)
-    extension = os.path.splitext(filename)[1].lower()
-    stored_name = f"{uuid4().hex}{extension}"
-    upload_folder = current_app.config.get(
-        "CATEGORY_UPLOAD_FOLDER",
-        os.path.join(current_app.static_folder, "uploads", "categories"),
-    )
-    os.makedirs(upload_folder, exist_ok=True)
-    image.save(os.path.join(upload_folder, stored_name))
-    return f"uploads/categories/{stored_name}"
+    return product_image_storage.upload_category_image(image)
 
 
 def _delete_category_image(image_url):
+    if product_image_storage.is_supabase_category_image(image_url):
+        product_image_storage.delete_category_image(image_url)
+        return
     if not image_url or not image_url.startswith("uploads/categories/"):
         return
     upload_folder = current_app.config.get(
@@ -584,7 +578,7 @@ def _cleanup_category_image(image_url, owner_id, category_id=None):
         return
     try:
         _delete_category_image(image_url)
-    except OSError:
+    except (OSError, product_image_storage.ProductImageStorageError):
         current_app.logger.exception(
             "Could not remove category image | owner_id=%s category_id=%s",
             owner_id,

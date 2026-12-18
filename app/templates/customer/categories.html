@@ -3,7 +3,7 @@
 {% block title %}All Categories — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-25') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-28') }}">
 {% endblock %}
 
 {% block content %}
@@ -19,12 +19,15 @@
       <h1>All Categories</h1>
       <p>Browse material categories to find products from verified local hardware stores.</p>
     </div>
-    <a class="customer-materials-back" href="{{ url_for('main.customer_dashboard') }}">
-      <i class="bi bi-arrow-left" aria-hidden="true"></i>Back to Materials
+    <a class="customer-materials-back" href="{{ url_for('main.compare_prices_edit', list_id=comparison_list.list_id) if comparison_list else url_for('main.customer_dashboard') }}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>{{ "Back to material list" if comparison_list else "Back to Materials" }}
     </a>
   </header>
 
   <form class="customer-category-search" method="get" action="{{ url_for('main.all_categories') }}" role="search">
+    {% if comparison_list %}
+      <input type="hidden" name="comparison_list_id" value="{{ comparison_list.list_id }}">
+    {% endif %}
     <label class="visually-hidden" for="customerCategorySearch">Search categories</label>
     <i class="bi bi-search" aria-hidden="true"></i>
     <input id="customerCategorySearch" type="search" name="q" value="{{ search_term }}" maxlength="100" placeholder="Search categories">
@@ -45,14 +48,14 @@
         <p>{{ collection_categories|length }} categories available</p>
       </div>
       {% if search_term or selected_store_id %}
-        <a class="customer-filter-clear" href="{{ url_for('main.all_categories') }}">Clear filters</a>
+        <a class="customer-filter-clear" href="{{ url_for('main.all_categories', comparison_list_id=comparison_list.list_id if comparison_list else none) }}">Clear filters</a>
       {% endif %}
     </div>
 
     {% if collection_categories %}
       <div class="customer-category-grid">
         {% for category in collection_categories %}
-          <a class="customer-category-card" href="{{ url_for('main.all_materials', category=category.id) }}">
+          <a class="customer-category-card" href="{{ url_for('main.all_materials', category=category.id, comparison_list_id=comparison_list.list_id if comparison_list else none) }}">
             <div class="customer-category-image">
               {% if category.image_url %}
                 <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ category.name }}" loading="lazy" decoding="async">

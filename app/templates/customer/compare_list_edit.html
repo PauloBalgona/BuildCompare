@@ -1,0 +1,173 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Edit Material List — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/comparison.css', v='customer-comparison-12') }}">
+{% endblock %}
+
+{% block content %}
+<div class="customer-comparison-page comparison-form-page">
+  <nav class="comparison-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.compare_prices') }}">Compare prices</a>
+    <span aria-hidden="true">/</span>
+    <a href="{{ url_for('main.compare_prices', list_id=comparison_list.list_id) }}">{{ comparison_list.project_name }}</a>
+    <span aria-hidden="true">/</span>
+    <span>Edit material list</span>
+  </nav>
+
+  <header class="comparison-page-heading">
+    <div>
+      <p class="comparison-eyebrow">PROJECT MATERIALS</p>
+      <h1>Edit Material List</h1>
+      <p>Update materials and quantities for {{ comparison_list.project_name }}.</p>
+    </div>
+  </header>
+
+  <form
+    id="comparisonEditForm"
+    method="post"
+    action="{{ url_for('main.compare_prices_edit', list_id=comparison_list.list_id, q=search_term or none) }}"
+    class="comparison-edit-form"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="save">
+    <section class="comparison-edit-summary">
+      <label for="comparisonProjectName">Project name</label>
+      <input id="comparisonProjectName" name="project_name" type="text" value="{{ comparison_list.project_name }}" maxlength="150" required>
+      <div class="comparison-list-count">
+        <span>LIST SUMMARY</span>
+        <strong>{{ comparison_list.items|length }} {{ "material" if comparison_list.items|length == 1 else "materials" }} · {{ total_quantity }} total quantity</strong>
+        <small><i class="bi bi-clock-history" aria-hidden="true"></i> Last updated {{ last_updated_label }}</small>
+      </div>
+    </section>
+
+    {% if comparison_list.items %}
+      <div class="comparison-edit-table-scroll" role="region" aria-label="Editable material list" tabindex="0">
+        <table class="comparison-edit-table">
+          <thead>
+            <tr>
+              <th scope="col">Material / specification</th>
+              <th scope="col" class="comparison-quantity-cell">Quantity</th>
+              <th scope="col" class="comparison-unit-cell">Unit</th>
+              <th scope="col" class="comparison-actions-cell">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in comparison_list.items %}
+              <tr>
+                <th scope="row">
+                  <div class="comparison-edit-material">
+                    <span class="comparison-edit-image">
+                      {% if item.image_url %}
+                        <img src="{{ item.image_url|product_image_src }}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                        <i class="bi bi-box-seam" aria-hidden="true" hidden></i>
+                      {% else %}
+                        <i class="bi bi-box-seam" aria-hidden="true"></i>
+                      {% endif %}
+                    </span>
+                    <span>
+                      <strong>{{ item.product_name }}</strong>
+                      {% if item.brand %}<small>{{ item.brand }}</small>{% endif %}
+                      {% if item.specification %}<small>{{ item.specification }}</small>{% endif %}
+                      {% if item.category_name %}<small class="comparison-category-tag">{{ item.category_name }}</small>{% endif %}
+                    </span>
+                  </div>
+                </th>
+                <td class="comparison-quantity-cell">
+                  <div class="comparison-quantity-control" data-comparison-quantity>
+                    <button type="button" data-quantity-step="-1" aria-label="Decrease {{ item.product_name }} quantity">−</button>
+                    <input
+                      type="number"
+                      name="quantity_{{ item.item_id }}"
+                      value="{{ item.quantity }}"
+                      min="1"
+                      max="{{ max_quantity }}"
+                      inputmode="numeric"
+                      aria-label="{{ item.product_name }} quantity"
+                      required
+                    >
+                    <button type="button" data-quantity-step="1" aria-label="Increase {{ item.product_name }} quantity">+</button>
+                  </div>
+                </td>
+                <td class="comparison-unit-cell">{{ item.unit }}</td>
+                <td class="comparison-actions-cell">
+                  <button
+                    type="button"
+                    class="comparison-delete-button"
+                    data-delete-item
+                    data-delete-url="{{ url_for('main.compare_prices_delete_item', list_id=comparison_list.list_id, item_id=item.item_id) }}"
+                    data-item-name="{{ item.product_name }}"
+                    data-item-brand="{{ item.brand or '' }}"
+                    data-item-specification="{{ item.specification }}"
+                    data-item-category="{{ item.category_name or '' }}"
+                    data-item-unit="{{ item.unit }}"
+                    data-item-quantity="{{ item.quantity }}"
+                    data-item-image="{{ item.image_url|product_image_src if item.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
+                    aria-label="Remove {{ item.product_name }}"
+                  ><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="comparison-no-items">
+        <i class="bi bi-box-seam" aria-hidden="true"></i>
+        <p>No materials added yet. Browse the materials catalog below to start your comparison.</p>
+      </section>
+    {% endif %}
+
+  </form>
+
+  <a
+    class="comparison-add-material"
+    href="{{ url_for('main.all_materials', comparison_list_id=comparison_list.list_id) }}"
+  >
+    <span class="comparison-add-icon"><i class="bi bi-plus-lg" aria-hidden="true"></i></span>
+    <span class="comparison-add-copy">
+      <strong>Add Material</strong>
+      <small>Browse the materials catalog and add products to this list</small>
+    </span>
+    <span class="comparison-add-action">Browse materials <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+  </a>
+
+  <div class="comparison-edit-footer">
+    <p><i class="bi bi-info-circle" aria-hidden="true"></i> Quantities are used to compare material subtotals across participating stores.</p>
+    <div class="comparison-form-actions">
+      <a class="comparison-secondary-button" href="{{ url_for('main.compare_prices', list_id=comparison_list.list_id) }}">Cancel</a>
+      <button type="submit" class="comparison-primary-button" form="comparisonEditForm">Update Material List</button>
+    </div>
+  </div>
+
+  <dialog class="comparison-delete-dialog" data-delete-dialog aria-labelledby="comparisonDeleteTitle">
+    <form method="post" data-delete-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <span class="comparison-delete-icon"><i class="bi bi-trash3" aria-hidden="true"></i></span>
+      <button type="button" class="comparison-dialog-close" data-close-delete aria-label="Close dialog"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <h2 id="comparisonDeleteTitle" data-delete-title>Delete this material?</h2>
+      <p>This material will be removed from your comparison list. The store's product listing will not be affected.</p>
+      <div class="comparison-delete-product">
+        <span class="comparison-delete-product-image">
+          <img data-delete-image src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+          <i class="bi bi-box-seam" data-delete-image-fallback aria-hidden="true" hidden></i>
+        </span>
+        <span class="comparison-delete-product-copy">
+          <strong data-delete-name></strong>
+          <small data-delete-description></small>
+          <small data-delete-meta></small>
+        </span>
+      </div>
+      <div class="comparison-form-actions">
+        <button type="button" class="comparison-secondary-button" data-close-delete>Cancel</button>
+        <button type="submit" class="comparison-danger-button">Delete product</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/comparison.js', v='customer-comparison-3') }}" defer></script>
+{% endblock %}

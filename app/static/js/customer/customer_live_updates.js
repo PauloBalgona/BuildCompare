@@ -10,11 +10,13 @@
     return;
   }
 
-  const socket = window.io("/customer");
+  const transport = document.body.dataset.customerLiveTransport || "websocket";
+  const socket = window.io("/customer", { transports: [transport] });
   window.customerLiveSocket = socket;
   let refreshTimer;
   let refreshing = false;
   let refreshPending = false;
+  let needsResync = false;
 
   function setStatus(message, isOffline = false) {
     if (!liveStatus) return;
@@ -111,11 +113,19 @@
     });
   }
 
-  socket.on("connect", () => setStatus("Live updates active"));
-  socket.on("disconnect", () =>
-    setStatus("Reconnecting live updates", true),
-  );
+  socket.on("connect", () => {
+    setStatus("Live updates active");
+    if (!needsResync) return;
+    needsResync = false;
+    document.dispatchEvent(new Event("customer:marketplace-changed"));
+    scheduleContentRefresh();
+  });
+  socket.on("disconnect", () => {
+    needsResync = true;
+    setStatus("Reconnecting live updates", true);
+  });
   socket.on("connect_error", (error) => {
+    needsResync = true;
     console.error("Customer live updates connection failed.", error);
     setStatus("Live updates unavailable", true);
   });

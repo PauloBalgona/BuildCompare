@@ -116,6 +116,9 @@ const initializeCustomerMaterialInteractions = () => {
   if (!detailPanel) return;
 
   const detailImage = detailPanel.querySelector("[data-material-detail-image]");
+  const detailCanvassLink = detailPanel.querySelector(
+    "[data-material-detail-canvass]",
+  );
   const detailFields = {
     name: detailPanel.querySelector("[data-material-detail-name]"),
     spec: detailPanel.querySelector("[data-material-detail-spec]"),
@@ -135,6 +138,7 @@ const initializeCustomerMaterialInteractions = () => {
       description: card.dataset.materialDescription,
       stores: card.dataset.materialStores,
       price: card.dataset.materialPrice,
+      productId: card.dataset.marketplaceProduct,
     };
 
     Object.entries(detailFields).forEach(([key, field]) => {
@@ -144,6 +148,15 @@ const initializeCustomerMaterialInteractions = () => {
     if (detailImage && materialImage) {
       detailImage.src = materialImage.currentSrc || materialImage.src;
       detailImage.alt = values.name;
+    }
+
+    if (detailCanvassLink && values.productId) {
+      const canvassUrl = new URL(
+        detailCanvassLink.href,
+        window.location.href,
+      );
+      canvassUrl.searchParams.set("add_product_id", values.productId);
+      detailCanvassLink.href = canvassUrl.toString();
     }
 
     materialGrids.forEach((grid) => {

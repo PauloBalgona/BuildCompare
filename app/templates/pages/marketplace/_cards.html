@@ -45,15 +45,11 @@
     <div class="mt-auto">
       <div class="fw-bold fs-6">{{ item.price_label }}</div>
       <small class="text-muted d-block mb-3">{{ item.stores_label }}</small>
-      <a
-        class="btn bc-btn-orange btn-sm w-100 fw-semibold"
-        href="{{ url_for(
-          'main.compare_prices',
-          q=item.name,
-          category=item.category_key,
-          _anchor='popular-materials'
-        ) }}"
-      >Compare Prices</a>
+      <form class="m-0" method="post" action="{{ url_for('main.compare_prices_add_from_product') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="product_id" value="{{ item.product_id }}">
+        <button class="btn bc-btn-orange btn-sm w-100 fw-semibold" type="submit">Compare Prices</button>
+      </form>
     </div>
   </div>
 {% endmacro %}

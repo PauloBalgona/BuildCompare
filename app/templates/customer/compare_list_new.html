@@ -1,0 +1,46 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Create material list — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/comparison.css', v='customer-comparison-5') }}">
+{% endblock %}
+
+{% block content %}
+<div class="customer-comparison-page comparison-form-page">
+  <nav class="comparison-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.compare_prices') }}">Compare prices</a>
+    <span aria-hidden="true">/</span>
+    <span>New material list</span>
+  </nav>
+
+  <header class="comparison-page-heading">
+    <div>
+      <p class="comparison-eyebrow">NEW PROJECT</p>
+      <h1>Create a material list</h1>
+      <p>Name your project so you can save and revisit its price comparison.</p>
+    </div>
+  </header>
+
+  <form method="post" class="comparison-new-list-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="q" value="{{ initial_search }}">
+    <label for="comparisonProjectName">Project name</label>
+    <input
+      id="comparisonProjectName"
+      name="project_name"
+      type="text"
+      value="{{ project_name }}"
+      maxlength="150"
+      placeholder="e.g. Home renovation"
+      required
+      autofocus
+    >
+    <p>This name is for your reference only.</p>
+    <div class="comparison-form-actions">
+      <a class="comparison-secondary-button" href="{{ url_for('main.compare_prices') }}">Cancel</a>
+      <button type="submit" class="comparison-primary-button">Create list</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

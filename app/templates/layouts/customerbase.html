@@ -16,6 +16,7 @@
 <body
   class="customer-body{% if request.endpoint == 'main.customer_dashboard' %} customer-material-discovery-page{% endif %}"
   data-customer-endpoint="{{ request.endpoint or '' }}"
+  data-customer-live-transport="{{ 'polling' if config.DEBUG else 'websocket' }}"
 >
   <button
     type="button"
@@ -25,7 +26,7 @@
     tabindex="-1"
   ></button>
 
-  {% set active_customer_section = 'materials' if request.endpoint in ['main.customer_dashboard', 'main.all_materials', 'main.all_categories'] else 'stores' if request.endpoint in ['main.all_stores', 'main.customer_stores', 'main.customer_store_detail', 'main.customer_store_materials'] else 'compare' if request.endpoint == 'main.compare_prices' else '' %}
+  {% set active_customer_section = 'materials' if request.endpoint in ['main.customer_dashboard', 'main.all_materials', 'main.all_categories'] else 'stores' if request.endpoint in ['main.all_stores', 'main.customer_stores', 'main.customer_store_detail', 'main.customer_store_materials'] else 'canvass_import' if request.endpoint == 'main.canvass_import_preview' or request.endpoint == 'main.canvass_lists' and request.args.get('open_import') == '1' else 'canvass' if request.endpoint in ['main.canvass_lists', 'main.canvass_create', 'main.canvass_update', 'main.canvass_delete_item', 'main.canvass_add_materials', 'main.canvass_import_finalize'] else 'compare' if request.endpoint in ['main.compare_prices', 'main.compare_prices_new', 'main.compare_prices_edit', 'main.compare_prices_add_item', 'main.compare_prices_add_from_product', 'main.compare_prices_delete_item', 'main.compare_prices_request_quotation'] else '' %}
   <aside id="customerSidebar" class="customer-sidebar" aria-label="Customer navigation">
     <a class="customer-brand" href="{{ url_for('main.customer_dashboard') }}">
       <img src="{{ url_for('static', filename='images/bc-logo.png') }}" alt="" width="34" height="34">
@@ -67,12 +68,20 @@
       >
         <i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Compare prices</span>
       </a>
-      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Canvass lists are coming soon">
-        <i class="bi bi-list-task" aria-hidden="true"></i><span>Canvass lists</span><small>Soon</small>
-      </span>
-      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Material import is coming soon">
-        <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i><span>Import materials</span><small>Soon</small>
-      </span>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'canvass' else '' }}"
+        href="{{ url_for('main.canvass_lists') }}"
+        {% if active_customer_section == 'canvass' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-list-task" aria-hidden="true"></i><span>Canvass lists</span>
+      </a>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'canvass_import' else '' }}"
+        href="{{ url_for('main.canvass_lists', open_import=1) }}"
+        {% if active_customer_section == 'canvass_import' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i><span>Import materials</span>
+      </a>
       <span class="customer-nav-item is-disabled" aria-disabled="true" title="Customer quotations are coming soon">
         <i class="bi bi-receipt" aria-hidden="true"></i><span>Quotations</span><small>Soon</small>
       </span>
@@ -269,7 +278,7 @@
   </div>
 
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
-  <script src="{{ url_for('static', filename='js/customer/customer_live_updates.js', v='customer-live-1') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/customer/customer_live_updates.js', v='customer-live-3') }}" defer></script>
   <script src="{{ url_for('static', filename='js/customer/customerbase.js', v='customer-portal-5') }}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>

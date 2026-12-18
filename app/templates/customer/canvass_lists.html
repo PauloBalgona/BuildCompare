@@ -1,0 +1,369 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Canvass lists — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/canvass.css', v='customer-canvass-8') }}">
+{% endblock %}
+
+{% block content %}
+<div class="canvass-page">
+  <nav class="canvass-breadcrumb" aria-label="Breadcrumb">
+    <span>Customer</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span>Canvass lists</span>
+  </nav>
+
+  <header class="canvass-heading">
+    <div>
+      <p class="canvass-eyebrow">CANVASS &amp; COMPARE</p>
+      <h1>Canvass lists</h1>
+      <p>Keep project materials, quantities, and units together in one place.</p>
+    </div>
+    <button class="canvass-primary-button" type="button" data-open-dialog="newCanvassDialog">
+      <i class="bi bi-plus-lg" aria-hidden="true"></i>New canvass
+    </button>
+  </header>
+
+  {% if canvass_lists %}
+    <nav class="canvass-list-tabs" aria-label="Saved canvass lists">
+      {% for saved_list in canvass_lists %}
+        <a
+          href="{{ url_for('main.canvass_lists', list_id=saved_list.list_id) }}"
+          class="{{ 'is-active' if canvass_list and saved_list.list_id == canvass_list.list_id else '' }}"
+          {% if canvass_list and saved_list.list_id == canvass_list.list_id %}aria-current="page"{% endif %}
+        >{{ saved_list.project_name }}</a>
+      {% endfor %}
+      <span class="canvass-saved-count"><i class="bi bi-collection" aria-hidden="true"></i>{{ canvass_lists|length }} saved</span>
+    </nav>
+
+    {% if canvass_list %}
+      <section class="canvass-project-summary">
+        <div>
+          <h2>{{ canvass_list.project_name }}</h2>
+          <p>
+            {{ canvass_list.items|length }} {{ "material" if canvass_list.items|length == 1 else "materials" }}
+            <span aria-hidden="true">·</span>
+            Updated {{ canvass_list.updated_at.strftime("%b %d, %Y") }}
+            {% if canvass_list.project_location %}<span aria-hidden="true">·</span>Project location: {{ canvass_list.project_location }}{% endif %}
+            {% if canvass_list.target_date %}<span aria-hidden="true">·</span>Target: {{ canvass_list.target_date.strftime("%b %d, %Y") }}{% endif %}
+          </p>
+        </div>
+        <div class="canvass-project-actions">
+          <button class="canvass-secondary-button" type="button" data-open-dialog="importCanvassDialog">
+            <i class="bi bi-upload" aria-hidden="true"></i>Import a list
+          </button>
+          <a class="canvass-primary-button" href="{{ url_for('main.canvass_add_materials', list_id=canvass_list.list_id) }}">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>Add material
+          </a>
+        </div>
+      </section>
+
+      <form
+        id="canvassUpdateForm"
+        method="post"
+        action="{{ url_for('main.canvass_update', list_id=canvass_list.list_id) }}"
+        class="canvass-update-form"
+      >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="canvass-table-scroll" role="region" aria-label="Canvass material list" tabindex="0">
+          <table class="canvass-table">
+            <thead>
+              <tr>
+                <th scope="col">Material</th>
+                <th scope="col">Specification</th>
+                <th scope="col" class="canvass-quantity-cell">Quantity</th>
+                <th scope="col">Unit</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="canvass-action-cell">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in canvass_list.items %}
+                <tr>
+                  <th scope="row">
+                    <span class="canvass-material-name">{{ item.product_name }}</span>
+                    {% if item.brand %}<small>{{ item.brand }}</small>{% endif %}
+                  </th>
+                  <td>{{ item.specification or "—" }}</td>
+                  <td class="canvass-quantity-cell">
+                    <div class="canvass-quantity-control" data-canvass-quantity>
+                      <button type="button" data-quantity-step="-1" aria-label="Decrease {{ item.product_name }} quantity">−</button>
+                      <input
+                        type="number"
+                        name="quantity_{{ item.item_id }}"
+                        value="{{ submitted_quantities.get(item.item_id, item.quantity) }}"
+                        min="1"
+                        max="{{ max_quantity }}"
+                        inputmode="numeric"
+                        aria-label="{{ item.product_name }} quantity"
+                        required
+                      >
+                      <button type="button" data-quantity-step="1" aria-label="Increase {{ item.product_name }} quantity">+</button>
+                    </div>
+                  </td>
+                  <td>{{ item.unit }}</td>
+                  <td>
+                    {% if item.product_id %}
+                      <span class="canvass-status is-matched"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Matched</span>
+                    {% else %}
+                      <span class="canvass-status is-review"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>No store match</span>
+                    {% endif %}
+                  </td>
+                  <td class="canvass-action-cell">
+                    <button
+                      class="canvass-remove-button"
+                      type="submit"
+                      form="canvassDeleteItem{{ item.item_id }}"
+                      aria-label="Remove {{ item.product_name }}"
+                    >Remove</button>
+                  </td>
+                </tr>
+              {% else %}
+                <tr>
+                  <td class="canvass-table-empty" colspan="6">
+                    <i class="bi bi-box-seam" aria-hidden="true"></i>
+                    <span>No materials in this canvass yet. Add materials from the catalog or import a list.</span>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <section class="canvass-project-note" aria-labelledby="canvassProjectNoteHeading">
+          <label id="canvassProjectNoteHeading" for="canvassProjectNote">Project note</label>
+          <textarea id="canvassProjectNote" name="project_description" maxlength="3000" rows="2" placeholder="Add notes about this project">{{ submitted_note if submitted_note is not none else canvass_list.project_description or "" }}</textarea>
+        </section>
+      </form>
+
+      {% for item in canvass_list.items %}
+        <form
+          id="canvassDeleteItem{{ item.item_id }}"
+          method="post"
+          action="{{ url_for('main.canvass_delete_item', list_id=canvass_list.list_id, item_id=item.item_id) }}"
+          hidden
+        ><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+      {% endfor %}
+
+      <footer class="canvass-action-bar">
+        <div class="canvass-action-hint">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          Canvassing is for comparison only. It will not place an order or reserve inventory.
+        </div>
+        <div class="canvass-action-buttons">
+          <button class="canvass-secondary-button" type="submit" form="canvassUpdateForm">
+            <i class="bi bi-check2" aria-hidden="true"></i>Save changes
+          </button>
+          <a class="canvass-primary-button" href="{{ url_for('main.compare_prices', list_id=canvass_list.list_id) }}">
+            <i class="bi bi-bar-chart-line" aria-hidden="true"></i>Compare prices
+          </a>
+          <a class="canvass-quotation-button" href="{{ url_for('main.compare_prices', list_id=canvass_list.list_id, open_quote=1) }}">
+            <i class="bi bi-receipt" aria-hidden="true"></i>Get quotation
+          </a>
+        </div>
+      </footer>
+    {% endif %}
+  {% else %}
+    <section class="canvass-empty-state">
+      <span class="canvass-empty-icon"><i class="bi bi-clipboard2-check" aria-hidden="true"></i></span>
+      <h2>Create your first canvass list</h2>
+      <p>Start a project list, add materials, and compare verified store prices when you are ready.</p>
+      <button class="canvass-primary-button" type="button" data-open-dialog="newCanvassDialog">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i>New canvass
+      </button>
+    </section>
+  {% endif %}
+</div>
+
+<dialog id="newCanvassDialog" class="canvass-dialog" aria-labelledby="newCanvassTitle" {% if open_new %}open{% endif %}>
+  <form method="post" action="{{ url_for('main.canvass_create') }}" class="canvass-dialog-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if pending_product_id %}
+      <input type="hidden" name="pending_product_id" value="{{ pending_product_id }}">
+    {% endif %}
+    <button class="canvass-dialog-close" type="button" data-close-dialog aria-label="Close dialog">
+      <i class="bi bi-x-lg" aria-hidden="true"></i>
+    </button>
+    <p class="canvass-eyebrow">NEW PROJECT LIST</p>
+    <h2 id="newCanvassTitle">Create New Canvass</h2>
+    <p class="canvass-dialog-intro">
+      Set up a project to compare materials and prices across stores.
+      {% if pending_product %}{{ pending_product.product_name }} will be added to this canvass.{% endif %}
+    </p>
+
+    <label for="canvassName">Canvass name <span aria-hidden="true">*</span></label>
+    <input id="canvassName" name="project_name" type="text" maxlength="150" value="{{ new_values.get('project_name', '') }}" placeholder="e.g. Home renovation" required>
+
+    <label for="canvassLocation">Project location <span aria-hidden="true">*</span></label>
+    <input id="canvassLocation" name="project_location" type="text" maxlength="150" value="{{ new_values.get('project_location', '') }}" placeholder="City or municipality" required>
+    <small class="canvass-field-help">Enter the city or municipality for this project.</small>
+
+    <label for="canvassDescription">Project description <span class="canvass-optional">(Optional)</span></label>
+    <textarea id="canvassDescription" name="project_description" maxlength="3000" rows="3" placeholder="Describe the project or add a note">{{ new_values.get('project_description', '') }}</textarea>
+
+    <label for="canvassTargetDate">Target date <span class="canvass-optional">(Optional)</span></label>
+    <input id="canvassTargetDate" name="target_date" type="date" value="{{ new_values.get('target_date', '') }}">
+
+    <p class="canvass-dialog-notice"><i class="bi bi-info-circle" aria-hidden="true"></i> Canvass lists are for comparison only and do not create an order or reserve inventory.</p>
+    <div class="canvass-dialog-actions">
+      <button class="canvass-secondary-button" type="button" data-close-dialog>Cancel</button>
+      <button class="canvass-primary-button" type="submit">Create canvass</button>
+    </div>
+  </form>
+</dialog>
+
+{% if pending_product and canvass_lists %}
+  <dialog id="addMaterialToCanvassDialog" class="canvass-dialog" aria-labelledby="addMaterialToCanvassTitle" {% if open_add_material %}open{% endif %}>
+    <form method="post" action="{{ url_for('main.canvass_add_product') }}" class="canvass-dialog-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="product_id" value="{{ pending_product_id }}">
+      <button class="canvass-dialog-close" type="button" data-close-dialog aria-label="Close dialog">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+      <p class="canvass-eyebrow">ADD MATERIAL</p>
+      <h2 id="addMaterialToCanvassTitle">Add to a canvass list</h2>
+      <p class="canvass-dialog-intro">{{ pending_product.product_name }} will be added with quantity 1.</p>
+      <label for="addProductTargetCanvass">Choose canvass list</label>
+      <select id="addProductTargetCanvass" name="list_id" required>
+        {% for saved_list in canvass_lists %}
+          <option value="{{ saved_list.list_id }}" {% if canvass_list and saved_list.list_id == canvass_list.list_id %}selected{% endif %}>{{ saved_list.project_name }}</option>
+        {% endfor %}
+      </select>
+      <div class="canvass-dialog-actions">
+        <button class="canvass-secondary-button" type="button" data-close-dialog>Cancel</button>
+        <button class="canvass-primary-button" type="submit">Add to canvass</button>
+      </div>
+    </form>
+  </dialog>
+{% endif %}
+
+<dialog id="importCanvassDialog" class="canvass-dialog canvass-import-dialog" aria-labelledby="importCanvassTitle" {% if open_import %}open{% endif %}>
+  {% if canvass_lists %}
+    {% if import_rows is not none %}
+      <form method="post" action="{{ url_for('main.canvass_import_finalize') }}" class="canvass-dialog-form" data-canvass-import-form data-processing-message="Importing materials into your canvass...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="canvass-dialog-close" type="button" data-close-dialog aria-label="Close dialog">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+        <p class="canvass-eyebrow">REVIEW BEFORE IMPORT</p>
+        <h2 id="importCanvassTitle">Import materials list</h2>
+        <p class="canvass-dialog-intro">Check the extracted details and store matches before adding these materials to your canvass.</p>
+        {% for error in import_errors %}
+          <p class="canvass-import-feedback is-error" role="alert">{{ error }}</p>
+        {% endfor %}
+        {% set matched_count = import_rows|selectattr("match_status", "equalto", "Matched")|list|length %}
+        {% set unmatched_count = import_rows|length - matched_count %}
+        <div class="canvass-import-source">
+          <span class="canvass-import-source-icon"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i></span>
+          <span class="canvass-import-source-name">
+            <small>Source file</small>
+            <strong title="{{ import_filename or 'Uploaded file' }}">{{ import_filename or "Uploaded file" }}</strong>
+          </span>
+          <span class="canvass-import-source-count">{{ import_rows|length }} rows</span>
+        </div>
+        <div class="canvass-import-summary" aria-label="Import preview summary">
+          <div class="canvass-import-stat">
+            <span class="canvass-import-stat-icon"><i class="bi bi-list-check" aria-hidden="true"></i></span>
+            <span><strong>{{ import_rows|length }}</strong><small>Rows extracted</small></span>
+          </div>
+          <div class="canvass-import-stat is-matched">
+            <span class="canvass-import-stat-icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span>
+            <span><strong>{{ matched_count }}</strong><small>Matched to stores</small></span>
+          </div>
+          <div class="canvass-import-stat is-unmatched">
+            <span class="canvass-import-stat-icon"><i class="bi bi-exclamation-circle" aria-hidden="true"></i></span>
+            <span><strong>{{ unmatched_count }}</strong><small>No store match</small></span>
+          </div>
+        </div>
+        <p class="canvass-import-feedback is-info" role="status" aria-live="polite">
+          Preview ready: {{ import_rows|length }} material rows read. {{ matched_count }} matched to verified store products; {{ unmatched_count }} with no store match will be saved as manual materials.
+        </p>
+        <label for="importTargetCanvass">Add to canvass</label>
+        <select id="importTargetCanvass" name="target_list_id" required>
+          {% for saved_list in canvass_lists %}
+            <option value="{{ saved_list.list_id }}" {% if saved_list.list_id == import_target_list_id %}selected{% endif %}>{{ saved_list.project_name }}</option>
+          {% endfor %}
+        </select>
+        <input type="hidden" name="row_count" value="{{ import_rows|length }}">
+        <div class="canvass-import-table-scroll" role="region" aria-label="Review imported materials" tabindex="0">
+          <table class="canvass-import-table" aria-label="Imported material details">
+            <thead>
+              <tr><th>Material</th><th>Brand</th><th>Specification</th><th>Quantity</th><th>Unit</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {% for row in import_rows %}
+                <tr class="{{ 'is-matched-row' if row.match_status == 'Matched' else 'is-unmatched-row' }}">
+                  <td><input name="name_{{ loop.index0 }}" value="{{ row.name }}" maxlength="150" aria-label="Material {{ loop.index }}" required></td>
+                  <td><input name="brand_{{ loop.index0 }}" value="{{ row.brand }}" maxlength="100" placeholder="Optional" aria-label="Brand for material {{ loop.index }}"></td>
+                  <td><input name="specification_{{ loop.index0 }}" value="{{ row.specification }}" maxlength="150" placeholder="Optional" aria-label="Specification for material {{ loop.index }}"></td>
+                  <td><input name="quantity_{{ loop.index0 }}" type="number" value="{{ row.quantity }}" min="1" max="{{ max_quantity }}" aria-label="Quantity for material {{ loop.index }}" required></td>
+                  <td><input name="unit_{{ loop.index0 }}" value="{{ row.unit }}" maxlength="50" aria-label="Unit for material {{ loop.index }}" required></td>
+                  <td>
+                    <span class="canvass-import-status {{ 'is-matched' if row.match_status == 'Matched' else 'is-unmatched' }}">
+                      <i class="bi {{ 'bi-check-circle-fill' if row.match_status == 'Matched' else 'bi-exclamation-circle-fill' }}" aria-hidden="true"></i>
+                      {{ row.match_status }}
+                    </span>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="canvass-import-note">Matched items use verified store listings. Items with no store match are still imported as manual materials, but are not included in price comparisons.</p>
+        <div class="canvass-dialog-actions">
+          <button class="canvass-secondary-button" type="button" data-close-dialog>Cancel</button>
+          <button class="canvass-primary-button" type="submit" data-canvass-import-submit data-processing-label="Importing...">Import list</button>
+        </div>
+      </form>
+    {% else %}
+      <form method="post" action="{{ url_for('main.canvass_import_preview') }}" enctype="multipart/form-data" class="canvass-dialog-form" data-canvass-import-form data-processing-message="Uploading and checking your file...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="canvass-dialog-close" type="button" data-close-dialog aria-label="Close dialog">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+        <p class="canvass-eyebrow">IMPORT MATERIALS</p>
+        <h2 id="importCanvassTitle">Import materials list</h2>
+        <p class="canvass-dialog-intro">Upload a list and review its materials before importing.</p>
+        {% for error in import_errors %}
+          <p class="canvass-import-feedback is-error" role="alert">{{ error }}</p>
+        {% endfor %}
+        <label class="canvass-upload-zone" for="canvassImportFile">
+          <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+          <strong>Drop your file here or <span>browse files</span></strong>
+          <small>Excel (.xlsx, .xls) or text-based PDF · Max 5 MB</small>
+        </label>
+        <input id="canvassImportFile" class="canvass-file-input" type="file" name="file" accept=".xlsx,.xls,.pdf" aria-label="Choose a materials file" required>
+        <p id="canvassImportFileStatus" class="canvass-import-feedback is-info" role="status" aria-live="polite">Choose a file to see its name here. It will be checked and previewed before anything is added.</p>
+        <label for="importTargetCanvass">Add to canvass</label>
+        <select id="importTargetCanvass" name="target_list_id" required>
+          {% for saved_list in canvass_lists %}
+            <option value="{{ saved_list.list_id }}" {% if saved_list.list_id == import_target_list_id %}selected{% endif %}>{{ saved_list.project_name }}</option>
+          {% endfor %}
+        </select>
+        <p class="canvass-import-note">We only read material names, specifications, quantities, and units. Files are processed for preview and are not stored.</p>
+        <div class="canvass-dialog-actions">
+          <button class="canvass-secondary-button" type="button" data-close-dialog>Cancel</button>
+          <button class="canvass-primary-button" type="submit" data-canvass-import-submit data-processing-label="Checking file...">Review materials</button>
+        </div>
+      </form>
+    {% endif %}
+  {% else %}
+    <div class="canvass-dialog-form">
+      <button class="canvass-dialog-close" type="button" data-close-dialog aria-label="Close dialog">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+      <p class="canvass-eyebrow">IMPORT MATERIALS</p>
+      <h2 id="importCanvassTitle">Create a canvass first</h2>
+      <p class="canvass-dialog-intro">Create a canvass list before importing materials into it.</p>
+      <div class="canvass-dialog-actions">
+        <button class="canvass-secondary-button" type="button" data-close-dialog>Cancel</button>
+        <button class="canvass-primary-button" type="button" data-open-dialog="newCanvassDialog">Create canvass</button>
+      </div>
+    </div>
+  {% endif %}
+</dialog>
+
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/canvass.js', v='customer-canvass-4') }}" defer></script>
+{% endblock %}

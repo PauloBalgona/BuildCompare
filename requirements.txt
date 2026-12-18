@@ -8,6 +8,7 @@ Flask-Migrate>=4.0,<5.0
 Flask-Login>=0.6,<1.0
 Flask-WTF>=1.2,<2.0
 Flask-SocketIO>=5.5,<6.0
+redis>=5.0,<7.0
 python-dotenv>=1.0,<2.0
 simple-websocket>=1.1,<2.0
 
@@ -21,6 +22,13 @@ Flask-Limiter[redis]>=3.8,<4.0
 # ==============================
 psycopg[binary]>=3.2,<4.0
 pgvector>=0.3,<1.0
+
+# ==============================
+# CUSTOMER CANVASS IMPORTS
+# ==============================
+openpyxl>=3.1,<4.0
+xlrd>=2.0,<3.0
+pypdf>=5.0,<7.0
 
 # ==============================
 # ARTIFICIAL INTELLIGENCE
