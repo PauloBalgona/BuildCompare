@@ -4,22 +4,15 @@ from app.models.catalog import (
     PriceHistory,
     StockMovement,
 )
-from app.models.user import AccountStatus, User, UserRole
 from app.models.category import Category
-from app.models.commerce import (
-    Delivery,
-    DeliveryItem,
-    Driver,
-    Order,
-    OrderItem,
-    Payment,
-    Quotation,
-    QuotationItem,
-    WalkInSale,
-    WalkInSaleItem,
-)
+from app.models.delivery import Delivery, DeliveryItem, Driver
+from app.models.orders import Order, OrderItem
+from app.models.payments import Payment
 from app.models.product import Product
+from app.models.quotations import Quotation, QuotationItem
+from app.models.sales import WalkInSale, WalkInSaleItem
 from app.models.store import StoreDetails
+from app.models.user import AccountStatus, User, UserRole
 
 __all__ = [
     "AccountStatus",

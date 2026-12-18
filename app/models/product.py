@@ -24,6 +24,24 @@ class Product(db.Model):
             db.text("brand COLLATE NOCASE"),
         ).ddl_if(dialect="sqlite"),
         db.Index(
+            "ix_products_name_trgm",
+            "product_name",
+            postgresql_using="gin",
+            postgresql_ops={"product_name": "gin_trgm_ops"},
+        ).ddl_if(dialect="postgresql"),
+        db.Index(
+            "ix_products_brand_trgm",
+            "brand",
+            postgresql_using="gin",
+            postgresql_ops={"brand": "gin_trgm_ops"},
+        ).ddl_if(dialect="postgresql"),
+        db.Index(
+            "ix_products_specification_trgm",
+            "specification",
+            postgresql_using="gin",
+            postgresql_ops={"specification": "gin_trgm_ops"},
+        ).ddl_if(dialect="postgresql"),
+        db.Index(
             "ix_products_owner_status_updated",
             "owner_id",
             "product_status",

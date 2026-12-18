@@ -29,6 +29,12 @@ class User(UserMixin, db.Model):
         Index("ix_users_created_at_id", "created_at", "id"),
         Index("ix_users_role_status_created_at", "role", "account_status", "created_at"),
         Index("ix_users_updated_at", "updated_at"),
+        Index(
+            "ix_users_store_name_raw_trgm",
+            "store_name",
+            postgresql_using="gin",
+            postgresql_ops={"store_name": "gin_trgm_ops"},
+        ).ddl_if(dialect="postgresql"),
     )
 
     id = db.Column(db.Integer, primary_key=True)

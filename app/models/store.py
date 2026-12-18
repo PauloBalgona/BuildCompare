@@ -5,6 +5,20 @@ from app.extensions import db
 
 class StoreDetails(db.Model):
     __tablename__ = "store_details"
+    __table_args__ = (
+        db.Index(
+            "ix_store_details_name_trgm",
+            "store_name",
+            postgresql_using="gin",
+            postgresql_ops={"store_name": "gin_trgm_ops"},
+        ).ddl_if(dialect="postgresql"),
+        db.Index(
+            "ix_store_details_city_trgm",
+            "city_municipality",
+            postgresql_using="gin",
+            postgresql_ops={"city_municipality": "gin_trgm_ops"},
+        ).ddl_if(dialect="postgresql"),
+    )
 
     store_id = db.Column(db.Integer, primary_key=True)
     owner_id = db.Column(

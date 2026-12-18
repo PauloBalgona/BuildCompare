@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Customer portal — BuildCompare{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing/main.css', v='landing-cards-compact-2') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/customerbase.css', v='customer-portal-11') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body class="customer-body{% if request.endpoint == 'main.customer_dashboard' %} customer-material-discovery-page{% endif %}">
+  <button
+    type="button"
+    class="customer-sidebar-backdrop"
+    data-customer-sidebar-close
+    aria-label="Close customer navigation"
+    tabindex="-1"
+  ></button>
+
+  {% set active_customer_section = 'materials' if request.endpoint in ['main.customer_dashboard', 'main.all_materials', 'main.all_categories'] else 'stores' if request.endpoint == 'main.all_stores' else 'compare' if request.endpoint == 'main.compare_prices' else '' %}
+  <aside id="customerSidebar" class="customer-sidebar" aria-label="Customer navigation">
+    <a class="customer-brand" href="{{ url_for('main.customer_dashboard') }}">
+      <img src="{{ url_for('static', filename='images/bc-logo.png') }}" alt="" width="34" height="34">
+      <span class="customer-brand-copy">
+        <strong>BUILDCOMPARE</strong>
+        <small>CUSTOMER PORTAL</small>
+      </span>
+    </a>
+
+    <nav class="customer-navigation" aria-label="Customer workspace">
+      <p class="customer-nav-heading">Shop &amp; discover</p>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'materials' else '' }}"
+        href="{{ url_for('main.customer_dashboard') }}"
+        {% if active_customer_section == 'materials' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-search" aria-hidden="true"></i><span>Materials</span>
+      </a>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'stores' else '' }}"
+        href="{{ url_for('main.all_stores') }}"
+        {% if active_customer_section == 'stores' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-geo-alt" aria-hidden="true"></i><span>Nearby stores</span>
+      </a>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'learn' else '' }}"
+        href="{{ url_for('main.all_categories') }}"
+        {% if active_customer_section == 'learn' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-book" aria-hidden="true"></i><span>Browse &amp; learn</span>
+      </a>
+
+      <p class="customer-nav-heading">Canvass &amp; compare</p>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'compare' else '' }}"
+        href="{{ url_for('main.compare_prices') }}"
+        {% if active_customer_section == 'compare' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Compare prices</span>
+      </a>
+      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Canvass lists are coming soon">
+        <i class="bi bi-list-task" aria-hidden="true"></i><span>Canvass lists</span><small>Soon</small>
+      </span>
+      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Material import is coming soon">
+        <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i><span>Import materials</span><small>Soon</small>
+      </span>
+      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Customer quotations are coming soon">
+        <i class="bi bi-receipt" aria-hidden="true"></i><span>Quotations</span><small>Soon</small>
+      </span>
+
+      <p class="customer-nav-heading">Purchase &amp; track</p>
+      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Shopping cart is coming soon">
+        <i class="bi bi-cart3" aria-hidden="true"></i><span>Shopping cart</span><small>Soon</small>
+      </span>
+      <a class="customer-nav-item" href="{{ url_for('main.customer_dashboard', _anchor='customer-deliveries') }}">
+        <i class="bi bi-box-seam" aria-hidden="true"></i><span>My orders</span>
+      </a>
+      <a class="customer-nav-item" href="{{ url_for('main.customer_dashboard', _anchor='customer-deliveries') }}">
+        <i class="bi bi-truck" aria-hidden="true"></i><span>Delivery &amp; pickup</span>
+      </a>
+      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Customer payments are coming soon">
+        <i class="bi bi-credit-card" aria-hidden="true"></i><span>Payment</span><small>Soon</small>
+      </span>
+
+      <p class="customer-nav-heading">Assistance</p>
+      <span class="customer-nav-item is-disabled" aria-disabled="true" title="The AI assistant is coming soon">
+        <i class="bi bi-stars" aria-hidden="true"></i><span>AI assistant</span><small>Soon</small>
+      </span>
+    </nav>
+
+    <form method="POST" action="{{ url_for('auth.logout') }}" class="customer-logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="customer-logout-button">
+        <i class="bi bi-box-arrow-left" aria-hidden="true"></i><span>Log out</span>
+      </button>
+    </form>
+  </aside>
+
+  <div class="customer-main">
+    <header class="customer-topbar">
+      <div class="customer-topbar-start">
+        <button
+          type="button"
+          class="customer-menu-toggle"
+          data-customer-sidebar-open
+          aria-label="Open customer navigation"
+          aria-controls="customerSidebar"
+          aria-expanded="false"
+        >
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <button
+          type="button"
+          class="customer-top-search"
+          data-customer-search-open
+          aria-label="Search materials"
+          aria-haspopup="dialog"
+          aria-controls="customerSearchOverlay"
+        >
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <span>Search materials, brands, or stores</span>
+        </button>
+      </div>
+      <div class="customer-topbar-end">
+        <span class="customer-location">
+          <i class="bi bi-geo-alt" aria-hidden="true"></i>
+          <span>{{ customer_location|default('San Fernando, Pampanga', true) }}</span>
+        </span>
+        <span class="customer-cart-indicator" aria-label="Shopping cart is coming soon">
+          <i class="bi bi-cart3" aria-hidden="true"></i>
+          <span>Cart</span>
+        </span>
+        <div class="customer-profile" aria-label="Signed in as {{ current_user.full_name }}">
+          <span class="customer-profile-avatar">{{ current_user.first_name[:1]|upper }}{{ current_user.last_name[:1]|upper }}</span>
+          <span class="customer-profile-name">{{ current_user.full_name }}</span>
+        </div>
+      </div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="customer-flashes" role="status">
+          {% for category, message in messages %}
+            <div class="customer-flash customer-flash-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <main class="customer-content">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="customer-footer">&copy; 2026 BuildCompare <span>Customer portal</span></footer>
+  </div>
+
+  <div
+    class="customer-search-overlay"
+    id="customerSearchOverlay"
+    data-customer-search-overlay
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="customerSearchTitle"
+    aria-hidden="true"
+    hidden
+  >
+    <div class="customer-search-panel">
+      <header class="customer-search-header">
+        <form
+          class="customer-search-form"
+          method="get"
+          action="{{ url_for('main.all_materials') }}"
+          role="search"
+          data-customer-search-form
+          data-suggestions-url="{{ url_for('main.customer_material_search_suggestions') }}"
+          data-placeholder-image="{{ url_for('static', filename='images/product-placeholder.svg') }}"
+        >
+          <label class="visually-hidden" for="customerGlobalSearchInput">Search materials, brands, or stores</label>
+          <button type="button" class="customer-search-back" data-customer-search-close aria-label="Back">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+          </button>
+          <input
+            id="customerGlobalSearchInput"
+            class="customer-search-input"
+            type="search"
+            name="q"
+            value="{{ search_term|default('', true) }}"
+            maxlength="100"
+            autocomplete="off"
+            placeholder="Search materials, brands, or stores"
+            data-customer-search-input
+          >
+          {% if selected_category|default('', true) %}
+            <input type="hidden" name="category" value="{{ selected_category }}">
+          {% endif %}
+          {% if selected_store_id|default('', true) %}
+            <input type="hidden" name="store" value="{{ selected_store_id }}">
+          {% endif %}
+          {% if selected_min_price is defined and selected_min_price is not none %}
+            <input type="hidden" name="min_price" value="{{ selected_min_price }}">
+          {% endif %}
+          {% if selected_max_price is defined and selected_max_price is not none %}
+            <input type="hidden" name="max_price" value="{{ selected_max_price }}">
+          {% endif %}
+          <button type="button" class="customer-search-utility" disabled aria-label="Visual search coming soon" title="Visual search coming soon">
+            <i class="bi bi-camera" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="customer-search-utility" disabled aria-label="Voice search coming soon" title="Voice search coming soon">
+            <i class="bi bi-mic" aria-hidden="true"></i>
+          </button>
+          <button type="submit" class="customer-search-submit" aria-label="Search materials">
+            <i class="bi bi-search" aria-hidden="true"></i><span>Search</span>
+          </button>
+        </form>
+      </header>
+
+      <section class="customer-search-welcome" aria-label="Material search introduction">
+        <div class="customer-search-welcome-copy">
+          <span class="customer-search-welcome-label">BUILDING MATERIALS</span>
+          <h1>Find materials for your project</h1>
+          <p>Search products by name, brand, or store.</p>
+        </div>
+        <span class="customer-search-welcome-art" aria-hidden="true">
+          <i class="bi bi-house-door"></i>
+        </span>
+      </section>
+
+      <section class="customer-search-history" aria-labelledby="customerSearchHistoryTitle">
+        <div class="customer-search-section-heading">
+          <h2 id="customerSearchHistoryTitle">
+            <i class="bi bi-clock-history" aria-hidden="true"></i> Recent searches
+          </h2>
+          <button type="button" data-customer-search-clear-history hidden aria-label="Clear recent searches" title="Clear recent searches">
+            <i class="bi bi-trash3" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="customer-search-history-list" data-customer-search-history></div>
+        <p class="customer-search-history-empty" data-customer-search-history-empty>
+          Your recent searches will show up here for quick access.
+        </p>
+      </section>
+
+      <section class="customer-search-suggestions-section" aria-labelledby="customerSearchTitle">
+        <div class="customer-search-results-heading">
+          <h2 id="customerSearchTitle">
+            <i class="bi bi-box-seam" aria-hidden="true"></i> Suggested products
+          </h2>
+        </div>
+        <div class="customer-search-suggestions" data-customer-search-suggestions aria-busy="false"></div>
+        <p class="customer-search-prompt" data-customer-search-prompt>
+          Type at least 3 characters to see matching products.
+        </p>
+        <p class="customer-search-no-matches" data-customer-search-no-matches hidden>No matching materials. Press Search to see all results.</p>
+        <p class="customer-search-error" data-customer-search-error hidden>Suggestions could not be loaded. Press Search to continue.</p>
+      </section>
+      <p class="customer-search-status visually-hidden" data-customer-search-status role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/customer/customerbase.js', v='customer-portal-5') }}" defer></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

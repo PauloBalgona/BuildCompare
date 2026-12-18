@@ -1,0 +1,118 @@
+{% macro material_card(item, selected=false) %}
+  <article
+    class="customer-material-card {{ 'is-selected' if selected else '' }}"
+    data-marketplace-product="{{ item.product_id }}"
+    data-material-name="{{ item.name }}"
+    data-material-spec="{{ item.spec_label }}"
+    data-material-category="{{ item.category_name }}"
+    data-material-description="{{ item.description or "Product details haven't been provided by the store." }}"
+    data-material-stores="{{ item.stores_label }}"
+    data-material-price="{{ item.price_label }}"
+    data-stock-quantity="{{ item.stock_quantity }}"
+  >
+    <div class="customer-material-image">
+      {% if item.image_url %}
+        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" loading="lazy" decoding="async">
+      {% else %}
+        <img src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="" loading="lazy" decoding="async">
+      {% endif %}
+      <button
+        class="customer-material-image-select"
+        type="button"
+        data-material-select
+        aria-label="View details for {{ item.name }}"
+        aria-controls="customerMaterialDetailTitle"
+        aria-pressed="{{ 'true' if selected else 'false' }}"
+      ></button>
+      <button class="customer-material-favorite" type="button" disabled title="Favorites are coming soon" aria-label="Favorite {{ item.name }} (coming soon)">
+        <i class="bi bi-heart" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div class="customer-material-card-body">
+      <div class="customer-material-card-meta">
+        <span>{{ item.category_name }}</span>
+        <span class="customer-stock-label"><i></i>In stock</span>
+      </div>
+      <h3>
+        <button
+          class="customer-material-title-select"
+          type="button"
+          data-material-select
+          aria-label="View details for {{ item.name }}"
+          aria-controls="customerMaterialDetailTitle"
+          aria-pressed="{{ 'true' if selected else 'false' }}"
+        >{{ item.name }}</button>
+      </h3>
+      <p class="customer-material-spec">{{ item.spec_label }}</p>
+      <div class="customer-material-price-row">
+        <strong>{{ item.price_label }}</strong>
+        <span class="customer-stock-value">{{ item.stock_label }} available</span>
+      </div>
+      <p class="customer-material-store"><i class="bi bi-shop"></i>{{ item.stores_label }}</p>
+      <div class="customer-material-actions">
+        <a href="{{ url_for('main.compare_prices', q=item.name, category=item.category_key) }}"><i class="bi bi-bar-chart-line" aria-hidden="true"></i>Compare price</a>
+        <button type="button" disabled title="Create list is coming soon"><i class="bi bi-list-check" aria-hidden="true"></i>Create list</button>
+        <button type="button" disabled title="Canvass is coming soon"><i class="bi bi-clipboard2-check" aria-hidden="true"></i>Canvass</button>
+      </div>
+      <div class="customer-material-cart-row">
+        <div class="customer-quantity-control" role="group" aria-label="Quantity for {{ item.name }}">
+          <button type="button" data-quantity-step="-1" disabled aria-label="Decrease quantity">−</button>
+          <span data-quantity-value aria-live="polite" aria-atomic="true">1</span>
+          <button type="button" data-quantity-step="1" {% if item.stock_quantity <= 1 %}disabled{% endif %} aria-label="Increase quantity">+</button>
+        </div>
+        <button class="customer-add-cart" type="button" disabled title="Shopping cart is coming soon">
+          <i class="bi bi-cart-plus" aria-hidden="true"></i>Add to cart
+        </button>
+      </div>
+    </div>
+  </article>
+{% endmacro %}
+
+{% macro material_filters(featured_stores, search_term, selected_category, selected_store_id, selected_min_price, selected_max_price, endpoint) %}
+  <section id="customerMaterialFilterPanel" class="customer-material-filter" aria-labelledby="materialsFilterHeading">
+    <h2 id="materialsFilterHeading"><i class="bi bi-sliders"></i> Filters</h2>
+    <form id="customerMaterialsFilterForm" method="get" action="{{ url_for(endpoint) }}" data-material-filter-form>
+      <input type="hidden" name="q" value="{{ search_term }}">
+      {% if selected_category %}
+        <input type="hidden" name="category" value="{{ selected_category }}">
+      {% endif %}
+
+      <fieldset class="customer-filter-section">
+        <legend>Availability</legend>
+        <label class="customer-availability-option">
+          <input type="checkbox" checked disabled>
+          <span>In Stock</span>
+        </label>
+        <label class="customer-availability-option is-coming-soon">
+          <input type="checkbox" disabled>
+          <span>Out of Stock <small>Coming soon</small></span>
+        </label>
+      </fieldset>
+
+      <fieldset class="customer-filter-section">
+        <legend>Price range</legend>
+        <div class="customer-price-range">
+          <input id="customerMaterialsMinPrice" type="number" name="min_price" min="0" max="9999999999.99" step="0.01" value="{{ selected_min_price if selected_min_price is not none else '' }}" placeholder="₱ Min" aria-label="Minimum price">
+          <span aria-hidden="true">–</span>
+          <input id="customerMaterialsMaxPrice" type="number" name="max_price" min="0" max="9999999999.99" step="0.01" value="{{ selected_max_price if selected_max_price is not none else '' }}" placeholder="₱ Max" aria-label="Maximum price">
+        </div>
+        <div class="customer-price-slider" aria-label="Adjust price range">
+          <input type="range" min="0" max="10000" step="50" value="{{ [selected_min_price|int, 10000]|min if selected_min_price is not none else 0 }}" data-price-slider="min" aria-label="Minimum price slider">
+          <input type="range" min="0" max="10000" step="50" value="{{ selected_max_price|int if selected_max_price is not none else 10000 }}" data-price-slider="max" aria-label="Maximum price slider">
+        </div>
+        <div class="customer-price-ends"><span>₱0</span><span>₱10,000+</span></div>
+      </fieldset>
+
+      <label for="customerMaterialsStore">Store</label>
+      <select id="customerMaterialsStore" name="store">
+        <option value="">All Stores</option>
+        {% for store in featured_stores %}
+          <option value="{{ store.id }}" {% if selected_store_id == store.id %}selected{% endif %}>{{ store.name }}</option>
+        {% endfor %}
+      </select>
+
+      <button type="submit" class="customer-filter-apply"><i class="bi bi-check2" aria-hidden="true"></i>Apply filters</button>
+      <a class="customer-filter-clear" href="{{ url_for(endpoint) }}">Clear Filters</a>
+    </form>
+  </section>
+{% endmacro %}
