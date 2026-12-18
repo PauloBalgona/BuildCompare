@@ -7,6 +7,12 @@ class Category(db.Model):
     __tablename__ = "categories"
     __table_args__ = (
         db.UniqueConstraint("owner_id", "category_name", name="uq_category_owner_name"),
+        db.Index(
+            "ix_categories_name_trgm",
+            "category_name",
+            postgresql_using="gin",
+            postgresql_ops={"category_name": "gin_trgm_ops"},
+        ).ddl_if(dialect="postgresql"),
         db.CheckConstraint(
             "status IN ('active', 'inactive')",
             name="ck_category_status",

@@ -7,7 +7,8 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
-from app.models.commerce import Delivery, Driver, Order
+from app.models.delivery import Delivery, Driver
+from app.models.orders import Order
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 from app.realtime import publish_delivery_location
@@ -23,7 +24,6 @@ from app.services.delivery_tracking import (
     valid_coordinate,
 )
 from app.utils.team_permissions import team_permissions_for
-
 
 delivery_bp = Blueprint("delivery", __name__, url_prefix="/delivery")
 REPORT_TIMEZONE = timezone(timedelta(hours=8))

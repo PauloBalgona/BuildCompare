@@ -1,0 +1,79 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}All Categories — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-20') }}">
+{% endblock %}
+
+{% block content %}
+  <div class="customer-materials-breadcrumb">
+    <a href="{{ url_for('main.customer_dashboard') }}">Materials</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>All categories</span>
+  </div>
+
+  <header class="customer-materials-heading">
+    <div>
+      <p class="customer-materials-eyebrow">MATERIALS</p>
+      <h1>All Categories</h1>
+      <p>Browse material categories to find products from verified local hardware stores.</p>
+    </div>
+    <a class="customer-materials-back" href="{{ url_for('main.customer_dashboard') }}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>Back to Materials
+    </a>
+  </header>
+
+  <form class="customer-category-search" method="get" action="{{ url_for('main.all_categories') }}" role="search">
+    <label class="visually-hidden" for="customerCategorySearch">Search categories</label>
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input id="customerCategorySearch" type="search" name="q" value="{{ search_term }}" maxlength="100" placeholder="Search categories">
+    <label class="visually-hidden" for="customerCategoryStore">Filter by store</label>
+    <select id="customerCategoryStore" name="store">
+      <option value="">All stores</option>
+      {% for store in featured_stores %}
+        <option value="{{ store.id }}" {% if selected_store_id == store.id %}selected{% endif %}>{{ store.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit"><i class="bi bi-search" aria-hidden="true"></i>Search</button>
+  </form>
+
+  <section class="customer-category-results" aria-labelledby="customerCategoriesTitle">
+    <div class="customer-material-results-heading">
+      <div>
+        <h2 id="customerCategoriesTitle">Browse Categories</h2>
+        <p>{{ collection_categories|length }} categories available</p>
+      </div>
+      {% if search_term or selected_store_id %}
+        <a class="customer-filter-clear" href="{{ url_for('main.all_categories') }}">Clear filters</a>
+      {% endif %}
+    </div>
+
+    {% if collection_categories %}
+      <div class="customer-category-grid">
+        {% for category in collection_categories %}
+          <a class="customer-category-card" href="{{ url_for('main.all_materials', category=category.id) }}">
+            <div class="customer-category-image">
+              {% if category.image_url %}
+                <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ category.name }}" loading="lazy" decoding="async">
+              {% else %}
+                <i class="bi {{ category.icon }}" aria-hidden="true"></i>
+              {% endif %}
+            </div>
+            <div class="customer-category-card-copy">
+              <span class="customer-category-count">{{ category.count_label }}</span>
+              <h3>{{ category.name }}</h3>
+              <span class="customer-category-explore">Explore category <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="customer-material-empty">
+        <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+        <h3>{{ "No categories match these filters" if search_term or selected_store_id else "No categories available yet" }}</h3>
+        <p>Categories will appear after verified stores list products.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

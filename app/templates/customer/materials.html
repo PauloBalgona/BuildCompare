@@ -1,0 +1,127 @@
+{% extends "layouts/customerbase.html" %}
+{% from "customer/_material_cards.html" import material_card, material_filters %}
+
+{% block title %}{{ selected_category_name or "All Materials" }} — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-20') }}">
+{% endblock %}
+
+{% block content %}
+  <div class="customer-materials-breadcrumb">
+    <a href="{{ url_for('main.customer_dashboard') }}">Materials</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    {% if selected_category_name %}
+      <a href="{{ url_for('main.all_categories') }}">Categories</a>
+      <i class="bi bi-chevron-right" aria-hidden="true"></i>
+      <span>{{ selected_category_name }}</span>
+    {% else %}
+      <span>All materials</span>
+    {% endif %}
+  </div>
+
+  <header class="customer-materials-heading">
+    <div>
+      <p class="customer-materials-eyebrow">MATERIALS / {{ selected_category_name|upper if selected_category_name else "ALL MATERIALS" }}</p>
+      <h1>{{ selected_category_name or "All Materials" }}</h1>
+      <p>
+        {% if selected_category_name %}
+          Compare {{ selected_category_name|lower }} from verified local stores.
+        {% else %}
+          Explore available construction materials from verified local hardware stores.
+        {% endif %}
+      </p>
+    </div>
+    <a class="customer-materials-back" href="{{ url_for('main.customer_dashboard') }}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>Back to Materials
+    </a>
+  </header>
+
+  <form class="customer-material-search" method="get" action="{{ url_for('main.all_materials') }}" role="search">
+    {% if selected_category %}
+      <input type="hidden" name="category" value="{{ selected_category }}">
+    {% endif %}
+    {% if selected_store_id %}
+      <input type="hidden" name="store" value="{{ selected_store_id }}">
+    {% endif %}
+    {% if selected_min_price is not none %}
+      <input type="hidden" name="min_price" value="{{ selected_min_price }}">
+    {% endif %}
+    {% if selected_max_price is not none %}
+      <input type="hidden" name="max_price" value="{{ selected_max_price }}">
+    {% endif %}
+    <label class="visually-hidden" for="customerMaterialSearch">Search materials</label>
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input id="customerMaterialSearch" type="search" name="q" value="{{ search_term }}" maxlength="100" placeholder="Search by product name, brand, or specification">
+    <button type="submit"><i class="bi bi-search" aria-hidden="true"></i>Search materials</button>
+    <button class="customer-filter-jump" type="button" data-material-filter-jump aria-controls="customerMaterialFilterPanel"><i class="bi bi-sliders" aria-hidden="true"></i>Filters</button>
+  </form>
+
+  <div class="customer-material-results-heading">
+    <div>
+      <h2>{% if search_term %}Search results{% else %}{{ selected_category_name or "All Materials" }}{% endif %}</h2>
+      <p>{{ total_product_count }} in-stock {{ "material" if total_product_count == 1 else "materials" }} found</p>
+    </div>
+    <a class="customer-all-categories-link" href="{{ url_for('main.all_categories') }}">Browse categories <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+  </div>
+
+  <div class="customer-material-workspace customer-material-workspace--listing">
+    <section class="customer-material-list" aria-label="Material listings">
+      {% if popular_materials %}
+        <div class="customer-material-grid">
+          {% for item in popular_materials %}
+            {{ material_card(item, loop.first) }}
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="customer-material-empty">
+          <i class="bi bi-box-seam" aria-hidden="true"></i>
+          <h3>{{ "No materials match these filters" if search_term or selected_category or selected_store_id or selected_min_price is not none or selected_max_price is not none else "No in-stock materials listed yet" }}</h3>
+          <p>Try a different search or clear the current filters.</p>
+          {% if search_term or selected_category or selected_store_id or selected_min_price is not none or selected_max_price is not none %}
+            <a href="{{ url_for('main.all_materials') }}">Clear filters</a>
+          {% endif %}
+        </div>
+      {% endif %}
+
+      {% if product_page_count > 1 %}
+        <nav class="customer-material-pagination" aria-label="Material listing pages">
+          <a class="{{ 'is-disabled' if product_page <= 1 else '' }}" {% if product_page > 1 %}href="{{ url_for('main.all_materials', q=search_term or none, category=selected_category or none, store=selected_store_id or none, min_price=selected_min_price, max_price=selected_max_price, page=product_page - 1) }}"{% endif %}>Previous</a>
+          <span>Page {{ product_page }} of {{ product_page_count }}</span>
+          <a class="{{ 'is-disabled' if product_page >= product_page_count else '' }}" {% if product_page < product_page_count %}href="{{ url_for('main.all_materials', q=search_term or none, category=selected_category or none, store=selected_store_id or none, min_price=selected_min_price, max_price=selected_max_price, page=product_page + 1) }}"{% endif %}>Next</a>
+        </nav>
+      {% endif %}
+    </section>
+
+    <aside class="customer-material-sidebar">
+      {{ material_filters(featured_stores, search_term, selected_category, selected_store_id, selected_min_price, selected_max_price, "main.all_materials") }}
+      {% if popular_materials %}
+      {% set selected_material = popular_materials[0] %}
+      <section class="customer-material-detail" data-material-detail aria-labelledby="customerMaterialDetailTitle">
+        <p class="customer-materials-eyebrow">MATERIAL DETAILS</p>
+        <div class="customer-material-detail-image">
+          {% if selected_material.image_url %}
+            <img data-material-detail-image src="{{ selected_material.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ selected_material.name }}" loading="lazy">
+          {% else %}
+            <img data-material-detail-image src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ selected_material.name }}" loading="lazy">
+          {% endif %}
+        </div>
+        <h2 id="customerMaterialDetailTitle" data-material-detail-name>{{ selected_material.name }}</h2>
+        <p data-material-detail-spec>{{ selected_material.spec_label }}</p>
+        <span class="customer-material-detail-category" data-material-detail-category>{{ selected_material.category_name }}</span>
+        <p class="customer-material-detail-description" data-material-detail-description>{{ selected_material.description or "Product details haven't been provided by the store." }}</p>
+        <span class="customer-material-detail-store"><i class="bi bi-shop"></i><span data-material-detail-stores>{{ selected_material.stores_label }}</span></span>
+        <div class="customer-material-detail-price">
+          <small>Price from</small>
+          <strong data-material-detail-price>{{ selected_material.price_label }}</strong>
+        </div>
+        <button type="button" disabled title="Canvass is coming soon">Add to canvass</button>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/materials.js', v='customer-materials-5') }}" defer></script>
+{% endblock %}

@@ -1,15 +1,26 @@
+from decimal import Decimal, InvalidOperation
 from math import ceil
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask_login import current_user, login_required
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db
 from app.models.category import Category
-from app.models.commerce import Delivery, Order
+from app.models.delivery import Delivery
+from app.models.orders import Order
 from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
@@ -18,19 +29,34 @@ from app.utils.role_redirects import role_dashboard_url
 main_bp = Blueprint("main", __name__)
 OTHER_CATEGORY_KEY = "__other__"
 MARKETPLACE_PAGE_SIZE = 10
+CUSTOMER_MATERIALS_PAGE_SIZE = 24
+MAX_MARKETPLACE_FILTER_PRICE = Decimal("9999999999.99")
+MIN_SEARCH_SUGGESTION_LENGTH = 3
+MARKETPLACE_SEARCH_SUGGESTION_LIMIT = 8
 
 
 def _normalize_category_name(name):
     return " ".join((name or "").split()).casefold()
 
 
-def _render_marketplace(
-    *,
-    customer_dashboard=False,
-    listing_page="landing",
-    customer_deliveries=None,
-):
-    eligible_product_filters = (
+def _parse_marketplace_price(value):
+    if not value:
+        return None
+    try:
+        price = Decimal(value)
+    except InvalidOperation:
+        return None
+    if (
+        not price.is_finite()
+        or price < 0
+        or price > MAX_MARKETPLACE_FILTER_PRICE
+    ):
+        return None
+    return price.quantize(Decimal("0.01"))
+
+
+def _eligible_marketplace_product_filters():
+    return (
         Product.product_status == "active",
         Product.stock_quantity > 0,
         User.role == UserRole.OWNER.value,
@@ -39,13 +65,115 @@ def _render_marketplace(
         User.verified_at.is_not(None),
     )
 
-    verified_owner_filters = (
+
+def _verified_marketplace_owner_filters():
+    return (
         User.role == UserRole.OWNER.value,
         User.account_status == AccountStatus.APPROVED.value,
         User.is_active.is_(True),
         User.verified_at.is_not(None),
         func.nullif(func.trim(User.store_name), "").is_not(None),
     )
+
+
+def _marketplace_search_matches(search_term):
+    escaped_term = (
+        search_term.replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
+    search_pattern = f"%{escaped_term}%"
+    search_relevance_order = case(
+        (
+            Product.product_name.ilike(
+                escaped_term,
+                escape="\\",
+            ),
+            0,
+        ),
+        (
+            Product.product_name.ilike(
+                f"{escaped_term}%",
+                escape="\\",
+            ),
+            1,
+        ),
+        (
+            Product.product_name.ilike(search_pattern, escape="\\"),
+            2,
+        ),
+        (
+            or_(
+                Product.brand.ilike(search_pattern, escape="\\"),
+                Product.specification.ilike(
+                    search_pattern,
+                    escape="\\",
+                ),
+            ),
+            3,
+        ),
+        else_=4,
+    )
+    product_search_matches = (
+        db.select(Product.product_id)
+        .where(
+            or_(
+                Product.product_name.ilike(search_pattern, escape="\\"),
+                Product.brand.ilike(search_pattern, escape="\\"),
+                Product.specification.ilike(search_pattern, escape="\\"),
+            )
+        )
+        .union_all(
+            db.select(Product.product_id)
+            .join(
+                Category,
+                and_(
+                    Category.category_id == Product.category_id,
+                    Category.owner_id == Product.owner_id,
+                ),
+            )
+            .where(
+                Category.category_name.ilike(
+                    search_pattern,
+                    escape="\\",
+                )
+            ),
+            db.select(Product.product_id)
+            .join(User, User.id == Product.owner_id)
+            .where(
+                or_(
+                    User.store_name.ilike(search_pattern, escape="\\"),
+                    User.first_name.ilike(search_pattern, escape="\\"),
+                    User.last_name.ilike(search_pattern, escape="\\"),
+                )
+            ),
+            db.select(Product.product_id)
+            .join(StoreDetails, StoreDetails.owner_id == Product.owner_id)
+            .where(
+                or_(
+                    StoreDetails.store_name.ilike(
+                        search_pattern,
+                        escape="\\",
+                    ),
+                    StoreDetails.city_municipality.ilike(
+                        search_pattern,
+                        escape="\\",
+                    ),
+                )
+            ),
+        )
+    )
+    return product_search_matches, search_relevance_order
+
+
+def _render_marketplace(
+    *,
+    customer_dashboard=False,
+    listing_page="landing",
+    customer_deliveries=None,
+):
+    eligible_product_filters = _eligible_marketplace_product_filters()
+    verified_owner_filters = _verified_marketplace_owner_filters()
     store_rows = db.session.execute(
         db.select(
             User.id,
@@ -265,6 +393,17 @@ def _render_marketplace(
     if selected_category not in category_groups:
         selected_category = ""
     search_term = request.args.get("q", "").strip()[:100]
+    selected_min_price = _parse_marketplace_price(request.args.get("min_price", ""))
+    selected_max_price = _parse_marketplace_price(request.args.get("max_price", ""))
+    if (
+        selected_min_price is not None
+        and selected_max_price is not None
+        and selected_min_price > selected_max_price
+    ):
+        selected_min_price, selected_max_price = (
+            selected_max_price,
+            selected_min_price,
+        )
 
     product_statement = (
         db.select(
@@ -298,7 +437,6 @@ def _render_marketplace(
                 Category.owner_id == Product.owner_id,
             ),
         )
-        .outerjoin(StoreDetails, StoreDetails.owner_id == User.id)
         .where(*eligible_product_filters)
     )
     if selected_category == OTHER_CATEGORY_KEY:
@@ -325,41 +463,55 @@ def _render_marketplace(
             Product.owner_id == selected_store_id
         )
 
+    search_relevance_order = None
     if search_term:
-        escaped_term = (
-            search_term.replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
+        product_search_matches, search_relevance_order = (
+            _marketplace_search_matches(search_term)
         )
-        search_pattern = f"%{escaped_term}%"
-        search_filter = or_(
-            Product.product_name.ilike(search_pattern, escape="\\"),
-            Product.brand.ilike(search_pattern, escape="\\"),
-            Product.specification.ilike(search_pattern, escape="\\"),
-            Category.category_name.ilike(search_pattern, escape="\\"),
-            StoreDetails.store_name.ilike(search_pattern, escape="\\"),
-            StoreDetails.city_municipality.ilike(search_pattern, escape="\\"),
-            User.store_name.ilike(search_pattern, escape="\\"),
-            User.first_name.ilike(search_pattern, escape="\\"),
-            User.last_name.ilike(search_pattern, escape="\\"),
+        product_statement = product_statement.where(
+            Product.product_id.in_(product_search_matches)
         )
-        product_statement = product_statement.where(search_filter)
-        count_statement = count_statement.where(search_filter)
+        count_statement = count_statement.where(
+            Product.product_id.in_(product_search_matches)
+        )
 
+    if selected_min_price is not None:
+        product_statement = product_statement.where(
+            Product.retail_price >= selected_min_price
+        )
+        count_statement = count_statement.where(
+            Product.retail_price >= selected_min_price
+        )
+    if selected_max_price is not None:
+        product_statement = product_statement.where(
+            Product.retail_price <= selected_max_price
+        )
+        count_statement = count_statement.where(
+            Product.retail_price <= selected_max_price
+        )
+
+    page_size = (
+        CUSTOMER_MATERIALS_PAGE_SIZE
+        if customer_dashboard and listing_page == "materials"
+        else MARKETPLACE_PAGE_SIZE
+    )
     total_product_count = db.session.scalar(count_statement) or 0
-    page_count = max(1, ceil(total_product_count / MARKETPLACE_PAGE_SIZE))
+    page_count = max(1, ceil(total_product_count / page_size))
     try:
         page = max(1, int(request.args.get("page", "1")))
     except ValueError:
         page = 1
     page = min(page, page_count)
+    product_order = []
+    if search_relevance_order is not None:
+        product_order.append(search_relevance_order.asc())
+    product_order.extend(
+        (Product.updated_at.desc(), Product.product_id.desc())
+    )
     product_rows = db.session.execute(
-        product_statement.order_by(
-            Product.updated_at.desc(),
-            Product.product_id.desc(),
-        )
-        .offset((page - 1) * MARKETPLACE_PAGE_SIZE)
-        .limit(MARKETPLACE_PAGE_SIZE)
+        product_statement.order_by(*product_order)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
 
     popular_materials = []
@@ -406,6 +558,12 @@ def _render_marketplace(
                 spec_label=" · ".join(specification_parts),
                 price_label=price_label,
                 stores_label=store_label,
+                stock_label=(
+                    f"{product.stock_quantity:,} "
+                    f"{product.measurement_unit.abbreviation if product.measurement_unit else 'units'}"
+                ),
+                stock_quantity=product.stock_quantity,
+                description=product.description or "",
             )
         )
 
@@ -446,9 +604,21 @@ def _render_marketplace(
         "main.customer_dashboard" if customer_dashboard else "main.landing"
     )
     template_names = {
-        "landing": "pages/landing.html",
-        "categories": "pages/marketplace/all_categories.html",
-        "materials": "pages/marketplace/all_materials.html",
+        "landing": (
+            "customer/material_discovery.html"
+            if customer_dashboard
+            else "pages/landing.html"
+        ),
+        "categories": (
+            "customer/categories.html"
+            if customer_dashboard
+            else "pages/marketplace/all_categories.html"
+        ),
+        "materials": (
+            "customer/materials.html"
+            if customer_dashboard
+            else "pages/marketplace/all_materials.html"
+        ),
         "stores": "pages/marketplace/all_stores.html",
     }
     return render_template(
@@ -474,6 +644,8 @@ def _render_marketplace(
             if selected_store_id is not None
             else ""
         ),
+        selected_min_price=selected_min_price,
+        selected_max_price=selected_max_price,
         product_page=page,
         product_page_count=page_count,
         total_product_count=total_product_count,
@@ -487,6 +659,184 @@ def landing():
     if current_user.is_authenticated:
         return redirect(role_dashboard_url(current_user.role))
     return _render_marketplace()
+
+
+@main_bp.get("/customer/material-search-suggestions")
+@login_required
+def customer_material_search_suggestions():
+    if current_user.role != UserRole.CUSTOMER.value:
+        return jsonify(error="Customer access is required."), 403
+
+    search_term = request.args.get("q", "").strip()[:100]
+    if len(search_term) < MIN_SEARCH_SUGGESTION_LENGTH:
+        response = jsonify(suggestions=[])
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    product_search_matches, search_relevance_order = (
+        _marketplace_search_matches(search_term)
+    )
+    product_filters = list(_eligible_marketplace_product_filters())
+
+    store_value = request.args.get("store", "").strip()
+    try:
+        selected_store_id = int(store_value) if store_value else None
+    except ValueError:
+        selected_store_id = None
+    if selected_store_id is not None:
+        verified_store_id = db.session.scalar(
+            db.select(User.id).where(
+                User.id == selected_store_id,
+                *_verified_marketplace_owner_filters(),
+            )
+        )
+        if verified_store_id is not None:
+            product_filters.append(Product.owner_id == verified_store_id)
+        else:
+            selected_store_id = None
+
+    selected_min_price = _parse_marketplace_price(
+        request.args.get("min_price", "")
+    )
+    selected_max_price = _parse_marketplace_price(
+        request.args.get("max_price", "")
+    )
+    if (
+        selected_min_price is not None
+        and selected_max_price is not None
+        and selected_min_price > selected_max_price
+    ):
+        selected_min_price, selected_max_price = (
+            selected_max_price,
+            selected_min_price,
+        )
+    if selected_min_price is not None:
+        product_filters.append(Product.retail_price >= selected_min_price)
+    if selected_max_price is not None:
+        product_filters.append(Product.retail_price <= selected_max_price)
+
+    selected_category = request.args.get("category", "").strip()
+    if selected_category == OTHER_CATEGORY_KEY:
+        product_filters.append(
+            or_(
+                Category.category_id.is_(None),
+                Category.status != "active",
+            )
+        )
+    elif selected_category.startswith("category:"):
+        normalized_category = selected_category[len("category:") :]
+        category_rows = db.session.execute(
+            db.select(
+                Category.category_id,
+                Category.category_name,
+                Category.owner_id,
+            )
+            .join(User, User.id == Category.owner_id)
+            .where(
+                Category.status == "active",
+                *_verified_marketplace_owner_filters(),
+            )
+        ).all()
+        matching_category_ids = [
+            category_id
+            for category_id, category_name, owner_id in category_rows
+            if _normalize_category_name(category_name) == normalized_category
+            and (selected_store_id is None or owner_id == selected_store_id)
+        ]
+        if matching_category_ids:
+            product_filters.append(
+                Category.category_id.in_(matching_category_ids)
+            )
+
+    result_rows = db.session.execute(
+        db.select(
+            Product.product_id,
+            Product.product_name,
+            Product.brand,
+            Product.specification,
+            Product.image_url,
+            Product.retail_price,
+            Category.category_name,
+            Category.status,
+            StoreDetails.store_name,
+            StoreDetails.city_municipality,
+            User.store_name,
+            User.first_name,
+            User.last_name,
+        )
+        .join(User, User.id == Product.owner_id)
+        .outerjoin(
+            Category,
+            and_(
+                Category.category_id == Product.category_id,
+                Category.owner_id == Product.owner_id,
+            ),
+        )
+        .outerjoin(StoreDetails, StoreDetails.owner_id == User.id)
+        .where(
+            *product_filters,
+            Product.product_id.in_(product_search_matches),
+        )
+        .order_by(
+            search_relevance_order.asc(),
+            Product.updated_at.desc(),
+            Product.product_id.desc(),
+        )
+        .limit(MARKETPLACE_SEARCH_SUGGESTION_LIMIT)
+    ).all()
+
+    product_image_filter = current_app.jinja_env.filters["product_image_src"]
+    suggestions = []
+    for (
+        product_id,
+        product_name,
+        brand,
+        specification,
+        image_reference,
+        retail_price,
+        category_name,
+        category_status,
+        details_store_name,
+        city_municipality,
+        account_store_name,
+        first_name,
+        last_name,
+    ) in result_rows:
+        store_label = (
+            details_store_name
+            or account_store_name
+            or f"{first_name} {last_name}".strip()
+            or "Local hardware store"
+        )
+        if city_municipality:
+            store_label = f"{store_label} · {city_municipality}"
+        suggestions.append(
+            {
+                "product_id": product_id,
+                "name": product_name,
+                "brand": brand or "",
+                "specification": specification,
+                "category": (
+                    category_name
+                    if category_name and category_status == "active"
+                    else "Iba pang materyales"
+                ),
+                "store": store_label,
+                "price": f"₱{retail_price:,.2f}",
+                "image_url": (
+                    product_image_filter(image_reference)
+                    if image_reference
+                    else url_for(
+                        "static",
+                        filename="images/product-placeholder.svg",
+                    )
+                ),
+            }
+        )
+
+    response = jsonify(suggestions=suggestions)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @main_bp.get("/customer/dashboard")

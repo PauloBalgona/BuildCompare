@@ -1,0 +1,231 @@
+{% extends "layouts/customerbase.html" %}
+{% from "customer/_material_cards.html" import material_card, material_filters %}
+
+{% block title %}Material Discovery — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  {% if mapbox_public_token %}
+    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css">
+  {% else %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/dashboard.css', v='customer-dashboard-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-20') }}">
+{% endblock %}
+
+{% block content %}
+  <div class="customer-materials-breadcrumb">
+    <span>Customer</span>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>Material Discovery</span>
+  </div>
+
+  <header class="customer-discovery-heading">
+    <div>
+      <h1>Material discovery</h1>
+      <p>Find the right materials and source them from participating hardware stores.</p>
+    </div>
+  </header>
+
+  <form class="customer-material-search customer-discovery-search" method="get" action="{{ url_for('main.customer_dashboard') }}" role="search">
+    <label class="visually-hidden" for="customerDiscoverySearch">Search materials</label>
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input id="customerDiscoverySearch" type="search" name="q" value="{{ search_term }}" maxlength="100" placeholder="Search by product name or keyword, e.g. Portland cement">
+    {% if selected_category %}
+      <input type="hidden" name="category" value="{{ selected_category }}">
+    {% endif %}
+    {% if selected_store_id %}
+      <input type="hidden" name="store" value="{{ selected_store_id }}">
+    {% endif %}
+    {% if selected_min_price is not none %}
+      <input type="hidden" name="min_price" value="{{ selected_min_price }}">
+    {% endif %}
+    {% if selected_max_price is not none %}
+      <input type="hidden" name="max_price" value="{{ selected_max_price }}">
+    {% endif %}
+    <button type="submit"><i class="bi bi-search" aria-hidden="true"></i>Search materials</button>
+    <button class="customer-filter-jump" type="button" data-material-filter-jump aria-controls="customerMaterialFilterPanel"><i class="bi bi-sliders" aria-hidden="true"></i>Filters</button>
+  </form>
+
+  <div class="customer-discovery-layout">
+  <div class="customer-discovery-main">
+  <section class="customer-discovery-categories" aria-labelledby="customerDiscoveryCategories">
+    <div class="customer-material-results-heading">
+      <div>
+        <h2 id="customerDiscoveryCategories">Browse Categories</h2>
+      </div>
+      <a class="customer-all-categories-link" href="{{ url_for('main.all_categories') }}">View All Categories <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <div class="customer-discovery-category-strip">
+      {% for category in categories[:7] %}
+        <a class="customer-discovery-category" href="{{ url_for('main.all_materials', category=category.id) }}">
+          <span class="customer-discovery-category-image">
+            {% if category.image_url %}
+              <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="" loading="lazy" decoding="async">
+            {% else %}
+              <i class="bi {{ category.icon }}" aria-hidden="true"></i>
+            {% endif %}
+          </span>
+          <span class="customer-discovery-category-copy">
+            <strong>{{ category.name }}</strong>
+            <small>{{ category.count_label }}</small>
+          </span>
+        </a>
+      {% else %}
+        <p class="customer-materials-empty-note">Categories will appear here when products are listed.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="customer-material-results-heading customer-discovery-results-heading">
+    <div>
+      <h2>{% if search_term %}Search results{% elif selected_category_name %}{{ selected_category_name }}{% else %}Materials{% endif %}</h2>
+    </div>
+    <a class="customer-all-categories-link" href="{{ url_for('main.all_materials', q=search_term or none, category=selected_category or none, min_price=selected_min_price, max_price=selected_max_price) }}">View All Materials <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+  </div>
+  <div class="customer-material-view-tabs">
+    <a class="is-active" href="{{ url_for('main.customer_dashboard', q=search_term or none, category=selected_category or none) }}">All materials</a>
+  </div>
+
+  <section class="customer-material-list" aria-label="Featured materials">
+      {% if popular_materials %}
+        <div class="customer-material-grid">
+          {% for item in popular_materials[:6] %}
+            {{ material_card(item, loop.first) }}
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="customer-material-empty">
+          <i class="bi bi-box-seam" aria-hidden="true"></i>
+          <h3>{{ "No materials match your search" if search_term or selected_category or selected_min_price is not none or selected_max_price is not none else "No in-stock materials listed yet" }}</h3>
+          <p>Try a different search or check back after local stores add products.</p>
+          {% if search_term or selected_category or selected_min_price is not none or selected_max_price is not none %}
+            <a href="{{ url_for('main.customer_dashboard') }}">Clear search</a>
+          {% endif %}
+        </div>
+      {% endif %}
+  </section>
+
+  </div>
+  <aside class="customer-material-sidebar">
+      {{ material_filters(featured_stores, search_term, selected_category, selected_store_id, selected_min_price, selected_max_price, "main.customer_dashboard") }}
+      {% if popular_materials %}
+      {% set selected_material = popular_materials[0] %}
+      <section class="customer-material-detail" data-material-detail aria-labelledby="customerMaterialDetailTitle">
+        <p class="customer-materials-eyebrow">MATERIAL DETAILS</p>
+        <div class="customer-material-detail-main">
+          <div class="customer-material-detail-image">
+            {% if selected_material.image_url %}
+              <img data-material-detail-image src="{{ selected_material.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ selected_material.name }}" loading="lazy">
+            {% else %}
+              <img data-material-detail-image src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ selected_material.name }}" loading="lazy">
+            {% endif %}
+          </div>
+          <div class="customer-material-detail-copy">
+            <h2 id="customerMaterialDetailTitle" data-material-detail-name>{{ selected_material.name }}</h2>
+            <p data-material-detail-spec>{{ selected_material.spec_label }}</p>
+            <span class="customer-material-detail-category" data-material-detail-category>{{ selected_material.category_name }}</span>
+            <p class="customer-material-detail-description" data-material-detail-description>{{ selected_material.description or "Product details haven't been provided by the store." }}</p>
+          </div>
+        </div>
+        <div class="customer-material-detail-footer">
+          <span class="customer-material-detail-store"><i class="bi bi-shop"></i><span data-material-detail-stores>{{ selected_material.stores_label }}</span></span>
+          <div class="customer-material-detail-price">
+            <small>Price from</small>
+            <strong data-material-detail-price>{{ selected_material.price_label }}</strong>
+          </div>
+        </div>
+        <button type="button" disabled title="Canvass is coming soon">Add to canvass</button>
+      </section>
+      {% if popular_materials|length > 1 %}
+      <section class="customer-material-recommendations" aria-labelledby="customerMaterialRecommendationsTitle">
+        <div class="customer-material-recommendations-heading">
+          <h2 id="customerMaterialRecommendationsTitle">More materials</h2>
+          <a href="{{ url_for('main.all_materials') }}">View all</a>
+        </div>
+        <div class="customer-material-recommendations-list">
+          {% for item in popular_materials[1:5] %}
+            <a class="customer-material-recommendation" href="{{ url_for('main.compare_prices', q=item.name, category=item.category_key) }}" aria-label="Compare {{ item.name }} prices">
+              <span class="customer-material-recommendation-image">
+                {% if item.image_url %}
+                  <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="" loading="lazy" decoding="async">
+                {% else %}
+                  <img src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="" loading="lazy" decoding="async">
+                {% endif %}
+              </span>
+              <span class="customer-material-recommendation-copy">
+                <strong>{{ item.name }}</strong>
+                <small>{{ item.category_name }} · {{ item.price_label }}</small>
+              </span>
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </a>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+      {% endif %}
+  </div>
+
+  {% if customer_deliveries %}
+    <section id="customer-deliveries" class="customer-deliveries" aria-labelledby="customerDeliveryTitle">
+      <div class="customer-section-heading">
+        <div>
+          <p class="customer-eyebrow">LIVE ORDER TRACKING</p>
+          <h2 id="customerDeliveryTitle">Your deliveries</h2>
+          <p>Follow your order from store preparation to final handoff.</p>
+        </div>
+        <span class="customer-live-badge"><i></i>Live status</span>
+      </div>
+      <div class="customer-delivery-grid">
+        {% for delivery in customer_deliveries %}
+          <article class="customer-delivery-card" data-customer-delivery-id="{{ delivery.delivery_id }}">
+            <header>
+              <div><strong>{{ delivery.order_id }}</strong><span>{{ delivery.customer_name }}</span></div>
+              <span class="bc-customer-delivery-status is-{{ delivery.status|replace('_', '-') }}" data-customer-delivery-status>
+                {{ "Preparing" if delivery.status == "scheduled" and delivery.accepted_at is none else "Received" if delivery.status == "scheduled" else "On the way" if delivery.status == "out_for_delivery" else "Delivered" }}
+              </span>
+            </header>
+            <div class="bc-customer-delivery-track" aria-label="Delivery progress">
+              <span class="is-complete" data-customer-delivery-step="confirmed"><i></i><small>Confirmed</small></span>
+              <span class="{{ 'is-complete' if delivery.accepted_at else 'is-current' }}" data-customer-delivery-step="received"><i></i><small>Received</small></span>
+              <span class="{{ 'is-complete' if delivery.status == 'delivered' else 'is-current' if delivery.status == 'out_for_delivery' else '' }}" data-customer-delivery-step="on-the-way"><i></i><small>On the way</small></span>
+              <span class="{{ 'is-complete' if delivery.status == 'delivered' else '' }}" data-customer-delivery-step="delivered"><i></i><small>Delivered</small></span>
+            </div>
+            <div class="bc-customer-delivery-meta">
+              <span><i class="bi bi-calendar3"></i>{{ delivery.delivery_date.strftime("%d %b %Y") }} · {{ delivery.time_slot }}</span>
+              <span><i class="bi bi-geo-alt"></i>{{ delivery.delivery_address }}</span>
+            </div>
+            {% if delivery.driver %}
+              <footer><span>Driver</span><strong>{{ delivery.driver.driver_name }}</strong><small>{% if delivery.status == "out_for_delivery" %}Live route in progress{% else %}Assigned to your delivery{% endif %}</small></footer>
+            {% endif %}
+            <div
+              class="bc-customer-route-map"
+              data-customer-route-map
+              data-delivery-id="{{ delivery.delivery_id }}"
+              data-route-url="{{ url_for('delivery.customer_route', order_id=delivery.order_id) }}"
+              data-mapbox-token="{{ mapbox_public_token }}"
+              aria-label="Live route for order {{ delivery.order_id }}"
+              {% if delivery.status != "out_for_delivery" %}hidden{% endif %}
+            ><span>Loading live route...</span></div>
+            <div class="bc-customer-route-summary" data-customer-route-summary {% if delivery.status != "out_for_delivery" %}hidden{% endif %}>
+              <span>Route</span><strong>Calculating...</strong>
+              <span>ETA</span><strong>—</strong>
+              <span class="bc-customer-route-live-status" data-customer-route-live-status>Waiting for driver's live location</span>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/materials.js', v='customer-materials-5') }}" defer></script>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
+  {% if mapbox_public_token %}
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js" defer></script>
+  {% else %}
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/customer/delivery_tracking.js') }}" defer></script>
+{% endblock %}

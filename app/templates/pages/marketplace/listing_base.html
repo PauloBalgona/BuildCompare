@@ -1,4 +1,4 @@
-{% extends "layouts/landingbase.html" %}
+{% extends "layouts/customerbase.html" if customer_dashboard else "layouts/landingbase.html" %}
 
 {% block extra_css %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing/marketplace-listings.css', v='mobile-material-grid-1') }}">

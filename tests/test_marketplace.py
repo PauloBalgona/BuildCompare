@@ -444,6 +444,95 @@ def test_marketplace_view_all_filters_categories_materials_and_stores(
     assert b"Bravo Electrical" not in stores_by_location.data
 
 
+def test_material_search_matches_each_source_and_escapes_wildcards(app, client):
+    with app.app_context():
+        owner = _create_owner(
+            "marketplace-search-owner@example.com",
+            "Owner Catalog Name",
+        )
+        category = Category(
+            owner_id=owner.id,
+            category_name="Layered Category Marker",
+        )
+        db.session.add(category)
+        db.session.add(
+            StoreDetails(
+                owner_id=owner.id,
+                store_name="Details Harbor Supply",
+                business_type="Hardware",
+                street_address="1 Main Street",
+                city_municipality="Whisper Bay",
+                province="Pampanga",
+                phone_number="09123456789",
+                email_address="details@example.com",
+            )
+        )
+        db.session.flush()
+        _create_product(
+            owner,
+            "SEARCH-SOURCES",
+            "Searchable Product",
+            category,
+            brand="Distinctive Brand",
+            specification="Fine Search Grade",
+        )
+        _create_product(owner, "SEARCH-PERCENT", "Literal 100% Cement")
+        _create_product(owner, "SEARCH-OTHER-PERCENT", "Literal 100X Cement")
+        _create_product(owner, "SEARCH-UNDERSCORE", "Cement_Board")
+        _create_product(owner, "SEARCH-OTHER-UNDERSCORE", "CementXBoard")
+        exact_match = _create_product(owner, "SEARCH-RANK-EXACT", "Cement")
+        prefix_match = _create_product(owner, "SEARCH-RANK-PREFIX", "Cement Board")
+        contains_match = _create_product(
+            owner,
+            "SEARCH-RANK-CONTAINS",
+            "Portland Cement",
+        )
+        exact_match.updated_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        contains_match.updated_at = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        db.session.commit()
+        exact_match_id = exact_match.product_id
+        prefix_match_id = prefix_match.product_id
+        contains_match_id = contains_match.product_id
+
+    for term in (
+        "Distinctive Brand",
+        "Fine Search Grade",
+        "Layered Category Marker",
+        "Details Harbor",
+        "Whisper Bay",
+        "Owner Catalog",
+    ):
+        response = client.get("/materials", query_string={"q": term})
+        assert response.status_code == 200
+        assert b"Searchable Product" in response.data
+
+    percent_response = client.get("/materials", query_string={"q": "100%"})
+    assert percent_response.status_code == 200
+    assert b"Literal 100% Cement" in percent_response.data
+    assert b"Literal 100X Cement" not in percent_response.data
+
+    underscore_response = client.get(
+        "/materials",
+        query_string={"q": "Cement_Board"},
+    )
+    assert underscore_response.status_code == 200
+    assert b"Cement_Board" in underscore_response.data
+    assert b"CementXBoard" not in underscore_response.data
+
+    relevance_response = client.get("/materials", query_string={"q": "Cement"})
+    assert relevance_response.status_code == 200
+    exact_position = relevance_response.data.find(
+        f'data-marketplace-product="{exact_match_id}"'.encode()
+    )
+    prefix_position = relevance_response.data.find(
+        f'data-marketplace-product="{prefix_match_id}"'.encode()
+    )
+    contains_position = relevance_response.data.find(
+        f'data-marketplace-product="{contains_match_id}"'.encode()
+    )
+    assert 0 <= exact_position < prefix_position < contains_position
+
+
 def test_guest_price_comparison_prompts_registration(client):
     response = client.get(
         "/compare-prices?category=category%3Acement&q=Portland+Cement",
@@ -513,3 +602,307 @@ def test_customer_price_comparison_returns_to_filtered_marketplace(app, client):
     assert response.headers["Location"].startswith(
         "/customer/dashboard?category=category:cement&q=Portland+Cement"
     )
+
+
+def test_customer_pages_use_the_customer_portal_without_changing_guest_pages(
+    app,
+    client,
+):
+    guest_response = client.get("/materials")
+
+    assert guest_response.status_code == 200
+    assert b'class="bc-landing-body"' in guest_response.data
+    assert b'id="customerSidebar"' not in guest_response.data
+
+    with app.app_context():
+        customer = User(
+            first_name="Build",
+            last_name="Customer",
+            email="customer-portal-layout@example.com",
+            role=UserRole.CUSTOMER.value,
+            account_status=AccountStatus.APPROVED.value,
+        )
+        customer.set_password("Password123!")
+        db.session.add(customer)
+        db.session.commit()
+        customer_id = customer.id
+        owner = _create_owner(
+            "customer-materials-owner@example.com",
+            "Customer Materials Hardware",
+        )
+        owner_id = owner.id
+        category = Category(
+            owner_id=owner.id,
+            category_name="Cement",
+            image_url="uploads/categories/cement.png",
+        )
+        db.session.add(category)
+        db.session.flush()
+        _create_product(owner, "CUSTOMER-CEMENT-01", "Portland Cement", category)
+        _create_product(
+            owner,
+            "CUSTOMER-CEMENT-02",
+            "Rapid Set Cement",
+            category,
+            image_url="uploads/products/rapid-set-cement.jpg",
+            description="Fast-setting cement for repair work.",
+        )
+        db.session.commit()
+
+    with client.session_transaction() as session:
+        session["_user_id"] = str(customer_id)
+        session["_fresh"] = True
+
+    dashboard_response = client.get("/customer/dashboard")
+    filtered_dashboard_response = client.get(
+        "/customer/dashboard",
+        query_string={
+            "q": "Cement",
+            "category": "category:cement",
+            "store": owner_id,
+            "min_price": "100",
+            "max_price": "500",
+        },
+    )
+    materials_response = client.get("/materials")
+    filtered_materials_response = client.get(
+        "/materials",
+        query_string={
+            "q": "Cement",
+            "category": "category:cement",
+            "store": owner_id,
+            "min_price": "100",
+            "max_price": "500",
+        },
+    )
+    price_filtered_response = client.get("/materials?min_price=300")
+    reversed_price_range_response = client.get(
+        "/materials?min_price=300&max_price=200"
+    )
+    categories_response = client.get("/categories")
+
+    assert dashboard_response.status_code == 200
+    assert b'id="customerSidebar"' in dashboard_response.data
+    assert b"customer-material-discovery-page" in dashboard_response.data
+    assert b'class="customer-top-search"' in dashboard_response.data
+    assert b'id="customerSearchOverlay"' in dashboard_response.data
+    assert b'role="search"' in dashboard_response.data
+    search_form_start = dashboard_response.data.index(b'data-customer-search-form')
+    search_form_end = dashboard_response.data.index(b'</form>', search_form_start)
+    back_button = dashboard_response.data.index(b'data-customer-search-close')
+    assert search_form_start < back_button < search_form_end
+    assert (
+        b'class="customer-filter-jump" type="button" data-material-filter-jump'
+        in dashboard_response.data
+    )
+    assert b'id="customerMaterialFilterPanel"' in dashboard_response.data
+    assert b"Suggested products" in dashboard_response.data
+    assert b'id="customerDiscoverySearch"' in dashboard_response.data
+    assert b'data-suggestions-url="/customer/material-search-suggestions"' in dashboard_response.data
+    assert b'class="customer-search-suggestion"' not in dashboard_response.data
+    assert b"Material discovery" in dashboard_response.data
+    assert b"Browse Categories" in dashboard_response.data
+    assert b"Filters" in dashboard_response.data
+    assert b"Apply filters" in dashboard_response.data
+    assert b"Availability" in dashboard_response.data
+    assert b"Price range" in dashboard_response.data
+    assert b'data-price-slider="min"' in dashboard_response.data
+    assert b"Portland Cement" in dashboard_response.data
+    assert b'role="search"' in filtered_dashboard_response.data
+    assert f'name="category" value="category:cement"'.encode() in filtered_dashboard_response.data
+    assert f'name="store" value="{owner_id}"'.encode() in filtered_dashboard_response.data
+    assert b'name="min_price" value="100.00"' in filtered_dashboard_response.data
+    assert b'name="max_price" value="500.00"' in filtered_dashboard_response.data
+    assert b'data-material-name="Rapid Set Cement"' in dashboard_response.data
+    assert (
+        b'data-material-description="Fast-setting cement for repair work."'
+        in dashboard_response.data
+    )
+    assert b"data-material-detail-image" in dashboard_response.data
+    assert b"data-material-select" in dashboard_response.data
+    assert b'data-quantity-step="1"' in dashboard_response.data
+    assert b"Add to cart" in dashboard_response.data
+    assert b"Add to canvass" in dashboard_response.data
+    assert materials_response.status_code == 200
+    assert b'id="customerSidebar"' in materials_response.data
+    assert (
+        b'class="customer-filter-jump" type="button" data-material-filter-jump'
+        in materials_response.data
+    )
+    assert b'id="customerMaterialFilterPanel"' in materials_response.data
+    assert b"All Materials" in materials_response.data
+    assert b'id="customerMaterialSearch"' in materials_response.data
+    assert b"customer-material-workspace--listing" in materials_response.data
+    assert b"data-material-detail" in materials_response.data
+    assert b'data-material-name="Rapid Set Cement"' in materials_response.data
+    assert b'role="search"' in filtered_materials_response.data
+    assert f'name="category" value="category:cement"'.encode() in filtered_materials_response.data
+    assert f'name="store" value="{owner_id}"'.encode() in filtered_materials_response.data
+    assert b"Portland Cement" not in price_filtered_response.data
+    assert b"No materials match these filters" in price_filtered_response.data
+    assert b"Portland Cement" in reversed_price_range_response.data
+    assert categories_response.status_code == 200
+    assert b"All Categories" in categories_response.data
+    assert b"customer-category-grid" in categories_response.data
+
+
+def test_customer_search_suggestions_only_return_ranked_matches(app, client):
+    with app.app_context():
+        customer = User(
+            first_name="Search",
+            last_name="Customer",
+            email="customer-ranked-suggestions@example.com",
+            role=UserRole.CUSTOMER.value,
+            account_status=AccountStatus.APPROVED.value,
+        )
+        customer.set_password("Password123!")
+        db.session.add(customer)
+        db.session.flush()
+        customer_id = customer.id
+
+        owner = _create_owner(
+            "customer-ranked-suggestions-owner@example.com",
+            "Ranking Hardware",
+        )
+        cement_category = Category(
+            owner_id=owner.id,
+            category_name="Cement Supplies",
+        )
+        db.session.add(cement_category)
+        db.session.flush()
+
+        exact_match = _create_product(owner, "SUGGEST-EXACT", "Cement")
+        prefix_match = _create_product(
+            owner,
+            "SUGGEST-PREFIX",
+            "Cement Board",
+        )
+        name_match = _create_product(
+            owner,
+            "SUGGEST-NAME",
+            "Portland Cement",
+        )
+        brand_match = _create_product(
+            owner,
+            "SUGGEST-BRAND",
+            "Floor Material",
+            brand="CementPro",
+            retail_price=Decimal("350.00"),
+        )
+        category_match = _create_product(
+            owner,
+            "SUGGEST-CATEGORY",
+            "Storage Pail",
+            cement_category,
+            retail_price=Decimal("450.00"),
+        )
+        _create_product(owner, "SUGGEST-UNRELATED", "Roof Tile")
+        _create_product(
+            owner,
+            "SUGGEST-OUT-OF-STOCK",
+            "Cement Mix",
+            stock_quantity=0,
+        )
+        _create_product(
+            owner,
+            "SUGGEST-INACTIVE",
+            "Cement Draft",
+            product_status="inactive",
+        )
+        db.session.commit()
+        ranked_product_ids = [
+            exact_match.product_id,
+            prefix_match.product_id,
+            name_match.product_id,
+            brand_match.product_id,
+            category_match.product_id,
+        ]
+        price_filtered_ids = [
+            brand_match.product_id,
+            category_match.product_id,
+        ]
+        category_match_id = category_match.product_id
+
+    with client.session_transaction() as session:
+        session["_user_id"] = str(customer_id)
+        session["_fresh"] = True
+
+    short_query = client.get(
+        "/customer/material-search-suggestions?q=Ce"
+    )
+    suggestions_response = client.get(
+        "/customer/material-search-suggestions?q=Cement"
+    )
+
+    assert short_query.status_code == 200
+    assert short_query.json == {"suggestions": []}
+    assert suggestions_response.status_code == 200
+    assert suggestions_response.headers["Cache-Control"] == "private, no-store"
+    suggestions = suggestions_response.json["suggestions"]
+    assert [item["product_id"] for item in suggestions] == ranked_product_ids
+    assert all(item["image_url"] for item in suggestions)
+
+    price_filtered_response = client.get(
+        "/customer/material-search-suggestions",
+        query_string={"q": "Cement", "min_price": "300"},
+    )
+    category_filtered_response = client.get(
+        "/customer/material-search-suggestions",
+        query_string={
+            "q": "Cement",
+            "category": "category:cement supplies",
+        },
+    )
+    assert [
+        item["product_id"]
+        for item in price_filtered_response.json["suggestions"]
+    ] == price_filtered_ids
+    assert [
+        item["product_id"]
+        for item in category_filtered_response.json["suggestions"]
+    ] == [category_match_id]
+
+
+def test_customer_all_materials_paginates_24_products_per_page(app, client):
+    with app.app_context():
+        customer = User(
+            first_name="Page",
+            last_name="Customer",
+            email="customer-material-pagination@example.com",
+            role=UserRole.CUSTOMER.value,
+            account_status=AccountStatus.APPROVED.value,
+        )
+        customer.set_password("Password123!")
+        db.session.add(customer)
+        db.session.flush()
+        customer_id = customer.id
+        owner = _create_owner(
+            "customer-pagination-owner@example.com",
+            "Pagination Hardware",
+        )
+        for index in range(25):
+            _create_product(
+                owner,
+                f"CUSTOMER-PAGE-{index:02d}",
+                f"Pagination Material {index:02d}",
+            )
+        db.session.commit()
+
+    guest_response = client.get("/materials")
+    assert guest_response.status_code == 200
+    assert guest_response.data.count(b'data-marketplace-product="') == 10
+    assert b"Page 1 of 3" in guest_response.data
+
+    with client.session_transaction() as session:
+        session["_user_id"] = str(customer_id)
+        session["_fresh"] = True
+
+    first_page = client.get("/materials")
+    second_page = client.get("/materials?page=2")
+
+    assert first_page.status_code == 200
+    assert first_page.data.count(b'data-marketplace-product="') == 24
+    assert b"Page 1 of 2" in first_page.data
+    assert second_page.status_code == 200
+    assert second_page.data.count(b'data-marketplace-product="') == 1
+    assert b"Page 2 of 2" in second_page.data
