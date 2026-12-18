@@ -2308,8 +2308,8 @@ def _render_canvass_lists_page(
     )
 
 
-def _canvass_catalog_categories():
-    return db.session.execute(
+def _canvass_catalog_categories_statement():
+    category_rows = (
         db.select(Category.category_id, Category.category_name)
         .join(User, User.id == Category.owner_id)
         .join(
@@ -2326,8 +2326,19 @@ def _canvass_catalog_categories():
             Product.stock_quantity > 0,
         )
         .distinct()
-        .order_by(func.lower(Category.category_name), Category.category_id)
-    ).all()
+        .subquery()
+    )
+    return db.select(
+        category_rows.c.category_id,
+        category_rows.c.category_name,
+    ).order_by(
+        func.lower(category_rows.c.category_name),
+        category_rows.c.category_id,
+    )
+
+
+def _canvass_catalog_categories():
+    return db.session.execute(_canvass_catalog_categories_statement()).all()
 
 
 def _canvass_catalog_results(

@@ -5,6 +5,7 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 from openpyxl import Workbook
+from sqlalchemy.dialects import postgresql
 
 from app.extensions import db
 from app.models.catalog import MeasurementUnit
@@ -13,6 +14,7 @@ from app.models.product import Product
 from app.models.quotations import Quotation
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
+from app.routes.main import _canvass_catalog_categories_statement
 
 
 def _create_customer(email):
@@ -99,6 +101,16 @@ def _create_canvass(client, *, name="Home renovation"):
     )
     assert response.status_code == 302
     return int(parse_qs(urlsplit(response.headers["Location"]).query)["list_id"][0])
+
+
+def test_canvass_category_query_is_postgresql_compatible(app):
+    with app.app_context():
+        statement = _canvass_catalog_categories_statement()
+
+    sql = str(statement.compile(dialect=postgresql.dialect()))
+    assert "SELECT DISTINCT" in sql
+    assert "ORDER BY lower(" in sql
+    assert sql.index("ORDER BY") > sql.index("FROM (SELECT DISTINCT")
 
 
 def test_canvass_create_add_update_and_request_quotation(app, client):
