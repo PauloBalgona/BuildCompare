@@ -1264,7 +1264,7 @@ def customer_store_materials(store_owner_id):
             Product.product_status == "active",
             Product.stock_quantity > 0,
         )
-        .distinct()
+        .group_by(Category.category_id, Category.category_name)
         .order_by(func.lower(Category.category_name), Category.category_id)
     ).all()
     category_ids = {category_id for category_id, _ in categories}
