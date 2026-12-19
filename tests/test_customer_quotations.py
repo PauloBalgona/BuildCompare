@@ -6,6 +6,8 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from time import time
 
+from sqlalchemy.dialects import postgresql
+
 from app.extensions import db
 from app.models.catalog import StockMovement
 from app.models.comparison import CustomerComparisonItem, CustomerComparisonList
@@ -16,6 +18,16 @@ from app.models.payments import Payment
 from app.models.product import Product
 from app.models.quotations import Quotation, QuotationItem
 from app.models.user import AccountStatus, User, UserRole
+from app.routes.main import _customer_cart_statement
+
+
+def test_locked_customer_cart_query_only_locks_cart_row_in_postgresql():
+    statement = _customer_cart_statement(1, 2, for_update=True)
+
+    sql = str(statement.compile(dialect=postgresql.dialect()))
+
+    assert "LEFT OUTER JOIN users" in sql
+    assert sql.endswith("FOR UPDATE OF customer_carts")
 
 
 def _create_user(email, role, *, store_name=None):

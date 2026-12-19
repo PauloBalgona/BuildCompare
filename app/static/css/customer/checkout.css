@@ -444,16 +444,24 @@
 }
 
 .checkout-summary-action {
-  display: flex;
+  display: grid;
   width: 100%;
   min-height: 34px;
-  justify-content: space-between;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   margin-top: 13px;
   padding: 8px 11px;
+  text-align: center;
 }
 
 .checkout-summary-action span {
+  grid-column: 2;
   font-weight: 700;
+}
+
+.checkout-summary-action .bi {
+  grid-column: 3;
+  justify-self: end;
 }
 
 .checkout-continue-shopping,
