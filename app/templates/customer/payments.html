@@ -2,7 +2,7 @@
 
 {% block title %}Payments — BuildCompare{% endblock %}
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-10') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-11') }}">
 {% endblock %}
 
 {% block content %}
@@ -86,21 +86,23 @@
           {% endif %}
 
           <dl class="commerce-detail-total"><div><dt>Payment total</dt><dd>₱{{ "{:,.2f}".format(payment.amount) }}</dd></div></dl>
-          <div class="commerce-detail-actions">
-            {% if payment.order %}
-              <a class="commerce-primary-action" href="{{ url_for('main.customer_order_detail', order_id=payment.order.order_id) }}">
-                <span class="commerce-action-icon"><i class="bi bi-receipt" aria-hidden="true"></i></span>
-                <span>View order details</span>
-                <i class="bi bi-arrow-up-right commerce-action-arrow" aria-hidden="true"></i>
-              </a>
-            {% elif payment.customer_cart_id and payment.status == "awaiting_payment" %}
-              <a class="commerce-primary-action" href="{{ url_for('main.customer_cart_paymongo_checkout_page', cart_id=payment.customer_cart_id, payment_id=payment.payment_id) }}">
-                <span class="commerce-action-icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
-                <span>Resume secure checkout</span>
-                <i class="bi bi-arrow-up-right commerce-action-arrow" aria-hidden="true"></i>
-              </a>
-            {% endif %}
-          </div>
+          {% if payment.order or (payment.customer_cart_id and payment.status == "awaiting_payment") %}
+            <div class="commerce-detail-actions">
+              {% if payment.order %}
+                <a class="commerce-primary-action" href="{{ url_for('main.customer_order_detail', order_id=payment.order.order_id) }}">
+                  <span class="commerce-action-icon"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+                  <span>View order details</span>
+                  <i class="bi bi-arrow-up-right commerce-action-arrow" aria-hidden="true"></i>
+                </a>
+              {% else %}
+                <a class="commerce-primary-action" href="{{ url_for('main.customer_cart_paymongo_checkout_page', cart_id=payment.customer_cart_id, payment_id=payment.payment_id) }}">
+                  <span class="commerce-action-icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+                  <span>Resume secure checkout</span>
+                  <i class="bi bi-arrow-up-right commerce-action-arrow" aria-hidden="true"></i>
+                </a>
+              {% endif %}
+            </div>
+          {% endif %}
         </article>
       {% endif %}
     </div>

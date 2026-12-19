@@ -4,7 +4,7 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-6') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-5') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-6') }}">
 {% endblock %}
 
 {% block content %}
@@ -210,8 +210,9 @@
           <div class="checkout-total"><dt>Estimated total</dt><dd data-checkout-estimated-total data-delivery-total="{{ delivery_estimate.total }}" data-pickup-total="{{ pickup_estimate.total }}">₱{{ "{:,.2f}".format(summary.total) }}</dd></div>
         </dl>
         <p class="checkout-summary-note">Your delivery fee is estimated and confirmed by the store before dispatch.</p>
-        <button class="quotation-primary-button checkout-summary-action" type="submit">
-          Continue to payment <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        <button class="quotation-primary-button checkout-summary-action checkout-summary-action-delivery" type="submit">
+          <span>Continue to payment</span>
+          <i class="bi bi-arrow-right" aria-hidden="true"></i>
         </button>
         <a class="checkout-cancel-link" href="{{ url_for('main.customer_cart') }}">Cancel checkout</a>
       {% else %}
@@ -237,7 +238,7 @@
           <div class="checkout-total"><dt>Amount due {{ "on delivery" if cart.fulfillment_method == "delivery" else "at pickup" }}</dt><dd>₱{{ "{:,.2f}".format(summary.total) }}</dd></div>
         </dl>
         <p class="checkout-summary-note">The store confirms final availability and delivery details after you place the order.</p>
-        <button class="quotation-primary-button checkout-summary-action" type="submit">
+        <button class="quotation-primary-button checkout-summary-action checkout-summary-action-payment" type="submit">
           <span data-checkout-submit-label>{{ "Continue to secure payment" if form_values.payment_method == "paymongo" else "Place order" }}</span>
           <span>₱{{ "{:,.2f}".format(summary.total) }}</span>
         </button>
