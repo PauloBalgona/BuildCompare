@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/delivery/deliverybase.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/common/image_loading.css', v='bc-image-loader-1') }}" />
+  <script src="{{ url_for('static', filename='js/common/image_loading.js', v='bc-image-loader-1') }}" defer></script>
   <script src="https://unpkg.com/lucide@latest" defer></script>
   {% block extra_head %}{% endblock %}
 </head>

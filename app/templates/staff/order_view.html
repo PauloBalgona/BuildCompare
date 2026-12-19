@@ -71,6 +71,38 @@
           </form>
         {% endif %}
 
+        {% if order.fulfillment_method == "delivery" and order.order_status != "cancelled" %}
+          <div class="owner-order-delivery-routing">
+            <div>
+              <strong>Delivery coordination</strong>
+              {% if delivery %}
+                <span>
+                  {% if not delivery.driver_id %}
+                    Assign a driver in Delivery coordination. The assigned driver will confirm receipt, then start the route after the order is prepared.
+                  {% elif not delivery.accepted_at %}
+                    Waiting for {{ delivery.driver.driver_name if delivery.driver else "the assigned driver" }} to confirm receipt.
+                  {% elif order.order_status == "preparing" %}
+                    Driver received the order. The driver can start the route now that preparation is complete.
+                  {% elif order.order_status == "out_for_delivery" %}
+                    The driver is on the way. Delivery completion is recorded from the driver or delivery workspace.
+                  {% else %}
+                    Driver assigned. Continue preparing the order, then the driver can start the route.
+                  {% endif %}
+                </span>
+              {% else %}
+                <span>No delivery job is linked yet. Schedule it and assign a driver before dispatch.</span>
+              {% endif %}
+            </div>
+            {% if can_manage_delivery %}
+              {% if delivery %}
+                <a class="owner-order-secondary-button" href="{{ url_for('owner.delivery_view', delivery_id=delivery.delivery_id) }}">Open delivery</a>
+              {% else %}
+                <a class="owner-order-secondary-button" href="{{ url_for('owner.delivery_create', order_id=order.order_id) }}">Schedule delivery</a>
+              {% endif %}
+            {% endif %}
+          </div>
+        {% endif %}
+
         {% if next_action or can_cancel %}
           <div class="owner-order-view-actions">
             {% if next_action %}
@@ -174,7 +206,7 @@
         <dl class="owner-order-info-list">
           <div><dt>Order total</dt><dd>₱{{ "{:,.2f}".format(order.amount) }}</dd></div>
           <div><dt>Payment status</dt><dd><span class="owner-order-payment-status is-{{ order.payment_status }}">{{ payment_label }}</span></dd></div>
-          <div><dt>Payment method</dt><dd>{{ order.payment_method|replace("_", " ")|upper }}</dd></div>
+          <div><dt>Payment method</dt><dd>{{ "PayMongo Checkout" if order.payment_method == "paymongo" else order.payment_method|replace("_", " ")|upper }}</dd></div>
         </dl>
       </section>
     </aside>

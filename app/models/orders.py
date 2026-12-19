@@ -24,7 +24,7 @@ class Order(db.Model):
             name="ck_order_receipt_email_status",
         ),
         db.CheckConstraint(
-            "payment_method IN ('cod', 'cash', 'gcash', 'maya', 'card', 'bank_transfer')",
+            "payment_method IN ('cod', 'cash', 'gcash', 'maya', 'card', 'bank_transfer', 'paymongo')",
             name="ck_order_payment_method",
         ),
         db.CheckConstraint(
@@ -63,6 +63,7 @@ class Order(db.Model):
         index=True,
     )
     customer_name = db.Column(db.String(150), nullable=False)
+    customer_contact_number = db.Column(db.String(50), nullable=True)
     customer_email = db.Column(db.String(255), nullable=True)
     order_source = db.Column(
         db.String(16),

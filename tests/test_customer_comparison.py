@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -43,7 +43,15 @@ def _csrf_token(response):
     return match.group(1).decode()
 
 
-def _create_store_product(email, store_name, unit_id, price, stock, brand=None):
+def _create_store_product(
+    email,
+    store_name,
+    unit_id,
+    price,
+    stock,
+    brand=None,
+    product_name="Portland Cement",
+):
     owner = User(
         first_name=store_name,
         last_name="Owner",
@@ -70,7 +78,7 @@ def _create_store_product(email, store_name, unit_id, price, stock, brand=None):
     product = Product(
         owner_id=owner.id,
         sku=f"SKU-{store_name[:8]}",
-        product_name="Portland Cement",
+        product_name=product_name,
         brand=brand,
         specification="Type 1, 40 kg",
         retail_price=Decimal(price),
@@ -207,15 +215,16 @@ def test_customer_can_create_compare_and_request_store_quotation(app, client):
     assert b"Request quotation" in compare_response.data
     assert b"Lowest total" in compare_response.data
     assert b"class=\"is-lowest-store\"" in compare_response.data
+    assert b"Lowest material subtotal: Lowest Hardware" in compare_response.data
     assert (
-        "Lowest material subtotal: Lowest Hardware — ₱180.00".encode()
+        'class="comparison-lowest-total-amount">₱180.00</span>'.encode()
         in compare_response.data
     )
     assert b"New comparison" not in compare_response.data
     assert b'data-open-quote' in compare_response.data
     assert b'data-quote-dialog' in compare_response.data
     invalid_quote_response = client.post(
-        f"/compare-prices/lists/{list_id}/request-quotation",
+        f"/customer/quotations/request/{list_id}",
         data={
             "csrf_token": _csrf_token(compare_response),
             "store_id": str(lowest_owner_id),
@@ -224,7 +233,7 @@ def test_customer_can_create_compare_and_request_store_quotation(app, client):
     )
     assert invalid_quote_response.status_code == 400
     quote_response = client.post(
-        f"/compare-prices/lists/{list_id}/request-quotation",
+        f"/customer/quotations/request/{list_id}",
         data={
             "csrf_token": _csrf_token(compare_response),
             "store_id": str(lowest_owner_id),
@@ -232,11 +241,13 @@ def test_customer_can_create_compare_and_request_store_quotation(app, client):
         },
     )
     assert quote_response.status_code == 302
+    assert "/customer/quotations?quotation_id=" in quote_response.headers["Location"]
 
     with app.app_context():
         quotation = db.session.scalar(
             db.select(Quotation).where(Quotation.customer_id == customer_id)
         )
+        comparison_list = db.session.get(CustomerComparisonList, list_id)
         assert quotation is not None
         assert quotation.status == "to_review"
         assert quotation.project_name == "Home renovation"
@@ -245,6 +256,237 @@ def test_customer_can_create_compare_and_request_store_quotation(app, client):
         assert len(quotation.items) == 1
         assert quotation.items[0].quantity == 2
         assert quotation.items[0].unit_price == Decimal("90.00")
+        assert quotation.items[0].product_name == "Portland Cement"
+        assert comparison_list is not None
+        assert comparison_list.items == []
+
+    compare_prices_after_request = client.get("/compare-prices")
+    assert compare_prices_after_request.status_code == 200
+    assert b"Home renovation" not in compare_prices_after_request.data
+    empty_list_response = client.get(f"/compare-prices?list_id={list_id}")
+    assert empty_list_response.status_code == 302
+    assert empty_list_response.headers["Location"].endswith("/compare-prices")
+
+    duplicate_quote_response = client.post(
+        f"/customer/quotations/request/{list_id}",
+        data={
+            "csrf_token": _csrf_token(compare_response),
+            "store_id": str(lowest_owner_id),
+            "fulfillment_method": "pickup",
+        },
+    )
+    assert duplicate_quote_response.status_code == 302
+    with app.app_context():
+        quotations = db.session.scalars(
+            db.select(Quotation).where(Quotation.customer_id == customer_id)
+        ).all()
+        assert len(quotations) == 1
+
+    with app.app_context():
+        _, next_product_id = _create_store_product(
+            "compare-next-material@example.com",
+            "Next Material Hardware",
+            unit_id,
+            "35.00",
+            20,
+            product_name="River Sand",
+        )
+        next_comparison_list = CustomerComparisonList(
+            customer_id=customer_id,
+            project_name="Next project",
+        )
+        db.session.add(next_comparison_list)
+        db.session.commit()
+        next_list_id = next_comparison_list.list_id
+
+    next_materials_response = client.get(
+        f"/materials?comparison_list_id={next_list_id}"
+    )
+    add_next_material_response = client.post(
+        f"/compare-prices/lists/{next_list_id}/items",
+        data={
+            "csrf_token": _csrf_token(next_materials_response),
+            "product_id": str(next_product_id),
+        },
+    )
+    assert add_next_material_response.status_code == 302
+    next_compare_response = client.get(
+        f"/compare-prices?list_id={next_list_id}"
+    )
+    assert b"River Sand" in next_compare_response.data
+    assert b"Portland Cement" not in next_compare_response.data
+
+
+def test_quotation_catalog_add_returns_customer_to_request_ui(app, client):
+    with app.app_context():
+        customer = _create_user(
+            "Build",
+            "Customer",
+            "quotation-catalog-customer@example.com",
+            UserRole.CUSTOMER.value,
+        )
+        customer_id = customer.id
+        unit = MeasurementUnit(
+            unit_name="Bags",
+            abbreviation="bag",
+            measurement_type="Count",
+        )
+        db.session.add(unit)
+        db.session.commit()
+        unit_id = unit.unit_id
+        _, product_id = _create_store_product(
+            "quotation-catalog-store@example.com",
+            "Quotation Catalog Hardware",
+            unit_id,
+            "100.00",
+            20,
+        )
+        comparison_list = CustomerComparisonList(
+            customer_id=customer_id,
+            project_name="Bathroom renovation",
+        )
+        db.session.add(comparison_list)
+        db.session.commit()
+        list_id = comparison_list.list_id
+
+    _login(client, customer_id)
+    materials_page = client.get(
+        f"/materials?comparison_list_id={list_id}&flow=quotation"
+    )
+    assert materials_page.status_code == 200
+    assert b"Add materials" in materials_page.data
+    assert b"Add to request" in materials_page.data
+    assert b'name="return_to" value="quotation"' in materials_page.data
+
+    add_response = client.post(
+        f"/compare-prices/lists/{list_id}/items",
+        data={
+            "csrf_token": _csrf_token(materials_page),
+            "product_id": str(product_id),
+            "return_to": "quotation",
+        },
+    )
+    assert add_response.status_code == 302
+    assert add_response.headers["Location"].endswith(
+        f"/customer/quotations/request/{list_id}"
+    )
+
+    request_page = client.get(add_response.headers["Location"])
+    assert request_page.status_code == 200
+    assert b"Request Quotation" in request_page.data
+    assert b"Portland Cement" in request_page.data
+
+
+def test_quotations_request_flow_sends_to_selected_stores_with_notes(
+    app,
+    client,
+    monkeypatch,
+):
+    with app.app_context():
+        customer = _create_user(
+            "Build",
+            "Customer",
+            "quotation-flow-customer@example.com",
+            UserRole.CUSTOMER.value,
+        )
+        customer_id = customer.id
+        unit = MeasurementUnit(
+            unit_name="Bags",
+            abbreviation="bag",
+            measurement_type="Count",
+        )
+        db.session.add(unit)
+        db.session.commit()
+        first_owner_id, _ = _create_store_product(
+            "quotation-flow-first@example.com",
+            "First Request Store",
+            unit.unit_id,
+            "100.00",
+            20,
+            brand="Eagle",
+        )
+        second_owner_id, _ = _create_store_product(
+            "quotation-flow-second@example.com",
+            "Second Request Store",
+            unit.unit_id,
+            "110.00",
+            20,
+            brand="Eagle",
+        )
+        for owner_id in (first_owner_id, second_owner_id):
+            store_details = db.session.scalar(
+                db.select(StoreDetails).where(StoreDetails.owner_id == owner_id)
+            )
+            store_details.operating_days = "Monday-Saturday"
+            store_details.opening_time = time(7, 0)
+            store_details.closing_time = time(18, 0)
+        comparison_list = CustomerComparisonList(
+            customer_id=customer_id,
+            project_name="Quotation flow project",
+        )
+        comparison_list.items.append(
+            CustomerComparisonItem(
+                product_name="Portland Cement",
+                brand="Eagle",
+                specification="Type 1, 40 kg",
+                unit="bag",
+                quantity=2,
+            )
+        )
+        db.session.add(comparison_list)
+        db.session.commit()
+        list_id = comparison_list.list_id
+
+    sent_emails = []
+
+    def capture_email(recipient, subject, text_body, html_body):
+        sent_emails.append((recipient, text_body, html_body))
+        return True
+
+    monkeypatch.setattr("app.routes.main.send_platform_email", capture_email)
+    _login(client, customer_id)
+    start_response = client.get("/customer/quotations/request")
+    assert start_response.status_code == 302
+    request_response = client.get(start_response.headers["Location"])
+    assert request_response.status_code == 200
+    assert b"Quotation flow project" in request_response.data
+    assert b"Select stores to request quotation" in request_response.data
+    assert b"2 selected" in request_response.data
+    assert b"Open now" in request_response.data
+    assert b"Monday-Saturday" in request_response.data
+    assert b"What happens next?" in request_response.data
+
+    send_response = client.post(
+        f"/customer/quotations/request/{list_id}",
+        data={
+            "csrf_token": _csrf_token(request_response),
+            "store_ids": [str(first_owner_id), str(second_owner_id)],
+            "contact_method": "email",
+            "fulfillment_method": "pickup",
+            "customer_message": "Please include your best available price.",
+            "confirm_details": "on",
+        },
+    )
+    assert send_response.status_code == 302
+    assert len(sent_emails) == 2
+    assert {email[0] for email in sent_emails} == {
+        "quotation-flow-first@example.com",
+        "quotation-flow-second@example.com",
+    }
+    assert all("best available price" in email[1] for email in sent_emails)
+
+    customer_response = client.get(send_response.headers["Location"])
+    assert b"Your request notes" in customer_response.data
+    with app.app_context():
+        quotations = db.session.scalars(
+            db.select(Quotation).where(Quotation.customer_id == customer_id)
+        ).all()
+        assert len(quotations) == 2
+        assert all(
+            quotation.customer_message == "Please include your best available price."
+            for quotation in quotations
+        )
+        assert all(quotation.items[0].quantity == 2 for quotation in quotations)
 
 
 def test_compare_prices_paginates_stores_with_lowest_complete_offers_first(

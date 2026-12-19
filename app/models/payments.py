@@ -7,6 +7,18 @@ class Payment(db.Model):
     __tablename__ = "payments"
     __table_args__ = (
         db.CheckConstraint("amount >= 0", name="ck_payment_amount_nonnegative"),
+        db.UniqueConstraint(
+            "checkout_session_id",
+            name="uq_payments_checkout_session_id",
+        ),
+        db.UniqueConstraint(
+            "payment_intent_id",
+            name="uq_payments_payment_intent_id",
+        ),
+        db.UniqueConstraint(
+            "provider_payment_id",
+            name="uq_payments_provider_payment_id",
+        ),
         db.CheckConstraint(
             "status IN ('awaiting_payment', 'paid', 'partial', 'failed')",
             name="ck_payment_status",
@@ -27,6 +39,12 @@ class Payment(db.Model):
         nullable=True,
         index=True,
     )
+    customer_cart_id = db.Column(
+        db.Integer,
+        db.ForeignKey("customer_carts.cart_id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     customer_id = db.Column(
         db.Integer,
         db.ForeignKey("users.id", ondelete="SET NULL"),
@@ -35,6 +53,20 @@ class Payment(db.Model):
     )
     customer_name = db.Column(db.String(150), nullable=False)
     collection_method = db.Column(db.String(30), nullable=False)
+    checkout_session_id = db.Column(
+        db.String(100),
+        nullable=True,
+    )
+    checkout_url = db.Column(db.Text, nullable=True)
+    payment_intent_id = db.Column(db.String(100), nullable=True)
+    provider_client_key = db.Column(db.String(255), nullable=True)
+    paymongo_method_type = db.Column(db.String(40), nullable=True)
+    checkout_snapshot = db.Column(db.JSON, nullable=True)
+    provider_payment_id = db.Column(
+        db.String(100),
+        nullable=True,
+    )
+    provider_livemode = db.Column(db.Boolean, nullable=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
     status = db.Column(
         db.String(24),
@@ -58,5 +90,6 @@ class Payment(db.Model):
 
     owner = db.relationship("User", foreign_keys=[owner_id])
     customer = db.relationship("User", foreign_keys=[customer_id])
+    customer_cart = db.relationship("CustomerCart")
     recorded_by = db.relationship("User", foreign_keys=[recorded_by_id])
     order = db.relationship("Order")

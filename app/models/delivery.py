@@ -72,6 +72,7 @@ class Delivery(db.Model):
     customer_name = db.Column(db.String(150), nullable=False)
     contact_number = db.Column(db.String(50), nullable=True)
     delivery_address = db.Column(db.Text, nullable=False)
+    delivery_instructions = db.Column(db.String(500), nullable=True)
     delivery_latitude = db.Column(db.Float, nullable=True)
     delivery_longitude = db.Column(db.Float, nullable=True)
     delivery_date = db.Column(db.Date, nullable=False, index=True)

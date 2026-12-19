@@ -1,0 +1,95 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Order {{ order.order_id }} — BuildCompare{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-9') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-commerce-page">
+  <nav class="quotation-breadcrumb" aria-label="Breadcrumb"><a href="{{ url_for('main.customer_orders') }}">My orders</a><i class="bi bi-chevron-right" aria-hidden="true"></i><span>{{ order.order_id }}</span></nav>
+  <header class="commerce-heading commerce-order-heading">
+    <div class="commerce-order-heading-copy">
+      <p class="quotation-eyebrow">ORDER DETAILS</p>
+      <div class="commerce-order-title-row">
+        <h1>{{ order.order_id }}</h1>
+        <span class="commerce-status commerce-status-{{ order.order_status }}">{{ order.order_status.replace("_", " ")|title }}</span>
+      </div>
+      <p class="commerce-order-placed"><i class="bi bi-calendar3" aria-hidden="true"></i>Placed {{ order.created_at.strftime("%b %d, %Y at %I:%M %p") }}</p>
+    </div>
+    <a class="commerce-order-back-link" href="{{ url_for('main.customer_orders') }}" aria-label="Back to my orders">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      <span class="commerce-order-back-label">Back to my orders</span>
+      <span class="commerce-order-back-label-mobile">Back</span>
+    </a>
+  </header>
+
+  <div class="commerce-detail-grid">
+    <section class="commerce-panel">
+      <h2><i class="bi bi-receipt" aria-hidden="true"></i>Items from {{ order.owner.store_name or "hardware store" }}</h2>
+      <div class="commerce-table-wrap">
+        <table class="commerce-table">
+          <thead>
+            <tr><th scope="col">Material</th><th scope="col">Quantity</th><th scope="col">Unit price</th><th scope="col">Total</th></tr>
+          </thead>
+          <tbody>
+            {% for item in order.items %}
+              <tr>
+                <th scope="row">{{ item.product_name }}{% if item.specification %}<small>{{ item.specification }}</small>{% endif %}</th>
+                <td data-label="Quantity">{{ item.quantity }} {{ item.unit }}</td>
+                <td data-label="Unit price">₱{{ "{:,.2f}".format(item.unit_price) }}</td>
+                <td data-label="Total">₱{{ "{:,.2f}".format(item.line_total) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <dl class="commerce-total"><div><dt>Order total</dt><dd>₱{{ "{:,.2f}".format(order.amount) }}</dd></div></dl>
+    </section>
+
+    <aside class="commerce-panel commerce-detail-aside">
+      <h2><i class="bi bi-truck" aria-hidden="true"></i>Fulfillment &amp; payment</h2>
+      <dl>
+        <div><dt>Method</dt><dd>{{ "Delivery" if order.fulfillment_method == "delivery" else "Store pickup" }}</dd></div>
+        <div><dt>Payment</dt><dd>{% if order.payment_method == "paymongo" %}PayMongo online payment{% elif order.payment_method == "cod" %}Cash on delivery{% else %}Pay at store{% endif %}</dd></div>
+        <div><dt>Payment status</dt><dd><span class="commerce-status commerce-status-{{ order.payment_status }}">{{ order.payment_status.replace("_", " ")|title }}</span></dd></div>
+      </dl>
+      {% if delivery %}
+        <div class="commerce-address">
+          <div class="commerce-address-heading"><span class="commerce-address-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span><strong>Delivery to {{ delivery.customer_name }}</strong></div>
+          <span><i class="bi bi-geo" aria-hidden="true"></i>{{ delivery.delivery_address }}</span>
+          {% if delivery.contact_number %}<span><i class="bi bi-telephone" aria-hidden="true"></i>{{ delivery.contact_number }}</span>{% endif %}
+          <span><i class="bi bi-calendar3" aria-hidden="true"></i>{{ delivery.delivery_date.strftime("%b %d, %Y") }} · {{ delivery.time_slot }}</span>
+          {% if delivery.delivery_instructions %}<span><i class="bi bi-chat-left-text" aria-hidden="true"></i>Instructions: {{ delivery.delivery_instructions }}</span>{% endif %}
+        </div>
+      {% elif order.fulfillment_method == "pickup" %}
+        <div class="commerce-address">
+          <div class="commerce-address-heading"><span class="commerce-address-icon"><i class="bi bi-shop" aria-hidden="true"></i></span><strong>Pick up from the store</strong></div>
+          <span><i class="bi bi-geo" aria-hidden="true"></i>{{ order.owner.store_location or "Contact the store to confirm its pickup address." }}</span>
+          {% if order.customer_contact_number %}<span><i class="bi bi-telephone" aria-hidden="true"></i>Contact: {{ order.customer_contact_number }}</span>{% endif %}
+        </div>
+      {% endif %}
+      {% if order.payment_method == "paymongo" and payment and payment.status == "awaiting_payment" and order.order_status != "cancelled" %}
+        <form method="post" action="{{ url_for('main.customer_order_paymongo_checkout', order_id=order.order_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="commerce-secure-payment-button" type="submit">
+            <span class="commerce-action-icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+            <span>Continue to secure payment</span>
+            <i class="bi bi-arrow-up-right commerce-action-arrow" aria-hidden="true"></i>
+          </button>
+        </form>
+      {% endif %}
+      <p class="commerce-help">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span>
+        {% if order.payment_method == "paymongo" %}
+          PayMongo payment status is updated only after the server verifies its signed payment notification.
+        {% else %}
+          The store will update your order status as it is processed. Payment is collected by the store using the selected offline method.
+        {% endif %}
+        </span>
+      </p>
+    </aside>
+  </div>
+</main>
+{% endblock %}

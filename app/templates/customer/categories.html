@@ -3,30 +3,35 @@
 {% block title %}All Categories — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-28') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-29') }}">
 {% endblock %}
 
 {% block content %}
   <div class="customer-materials-breadcrumb">
-    <a href="{{ url_for('main.customer_dashboard') }}">Materials</a>
+    <a href="{{ url_for('main.customer_quotations') if quotation_workflow else url_for('main.customer_dashboard') }}">
+      {{ "Quotations" if quotation_workflow else "Materials" }}
+    </a>
     <i class="bi bi-chevron-right" aria-hidden="true"></i>
     <span>All categories</span>
   </div>
 
   <header class="customer-materials-heading">
     <div>
-      <p class="customer-materials-eyebrow">MATERIALS</p>
-      <h1>All Categories</h1>
-      <p>Browse material categories to find products from verified local hardware stores.</p>
+      <p class="customer-materials-eyebrow">{{ "QUOTATION REQUEST / BROWSE CATEGORIES" if quotation_workflow else "MATERIALS" }}</p>
+      <h1>{{ "Choose a category" if quotation_workflow else "All Categories" }}</h1>
+      <p>{{ "Choose a category to find materials for " ~ comparison_list.project_name ~ "." if quotation_workflow else "Browse material categories to find products from verified local hardware stores." }}</p>
     </div>
-    <a class="customer-materials-back" href="{{ url_for('main.compare_prices_edit', list_id=comparison_list.list_id) if comparison_list else url_for('main.customer_dashboard') }}">
-      <i class="bi bi-arrow-left" aria-hidden="true"></i>{{ "Back to material list" if comparison_list else "Back to Materials" }}
+    <a class="customer-materials-back" href="{{ url_for('main.customer_quotation_request_page', list_id=comparison_list.list_id) if quotation_workflow else url_for('main.compare_prices_edit', list_id=comparison_list.list_id) if comparison_list else url_for('main.customer_dashboard') }}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>{{ "Back to request" if quotation_workflow else "Back to material list" if comparison_list else "Back to Materials" }}
     </a>
   </header>
 
   <form class="customer-category-search" method="get" action="{{ url_for('main.all_categories') }}" role="search">
     {% if comparison_list %}
       <input type="hidden" name="comparison_list_id" value="{{ comparison_list.list_id }}">
+    {% endif %}
+    {% if quotation_workflow %}
+      <input type="hidden" name="flow" value="quotation">
     {% endif %}
     <label class="visually-hidden" for="customerCategorySearch">Search categories</label>
     <i class="bi bi-search" aria-hidden="true"></i>
@@ -48,14 +53,14 @@
         <p>{{ collection_categories|length }} categories available</p>
       </div>
       {% if search_term or selected_store_id %}
-        <a class="customer-filter-clear" href="{{ url_for('main.all_categories', comparison_list_id=comparison_list.list_id if comparison_list else none) }}">Clear filters</a>
+        <a class="customer-filter-clear" href="{{ url_for('main.all_categories', comparison_list_id=comparison_list.list_id if comparison_list else none, flow='quotation' if quotation_workflow else none) }}">Clear filters</a>
       {% endif %}
     </div>
 
     {% if collection_categories %}
       <div class="customer-category-grid">
         {% for category in collection_categories %}
-          <a class="customer-category-card" href="{{ url_for('main.all_materials', category=category.id, comparison_list_id=comparison_list.list_id if comparison_list else none) }}">
+          <a class="customer-category-card" href="{{ url_for('main.all_materials', category=category.id, comparison_list_id=comparison_list.list_id if comparison_list else none, flow='quotation' if quotation_workflow else none) }}">
             <div class="customer-category-image">
               {% if category.image_url %}
                 <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ category.name }}" loading="lazy" decoding="async">

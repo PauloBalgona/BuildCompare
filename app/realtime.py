@@ -6,6 +6,7 @@ from sqlalchemy import event, inspect
 from app.extensions import db, socketio
 from app.models.catalog import PriceHistory
 from app.models.category import Category
+from app.models.customer_cart import CustomerCart
 from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
@@ -17,6 +18,8 @@ CUSTOMER_NAMESPACE = "/customer"
 
 
 def _owner_id_for_change(instance):
+    if isinstance(instance, CustomerCart):
+        return None
     owner_id = getattr(instance, "owner_id", None)
     if owner_id is None and getattr(instance, "role", None) == UserRole.OWNER.value:
         owner_id = getattr(instance, "id", None)

@@ -277,6 +277,36 @@
   font-size: 9px;
 }
 
+.owner-order-delivery-routing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  border: 1px solid #dfe7fb;
+  border-radius: 6px;
+  background: #f7f9ff;
+  padding: 11px;
+}
+
+.owner-order-delivery-routing > div {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 4px;
+}
+
+.owner-order-delivery-routing strong {
+  color: #34425e;
+  font-size: 10px;
+}
+
+.owner-order-delivery-routing span {
+  color: #68758c;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
 .owner-order-items-scroll {
   overflow-x: auto;
   margin-top: 12px;

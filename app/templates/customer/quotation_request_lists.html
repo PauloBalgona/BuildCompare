@@ -1,0 +1,87 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}New quotation request — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotation_request.css', v='customer-quotation-request-3') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-quotation-request-page">
+  <nav class="quotation-request-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.customer_quotations') }}">Quotations</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span aria-current="page">New request</span>
+  </nav>
+  <header class="quotation-request-heading">
+    <p class="quotation-request-eyebrow">NEW QUOTATION</p>
+    {% if comparison_lists %}
+      <h1>Choose a material list</h1>
+      <p>Select the project you want to send to hardware stores. You can review and edit it before sending.</p>
+    {% else %}
+      <h1>Start a quotation request</h1>
+      <p>Create a project first. Then add materials and choose which stores to contact.</p>
+    {% endif %}
+  </header>
+  {% if comparison_lists %}
+    <section class="quotation-list-picker" aria-label="Your material lists">
+      {% for comparison_list in comparison_lists %}
+        <a class="quotation-list-picker-card" href="{{ url_for('main.customer_quotation_request_page', list_id=comparison_list.list_id) }}">
+          <span class="quotation-list-picker-icon"><i class="bi bi-clipboard2-check" aria-hidden="true"></i></span>
+          <span class="quotation-list-picker-copy">
+            <strong>{{ comparison_list.project_name }}</strong>
+            <small>{{ comparison_list.items|length }} {{ "material" if comparison_list.items|length == 1 else "materials" }} · Updated {{ comparison_list.updated_at.strftime("%d %b %Y") }}</small>
+          </span>
+          <i class="bi bi-chevron-right" aria-hidden="true"></i>
+        </a>
+      {% endfor %}
+    </section>
+    <a class="quotation-request-back" href="{{ url_for('main.customer_quotations') }}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>Back to quotations
+    </a>
+  {% else %}
+    <div class="quotation-project-setup">
+      <form class="quotation-project-setup-form" method="post" action="{{ url_for('main.customer_quotation_request_start') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <span class="quotation-project-setup-icon" aria-hidden="true"><i class="bi bi-clipboard2-plus"></i></span>
+        <div>
+          <h2>Create a material list</h2>
+          <p>Give your project a name so you can keep its materials and store quotations together.</p>
+        </div>
+        <label for="quotationProjectName">Project name</label>
+        <input
+          id="quotationProjectName"
+          name="project_name"
+          type="text"
+          value="{{ project_name }}"
+          maxlength="150"
+          placeholder="e.g. Home renovation"
+          autocomplete="off"
+          required
+          autofocus
+          aria-invalid="{{ 'true' if project_name_error else 'false' }}"
+          {% if project_name_error %}aria-describedby="quotationProjectError"{% endif %}
+        >
+        {% if project_name_error %}
+          <p class="quotation-project-setup-error" id="quotationProjectError" role="alert">{{ project_name_error }}</p>
+        {% else %}
+          <small>This name is for your reference and helps organize your requests.</small>
+        {% endif %}
+        <div class="quotation-project-setup-actions">
+          <a class="quotation-request-back" href="{{ url_for('main.customer_quotations') }}">Cancel</a>
+          <button type="submit"><i class="bi bi-arrow-right" aria-hidden="true"></i>Continue to materials</button>
+        </div>
+      </form>
+
+      <aside class="quotation-project-setup-next" aria-labelledby="quotationSetupNextTitle">
+        <h2 id="quotationSetupNextTitle"><i class="bi bi-signpost-split" aria-hidden="true"></i>Your next steps</h2>
+        <ol>
+          <li class="is-current"><span>1</span><div><strong>Name your project</strong><small>Give this material request a name.</small></div></li>
+          <li><span>2</span><div><strong>Add materials</strong><small>Choose products and quantities for your project.</small></div></li>
+          <li><span>3</span><div><strong>Select stores</strong><small>Send your list to participating hardware stores.</small></div></li>
+        </ol>
+      </aside>
+    </div>
+  {% endif %}
+</main>
+{% endblock %}

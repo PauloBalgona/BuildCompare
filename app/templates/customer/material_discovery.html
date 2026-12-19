@@ -4,13 +4,8 @@
 {% block title %}Material Discovery — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  {% if mapbox_public_token %}
-    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css">
-  {% else %}
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/dashboard.css', v='customer-dashboard-2') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-28') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-29') }}">
 {% endblock %}
 
 {% block content %}
@@ -173,65 +168,8 @@
       {% endif %}
   </div>
 
-  {% if customer_deliveries %}
-    <section id="customer-deliveries" class="customer-deliveries" aria-labelledby="customerDeliveryTitle">
-      <div class="customer-section-heading">
-        <div>
-          <p class="customer-eyebrow">LIVE ORDER TRACKING</p>
-          <h2 id="customerDeliveryTitle">Your deliveries</h2>
-          <p>Follow your order from store preparation to final handoff.</p>
-        </div>
-        <span class="customer-live-badge"><i></i>Live status</span>
-      </div>
-      <div class="customer-delivery-grid">
-        {% for delivery in customer_deliveries %}
-          <article class="customer-delivery-card" data-customer-delivery-id="{{ delivery.delivery_id }}">
-            <header>
-              <div><strong>{{ delivery.order_id }}</strong><span>{{ delivery.customer_name }}</span></div>
-              <span class="bc-customer-delivery-status is-{{ delivery.status|replace('_', '-') }}" data-customer-delivery-status>
-                {{ "Preparing" if delivery.status == "scheduled" and delivery.accepted_at is none else "Received" if delivery.status == "scheduled" else "On the way" if delivery.status == "out_for_delivery" else "Delivered" }}
-              </span>
-            </header>
-            <div class="bc-customer-delivery-track" aria-label="Delivery progress">
-              <span class="is-complete" data-customer-delivery-step="confirmed"><i></i><small>Confirmed</small></span>
-              <span class="{{ 'is-complete' if delivery.accepted_at else 'is-current' }}" data-customer-delivery-step="received"><i></i><small>Received</small></span>
-              <span class="{{ 'is-complete' if delivery.status == 'delivered' else 'is-current' if delivery.status == 'out_for_delivery' else '' }}" data-customer-delivery-step="on-the-way"><i></i><small>On the way</small></span>
-              <span class="{{ 'is-complete' if delivery.status == 'delivered' else '' }}" data-customer-delivery-step="delivered"><i></i><small>Delivered</small></span>
-            </div>
-            <div class="bc-customer-delivery-meta">
-              <span><i class="bi bi-calendar3"></i>{{ delivery.delivery_date.strftime("%d %b %Y") }} · {{ delivery.time_slot }}</span>
-              <span><i class="bi bi-geo-alt"></i>{{ delivery.delivery_address }}</span>
-            </div>
-            {% if delivery.driver %}
-              <footer><span>Driver</span><strong>{{ delivery.driver.driver_name }}</strong><small>{% if delivery.status == "out_for_delivery" %}Live route in progress{% else %}Assigned to your delivery{% endif %}</small></footer>
-            {% endif %}
-            <div
-              class="bc-customer-route-map"
-              data-customer-route-map
-              data-delivery-id="{{ delivery.delivery_id }}"
-              data-route-url="{{ url_for('delivery.customer_route', order_id=delivery.order_id) }}"
-              data-mapbox-token="{{ mapbox_public_token }}"
-              aria-label="Live route for order {{ delivery.order_id }}"
-              {% if delivery.status != "out_for_delivery" %}hidden{% endif %}
-            ><span>Loading live route...</span></div>
-            <div class="bc-customer-route-summary" data-customer-route-summary {% if delivery.status != "out_for_delivery" %}hidden{% endif %}>
-              <span>Route</span><strong>Calculating...</strong>
-              <span>ETA</span><strong>—</strong>
-              <span class="bc-customer-route-live-status" data-customer-route-live-status>Waiting for driver's live location</span>
-            </div>
-          </article>
-        {% endfor %}
-      </div>
-    </section>
-  {% endif %}
 {% endblock %}
 
 {% block extra_js %}
   <script src="{{ url_for('static', filename='js/customer/materials.js', v='customer-materials-7') }}" defer></script>
-  {% if mapbox_public_token %}
-    <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js" defer></script>
-  {% else %}
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
-  {% endif %}
-  <script src="{{ url_for('static', filename='js/customer/delivery_tracking.js', v='customer-delivery-2') }}" defer></script>
 {% endblock %}

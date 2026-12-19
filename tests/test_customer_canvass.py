@@ -194,12 +194,6 @@ def test_canvass_create_add_update_and_request_quotation(app, client):
         assert quotation.subtotal == Decimal("720.00")
         assert quotation.items[0].quantity == 6
 
-    list_response = client.get(f"/customer/canvass?list_id={list_id}")
-    delete_response = client.post(
-        f"/customer/canvass/{list_id}/items/{item_id}/delete",
-        data={"csrf_token": _csrf_token(list_response)},
-    )
-    assert delete_response.status_code == 302
     with app.app_context():
         canvass_list = db.session.get(CustomerComparisonList, list_id)
         assert canvass_list.items == []

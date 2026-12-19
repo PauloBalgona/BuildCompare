@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;background:#f4f6f9;padding:24px;font-family:Arial,sans-serif;color:#263650">
+    <main style="max-width:620px;margin:0 auto;border:1px solid #e4e9f1;border-radius:10px;background:#fff;padding:24px">
+      <p style="margin:0 0 8px;color:#c2410c;font-size:12px;font-weight:700;letter-spacing:.08em">BUILDCOMPARE QUOTATION REQUEST</p>
+      <h1 style="margin:0 0 12px;font-size:22px">New request for {{ store_name }}</h1>
+      <p style="color:#526179;font-size:14px;line-height:1.55">{{ customer_name }} requested a quotation for <strong>{{ project_name }}</strong>.</p>
+      <p style="color:#526179;font-size:13px">Fulfillment: {{ fulfillment_method|title }}<br>Customer: {{ customer_name }}<br>Email: {{ customer_email }}<br>Phone: {{ customer_phone or "Not provided" }}</p>
+      <h2 style="margin:20px 0 8px;font-size:16px">Requested materials</h2>
+      <ul style="padding-left:20px;color:#526179;font-size:13px;line-height:1.7">
+        {% for item in items %}
+          <li>{{ item.product_name }}{% if item.specification %} ({{ item.specification }}){% endif %} — {{ item.quantity }} {{ item.unit }}</li>
+        {% endfor %}
+      </ul>
+      {% if customer_message %}
+        <section style="margin-top:18px;border-left:3px solid #ef7c16;background:#fff8f1;padding:12px">
+          <strong style="font-size:13px">Additional notes</strong>
+          <p style="margin:6px 0 0;color:#526179;font-size:13px;line-height:1.5;white-space:pre-line">{{ customer_message }}</p>
+        </section>
+      {% endif %}
+      <p style="margin:22px 0 12px;color:#526179;font-size:13px">Open your BuildCompare dashboard to review and respond.</p>
+      <a href="{{ quotation_url }}" style="display:inline-block;border-radius:5px;background:#ef7c16;padding:11px 16px;color:#fff;font-size:13px;font-weight:700;text-decoration:none">Open quotation requests</a>
+    </main>
+  </body>
+</html>

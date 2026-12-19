@@ -2,6 +2,11 @@ const initializeComparisonListInteractions = () => {
   const quoteDialog = document.querySelector("[data-quote-dialog]");
   const openQuoteButton = document.querySelector("[data-open-quote]");
   if (quoteDialog && openQuoteButton && quoteDialog.dataset.quoteInitialized !== "true") {
+    const quoteForm = quoteDialog.querySelector("[data-quote-form]");
+    const quoteSubmitButton = quoteForm
+      ? quoteForm.querySelector('button[type="submit"]')
+      : null;
+
     openQuoteButton.addEventListener("click", () => {
       if (typeof quoteDialog.showModal === "function") {
         quoteDialog.showModal();
@@ -28,6 +33,18 @@ const initializeComparisonListInteractions = () => {
         quoteDialog.removeAttribute("open");
       }
     });
+
+    if (quoteForm && quoteSubmitButton) {
+      quoteForm.addEventListener("submit", (event) => {
+        if (quoteForm.dataset.submitting === "true") {
+          event.preventDefault();
+          return;
+        }
+        quoteForm.dataset.submitting = "true";
+        quoteSubmitButton.disabled = true;
+        quoteSubmitButton.textContent = "Sending request...";
+      });
+    }
 
     quoteDialog.dataset.quoteInitialized = "true";
     if (

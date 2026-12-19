@@ -1,0 +1,17 @@
+<nav class="commerce-tabs" aria-label="Purchase history">
+  <a
+    href="{{ url_for('main.customer_orders') }}"
+    class="{{ 'is-active' if active_commerce_tab == 'orders' else '' }}"
+    {% if active_commerce_tab == "orders" %}aria-current="page"{% endif %}
+  ><i class="bi bi-box-seam" aria-hidden="true"></i>My orders</a>
+  <a
+    href="{{ url_for('main.customer_deliveries') }}"
+    class="{{ 'is-active' if active_commerce_tab == 'deliveries' else '' }}"
+    {% if active_commerce_tab == "deliveries" %}aria-current="page"{% endif %}
+  ><i class="bi bi-truck" aria-hidden="true"></i>Delivery &amp; pickup</a>
+  <a
+    href="{{ url_for('main.customer_payments') }}"
+    class="{{ 'is-active' if active_commerce_tab == 'payments' else '' }}"
+    {% if active_commerce_tab == "payments" %}aria-current="page"{% endif %}
+  ><i class="bi bi-credit-card" aria-hidden="true"></i>Payments</a>
+</nav>

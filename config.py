@@ -1,5 +1,6 @@
 import os
 from datetime import timedelta
+from typing import ClassVar
 
 from dotenv import load_dotenv
 
@@ -22,11 +23,26 @@ def _normalize_database_url(url: str | None) -> str:
     return url
 
 
+def _database_uri() -> str:
+    database_url = os.getenv("DATABASE_URL")
+    database_uri = _normalize_database_url(database_url)
+    if _as_bool(os.getenv("RENDER")) and not database_uri.startswith(
+        "postgresql+psycopg://"
+    ):
+        raise RuntimeError(
+            "Render deployments must configure DATABASE_URL for PostgreSQL."
+        )
+    return database_uri
+
+
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY")
     ADMIN_SETUP_KEY = os.getenv("ADMIN_SETUP_KEY", "")
     ALLOW_DEMO_SEEDING = _as_bool(os.getenv("ALLOW_DEMO_SEEDING"), False)
-    SQLALCHEMY_DATABASE_URI = _normalize_database_url(os.getenv("DATABASE_URL"))
+    SQLALCHEMY_DATABASE_URI = _database_uri()
+    SQLALCHEMY_ENGINE_OPTIONS: ClassVar[dict[str, bool]] = {
+        "pool_pre_ping": True
+    }
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # Session & Cookie Security
@@ -66,6 +82,28 @@ class Config:
     )
     MAPBOX_ACCESS_TOKEN = os.getenv("MAPBOX_ACCESS_TOKEN", "").strip()
     MAPBOX_PUBLIC_TOKEN = os.getenv("MAPBOX_PUBLIC_TOKEN", "").strip()
+    PAYMONGO_MODE = os.getenv("PAYMONGO_MODE", "test").strip().lower()
+    PAYMONGO_SECRET_KEY = os.getenv("PAYMONGO_SECRET_KEY", "").strip()
+    PAYMONGO_PUBLIC_KEY = os.getenv("PAYMONGO_PUBLIC_KEY", "").strip()
+    PAYMONGO_TEST_WEBHOOK_SECRET = os.getenv(
+        "PAYMONGO_TEST_WEBHOOK_SECRET",
+        "",
+    ).strip()
+    PAYMONGO_LIVE_WEBHOOK_SECRET = os.getenv(
+        "PAYMONGO_LIVE_WEBHOOK_SECRET",
+        "",
+    ).strip()
+    PAYMONGO_PAYMENT_METHOD_TYPES = os.getenv(
+        "PAYMONGO_PAYMENT_METHOD_TYPES",
+        "card,gcash,paymaya,qrph",
+    ).strip()
+    PAYMONGO_RETURN_BASE_URL = os.getenv(
+        "PAYMONGO_RETURN_BASE_URL",
+        "",
+    ).strip().rstrip("/")
+    PAYMONGO_REQUEST_TIMEOUT_SECONDS = int(
+        os.getenv("PAYMONGO_REQUEST_TIMEOUT_SECONDS", "15")
+    )
 
     # Auth Route Rate Limits
     AUTH_LOGIN_LIMIT = os.getenv("AUTH_LOGIN_LIMIT", "10 per minute; 50 per hour")

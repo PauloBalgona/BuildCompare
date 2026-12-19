@@ -1,0 +1,111 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Delivery &amp; pickup — BuildCompare{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-9') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-commerce-page">
+  <nav class="quotation-breadcrumb" aria-label="Breadcrumb"><span>Purchase &amp; track</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span>Delivery &amp; pickup</span></nav>
+  <header class="commerce-heading">
+    <div>
+      <p class="quotation-eyebrow">CUSTOMER / FULFILLMENT</p>
+      <h1>Delivery &amp; pickup</h1>
+      <p>Review delivery schedules and store pickup details.</p>
+    </div>
+  </header>
+
+  {% set active_commerce_tab = "deliveries" %}
+  {% include "customer/_commerce_tabs.html" %}
+
+  {% if orders %}
+    <div class="commerce-workspace">
+      <section class="commerce-record-panel" aria-labelledby="fulfillmentHistoryTitle">
+        <header class="commerce-panel-heading">
+          <div><h2 id="fulfillmentHistoryTitle">Fulfillment history</h2><p>Latest activity first</p></div>
+          <span>{{ total_count }} {{ "record" if total_count == 1 else "records" }}</span>
+        </header>
+        <div class="commerce-record-list">
+          {% for order in orders %}
+            {% set delivery = deliveries_by_order.get(order.order_id) %}
+            {% set fulfillment_status = delivery.status if delivery else order.order_status %}
+            <a
+              class="commerce-record-row {{ 'is-selected' if selected_order and order.order_id == selected_order.order_id else '' }}"
+              data-commerce-record="{{ order.order_id }}"
+              href="{{ url_for('main.customer_deliveries', page=page, order_id=order.order_id) }}"
+              {% if selected_order and order.order_id == selected_order.order_id %}aria-current="true"{% endif %}
+            >
+              <span class="commerce-record-icon" aria-hidden="true"><i class="bi {{ 'bi-truck' if order.fulfillment_method == 'delivery' else 'bi-shop' }}"></i></span>
+              <span class="commerce-record-copy">
+                <strong class="commerce-record-id">{{ order.order_id }}</strong>
+                <span class="commerce-record-store">{{ order.owner.store_name or "Hardware store" }}</span>
+                <span class="commerce-record-meta">{{ "Delivery" if order.fulfillment_method == "delivery" else "Store pickup" }} <span aria-hidden="true">·</span> {% if delivery %}{{ delivery.delivery_date.strftime("%d %b %Y") }}{% else %}{{ order.created_at.strftime("%d %b %Y") }}{% endif %}</span>
+              </span>
+              <span class="commerce-record-trailing">
+                <span class="commerce-status commerce-status-{{ fulfillment_status }}">{{ fulfillment_status.replace("_", " ")|title }}</span>
+                <strong>₱{{ "{:,.2f}".format(order.amount) }}</strong>
+                <i class="bi bi-chevron-right commerce-record-chevron" aria-hidden="true"></i>
+              </span>
+            </a>
+          {% endfor %}
+        </div>
+        {% if page_count > 1 %}
+          <nav class="commerce-pagination" aria-label="Delivery and pickup pages">
+            <span>Showing {{ (page - 1) * customer_commerce_page_size + 1 }}–{{ (page - 1) * customer_commerce_page_size + orders|length }} of {{ total_count }}</span>
+            <div>
+              {% if page > 1 %}<a href="{{ url_for('main.customer_deliveries', page=page - 1) }}">Previous</a>{% else %}<span aria-disabled="true">Previous</span>{% endif %}
+              <strong>Page {{ page }} of {{ page_count }}</strong>
+              {% if page < page_count %}<a href="{{ url_for('main.customer_deliveries', page=page + 1) }}">Next</a>{% else %}<span aria-disabled="true">Next</span>{% endif %}
+            </div>
+          </nav>
+        {% endif %}
+      </section>
+
+      {% if selected_order %}
+        {% set delivery = selected_delivery %}
+        <article class="commerce-detail-panel" aria-labelledby="selectedFulfillmentTitle">
+          <header class="commerce-detail-heading">
+            <div>
+              <p class="commerce-detail-kicker">FULFILLMENT SUMMARY</p>
+              <h2 id="selectedFulfillmentTitle">{{ selected_order.owner.store_name or "Hardware store" }}</h2>
+              <p>{{ selected_order.order_id }} <span aria-hidden="true">·</span> {{ "Delivery" if selected_order.fulfillment_method == "delivery" else "Store pickup" }}</p>
+            </div>
+            <span class="commerce-status commerce-status-{{ delivery.status if delivery else selected_order.order_status }}">{{ (delivery.status if delivery else selected_order.order_status).replace("_", " ")|title }}</span>
+          </header>
+
+          <dl class="commerce-detail-info">
+            {% if delivery %}
+              <div><dt>Scheduled</dt><dd>{{ delivery.delivery_date.strftime("%d %b %Y") }} · {{ delivery.time_slot }}</dd></div>
+              <div><dt>Delivery address</dt><dd>{{ delivery.delivery_address }}</dd></div>
+              {% if delivery.contact_number %}<div><dt>Contact</dt><dd>{{ delivery.contact_number }}</dd></div>{% endif %}
+              {% if delivery.delivery_instructions %}<div><dt>Instructions</dt><dd>{{ delivery.delivery_instructions }}</dd></div>{% endif %}
+            {% else %}
+              <div><dt>Pickup location</dt><dd>{{ selected_order.owner.store_location or "Contact the store to confirm its pickup address." }}</dd></div>
+              <div><dt>Order placed</dt><dd>{{ selected_order.created_at.strftime("%d %b %Y at %I:%M %p") }}</dd></div>
+              {% if selected_order.customer_contact_number %}<div><dt>Contact</dt><dd>{{ selected_order.customer_contact_number }}</dd></div>{% endif %}
+            {% endif %}
+          </dl>
+
+          {% set order = selected_order %}
+          {% include "customer/_commerce_order_items.html" %}
+          <dl class="commerce-detail-total"><div><dt>Order total</dt><dd>₱{{ "{:,.2f}".format(selected_order.amount) }}</dd></div></dl>
+          <div class="commerce-detail-actions">
+            <a class="commerce-primary-action" href="{{ url_for('main.customer_order_detail', order_id=selected_order.order_id) }}">
+              <span class="commerce-action-icon"><i class="bi bi-truck" aria-hidden="true"></i></span>
+              <span>Track order</span>
+              <i class="bi bi-arrow-up-right commerce-action-arrow" aria-hidden="true"></i>
+            </a>
+          </div>
+        </article>
+      {% endif %}
+    </div>
+  {% else %}
+    <section class="quotation-empty-state">
+      <span class="quotation-empty-icon"><i class="bi bi-truck" aria-hidden="true"></i></span>
+      <h2>No delivery or pickup orders</h2><p>Fulfillment details for orders you place will be listed here.</p>
+      <a class="quotation-primary-button" href="{{ url_for('main.customer_orders') }}">View my orders</a>
+    </section>
+  {% endif %}
+</main>
+{% endblock %}

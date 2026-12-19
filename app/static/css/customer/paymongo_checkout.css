@@ -1,0 +1,619 @@
+.customer-paymongo-page .paymongo-layout {
+  align-items: start;
+}
+
+.paymongo-method-panel,
+.paymongo-order-summary {
+  border-color: #e3e7ef;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgb(23 36 59 / 6%);
+}
+
+.paymongo-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.paymongo-step-caption {
+  margin: 0 0 3px;
+  color: #9a6a3b;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+
+.paymongo-panel-heading h2 {
+  margin: 0;
+  color: #263650;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.paymongo-provider-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e1e5ec;
+  border-radius: 999px;
+  padding: 7px 10px;
+  background: #f7f8fa;
+  color: #59677e;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.paymongo-provider-badge .bi {
+  color: #59677e !important;
+}
+
+.paymongo-panel-description,
+.paymongo-store-name {
+  margin: 7px 0 14px;
+  color: #77839a;
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+.paymongo-panel-description + .paymongo-panel-description {
+  margin-top: -8px;
+  font-size: 0.62rem;
+}
+
+.paymongo-method-options {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.paymongo-method-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(78px, max-content);
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid #e0e4ed;
+  border-radius: 9px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
+}
+
+.paymongo-method-option:hover {
+  border-color: #c5cedc;
+  box-shadow: 0 4px 14px rgb(23 36 59 / 6%);
+}
+
+.paymongo-method-option:focus-within,
+.paymongo-method-option.is-selected {
+  border-color: var(--checkout-accent-hover);
+  background: #fff9f2;
+  box-shadow: 0 0 0 3px rgb(239 124 22 / 10%);
+}
+
+.paymongo-method-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.paymongo-method-radio {
+  display: inline-grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border: 1.5px solid #aeb8c8;
+  border-radius: 50%;
+}
+
+.paymongo-method-option.is-selected .paymongo-method-radio {
+  border: 5px solid var(--checkout-accent);
+}
+
+.paymongo-method-copy strong,
+.paymongo-method-copy small {
+  display: block;
+}
+
+.paymongo-method-copy strong {
+  color: #263650;
+  font-size: 0.75rem;
+}
+
+.paymongo-method-copy small {
+  margin-top: 4px;
+  color: #77839a;
+  font-size: 0.63rem;
+  line-height: 1.4;
+}
+
+.paymongo-method-brand {
+  display: inline-flex;
+  min-width: 78px;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #edf0f4;
+  border-radius: 7px;
+  padding: 5px 7px;
+  background: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+
+.paymongo-method-brand-gcash {
+  color: #0077d9;
+}
+
+.paymongo-method-brand-maya {
+  color: #1d2724;
+  font-size: 0.75rem;
+  letter-spacing: -0.045em;
+}
+
+.paymongo-method-brand-maya::before {
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  background: #a7d500;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.paymongo-method-brand-qrph {
+  color: #263650;
+  letter-spacing: 0;
+}
+
+.paymongo-method-brand-qrph strong {
+  margin-left: 2px;
+  color: #448b3c;
+}
+
+.paymongo-method-brand-grabpay {
+  color: #008f4c;
+  font-size: 0.59rem;
+}
+
+.paymongo-method-brand-shopeepay {
+  color: #e85335;
+  font-size: 0.56rem;
+}
+
+.paymongo-method-brand-billease {
+  color: #5143a4;
+  font-size: 0.6rem;
+}
+
+.paymongo-method-brand-generic {
+  color: #59677e;
+}
+
+.paymongo-card-networks {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.paymongo-network-visa {
+  color: #1a3e83;
+  font-size: 0.57rem;
+  font-style: italic;
+  font-weight: 900;
+}
+
+.paymongo-network-mastercard {
+  display: inline-flex;
+  align-items: center;
+}
+
+.paymongo-network-mastercard i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+}
+
+.paymongo-network-mastercard i:first-child {
+  z-index: 1;
+  background: #eb001b;
+}
+
+.paymongo-network-mastercard i:last-child {
+  margin-left: -5px;
+  background: #f79e1b;
+}
+
+.paymongo-card-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 15px 0 0;
+  padding: 14px;
+  border: 1px solid #e5e9f0;
+  border-radius: 9px;
+  background: #fbfcfe;
+}
+
+.paymongo-card-fields legend {
+  grid-column: 1 / -1;
+  margin: 0 0 1px;
+  color: #31405b;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.paymongo-card-fields label {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+  color: #54617a;
+  font-size: 0.63rem;
+  font-weight: 600;
+}
+
+.paymongo-card-fields label > span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.paymongo-required-label {
+  color: #8993a5;
+  font-size: 0.53rem;
+  font-weight: 500;
+}
+
+.paymongo-card-number {
+  grid-column: 1 / -1;
+}
+
+.paymongo-card-fields input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #dfe3ec;
+  border-radius: 7px;
+  padding: 10px 12px;
+  background: #fff;
+  color: #26334b;
+  font: inherit;
+  font-size: 0.75rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.paymongo-card-fields input:focus {
+  border-color: var(--checkout-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(239 124 22 / 16%);
+}
+
+.paymongo-card-fields input[aria-invalid="true"] {
+  border-color: #c2413b;
+  box-shadow: 0 0 0 3px rgb(194 65 59 / 10%);
+}
+
+.paymongo-field-error {
+  color: #b42318;
+  font-size: 0.59rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.paymongo-field-error[hidden] {
+  display: none;
+}
+
+.paymongo-card-note {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  border: 1px solid #e1ece5;
+  border-radius: 7px;
+  padding: 9px 10px;
+  background: #f5faf6;
+  color: #526d5d;
+  font-size: 0.6rem;
+  line-height: 1.45;
+}
+
+.paymongo-card-note > i {
+  flex: 0 0 auto;
+  color: #347457 !important;
+}
+
+.paymongo-submit {
+  display: flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 15px;
+  border-radius: 8px;
+  padding: 11px 15px;
+  box-shadow: 0 5px 12px rgb(217 102 12 / 18%);
+  font-size: 0.72rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.paymongo-submit:hover:not(:disabled) {
+  background: var(--checkout-accent-hover);
+  box-shadow: 0 7px 16px rgb(217 102 12 / 24%);
+}
+
+.paymongo-submit-lock,
+.paymongo-submit-spinner {
+  color: #fff !important;
+}
+
+.paymongo-submit-amount {
+  margin-left: auto;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.paymongo-submit-spinner {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  border: 2px solid rgb(255 255 255 / 45%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: paymongo-spin 0.8s linear infinite;
+}
+
+.paymongo-submit-spinner[hidden] {
+  display: none;
+}
+
+.paymongo-submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.paymongo-inline-message {
+  margin: 11px 0 0;
+  border: 1px solid #f1ddc6;
+  border-radius: 7px;
+  padding: 10px 12px;
+  background: #fffaf4;
+  color: #744210;
+  font-size: 0.66rem;
+  line-height: 1.45;
+}
+
+.paymongo-inline-message.is-error {
+  border-color: #f2c5c2;
+  background: #fff7f6;
+  color: #8f211b;
+}
+
+.paymongo-security-note {
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 15px;
+  border-color: #e1ece5;
+  border-radius: 8px;
+  padding: 11px 12px;
+  background: #f5faf6;
+  color: #587061;
+  font-size: 0.61rem;
+  line-height: 1.5;
+}
+
+.paymongo-security-note > i {
+  flex: 0 0 auto;
+  color: #347457 !important;
+}
+
+.paymongo-security-note strong {
+  color: #315b43;
+}
+
+.paymongo-order-summary {
+  position: sticky;
+  top: 20px;
+}
+
+.paymongo-order-summary .checkout-summary-store-heading {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eceef4;
+}
+
+.paymongo-order-summary .paymongo-store-name {
+  margin: 8px 0 0;
+}
+
+.paymongo-order-summary .checkout-summary-items {
+  max-height: 300px;
+}
+
+.paymongo-order-summary .checkout-summary-totals {
+  margin-top: 12px;
+}
+
+.paymongo-order-summary .checkout-summary-store-heading > .bi {
+  color: var(--checkout-accent) !important;
+  font-size: 1.05rem;
+}
+
+.paymongo-order-summary .checkout-total dd {
+  color: #1d2b45;
+}
+
+.paymongo-qr-panel,
+.paymongo-processing-panel,
+.paymongo-next-action {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  border: 1px solid #e5e9f0;
+  border-radius: 9px;
+  padding: 18px;
+  background: #fafbfc;
+  text-align: center;
+}
+
+.paymongo-qr-panel h3,
+.paymongo-processing-panel h3,
+.paymongo-next-action h3 {
+  margin: 0;
+  color: #263650;
+  font-size: 0.78rem;
+}
+
+.paymongo-qr-panel p,
+.paymongo-processing-panel p,
+.paymongo-next-action p {
+  margin: 0;
+  color: #77839a;
+  font-size: 0.62rem;
+  line-height: 1.5;
+}
+
+.paymongo-qr-panel img {
+  width: min(100%, 280px);
+  aspect-ratio: 1;
+  border: 1px solid #e0e4ed;
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.paymongo-next-action {
+  grid-template-columns: 24px minmax(0, 1fr);
+  justify-items: start;
+  text-align: left;
+}
+
+.paymongo-next-action .quotation-primary-button {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  text-align: center;
+}
+
+.paymongo-next-action > i {
+  color: var(--checkout-accent) !important;
+}
+
+.paymongo-loading-indicator {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #e0e4ed;
+  border-top-color: var(--checkout-accent);
+  border-radius: 50%;
+  animation: paymongo-spin 0.8s linear infinite;
+}
+
+.paymongo-processing-panel h3,
+.paymongo-processing-panel p {
+  grid-column: 1 / -1;
+}
+
+.paymongo-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  color: #526078;
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.paymongo-back-link:hover {
+  color: var(--checkout-accent-hover);
+}
+
+.paymongo-back-link > i {
+  color: #64728a !important;
+}
+
+.paymongo-checkout-steps .is-complete .checkout-step-number .bi {
+  color: #fff !important;
+}
+
+.paymongo-checkout-page .quotation-breadcrumb .bi {
+  color: #8993a5 !important;
+}
+
+@keyframes paymongo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 760px) {
+  .paymongo-order-summary {
+    grid-row: auto;
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .paymongo-panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .paymongo-provider-badge {
+    padding: 6px 9px;
+  }
+
+  .paymongo-method-option {
+    grid-template-columns: 17px minmax(0, 1fr) minmax(72px, max-content);
+    gap: 9px;
+    min-height: 68px;
+    padding: 10px;
+  }
+
+  .paymongo-method-brand {
+    min-width: 72px;
+    padding-inline: 5px;
+  }
+
+  .paymongo-card-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .paymongo-card-number,
+  .paymongo-card-note {
+    grid-column: auto;
+  }
+
+  .paymongo-submit {
+    gap: 8px;
+    padding-inline: 12px;
+    font-size: 0.66rem;
+  }
+
+  .paymongo-submit-amount {
+    font-size: 0.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paymongo-loading-indicator,
+  .paymongo-submit-spinner {
+    animation: none;
+  }
+}

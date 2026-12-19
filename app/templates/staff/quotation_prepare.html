@@ -48,6 +48,13 @@
     </div>
   {% endif %}
 
+  {% if quotation and quotation.customer_message %}
+    <aside class="owner-quotation-customer-request" aria-label="Customer request notes">
+      <strong>Customer request notes</strong>
+      <p>{{ quotation.customer_message }}</p>
+    </aside>
+  {% endif %}
+
   <form
     id="ownerQuotationPrepareForm"
     class="owner-quotation-prepare-form"

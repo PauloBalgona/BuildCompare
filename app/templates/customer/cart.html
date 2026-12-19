@@ -1,0 +1,145 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Shopping cart — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-6') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-5') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-checkout-page customer-cart-page">
+  <nav class="quotation-breadcrumb" aria-label="Breadcrumb">
+    <span>Customer</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span>Shopping cart</span>
+  </nav>
+
+  <header class="checkout-heading">
+    <div>
+      <p class="quotation-eyebrow">CUSTOMER / SHOPPING CART</p>
+      <h1>Shopping cart</h1>
+      <p>Review your materials before arranging delivery or in-store pickup.</p>
+    </div>
+  </header>
+
+  {% set current_checkout_step = "cart" %}
+  {% include "customer/_checkout_steps.html" %}
+
+  {% if cart_sections %}
+    <div class="customer-cart-sections">
+      {% for section in cart_sections %}
+        <div class="checkout-layout checkout-cart-layout">
+          <div class="checkout-cart-main">
+            <section class="checkout-card checkout-cart-store" aria-labelledby="cartStore{{ section.cart.cart_id }}">
+              <header class="checkout-store-heading">
+                <div>
+                  <p class="checkout-card-kicker">STORE CART</p>
+                  <h2 id="cartStore{{ section.cart.cart_id }}">{{ section.cart.owner.store_name or "Hardware store" }}</h2>
+                  <p>{{ section.item_count }} materials · {{ section.total_units }} total units</p>
+                </div>
+                <i class="bi bi-shop" aria-hidden="true"></i>
+              </header>
+
+              <div class="checkout-table-scroll" role="region" aria-label="Shopping cart items" tabindex="0">
+                <table class="checkout-cart-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Material</th>
+                      <th scope="col">Unit price</th>
+                      <th scope="col">Quantity</th>
+                      <th scope="col">Line total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for quote_group in section.quotes %}
+                      {% if quote_group["quotation"] %}
+                        <tr class="checkout-quote-source">
+                          <th colspan="4" scope="rowgroup">
+                            <div class="checkout-quote-source-content">
+                              <span>
+                                From quotation {{ quote_group["quotation"].quotation_number }}
+                                {% if quote_group["quotation"].project_name %}<small> · {{ quote_group["quotation"].project_name }}</small>{% endif %}
+                              </span>
+                              <form method="post" action="{{ url_for('main.customer_cart_remove_quotation', cart_id=section.cart.cart_id, quotation_id=quote_group['quotation'].quotation_id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="checkout-quote-remove">Remove quote</button>
+                              </form>
+                            </div>
+                          </th>
+                        </tr>
+                      {% endif %}
+                      {% for item in quote_group["items"] %}
+                        <tr>
+                          <th scope="row">
+                            <span class="checkout-cart-material">{{ item.product_name }}</span>
+                            {% if item.specification %}<small class="checkout-cart-specification">{{ item.specification }}</small>{% endif %}
+                            <form method="post" action="{{ url_for('main.customer_cart_remove_item', cart_id=section.cart.cart_id, item_id=item.cart_item_id) }}">
+                              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                              <button type="submit" class="checkout-item-remove" aria-label="Remove {{ item.product_name }} from cart">
+                                <i class="bi bi-trash3" aria-hidden="true"></i><span>Remove</span>
+                              </button>
+                            </form>
+                          </th>
+                          <td data-label="Unit price">₱{{ "{:,.2f}".format(item.unit_price) }}</td>
+                          <td data-label="Quantity">
+                            <div class="customer-cart-quantity checkout-quantity">
+                              <form method="post" action="{{ url_for('main.customer_cart_update_quantity', cart_id=section.cart.cart_id, item_id=item.cart_item_id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="change" value="-1">
+                                <button type="submit" aria-label="Decrease {{ item.product_name }} quantity" {% if item.quantity <= 1 %}disabled{% endif %}>−</button>
+                              </form>
+                              <span>{{ item.quantity }}</span>
+                              <form method="post" action="{{ url_for('main.customer_cart_update_quantity', cart_id=section.cart.cart_id, item_id=item.cart_item_id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="change" value="1">
+                                <button type="submit" aria-label="Increase {{ item.product_name }} quantity">+</button>
+                              </form>
+                            </div>
+                          </td>
+                          <td data-label="Line total"><strong>₱{{ "{:,.2f}".format(item.line_total) }}</strong></td>
+                        </tr>
+                      {% endfor %}
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <aside class="checkout-before-you-shop">
+              <i class="bi bi-info-circle" aria-hidden="true"></i>
+              <div>
+                <strong>Before you check out</strong>
+                <p>Review quantities and specifications. The store will confirm stock and delivery details before dispatching the order.</p>
+              </div>
+            </aside>
+          </div>
+
+          <aside class="checkout-summary-panel checkout-cart-summary" aria-labelledby="cartSummary{{ section.cart.cart_id }}">
+            <h2 id="cartSummary{{ section.cart.cart_id }}">Order summary</h2>
+            <p class="checkout-summary-caption">{{ section.item_count }} materials · {{ section.total_units }} total units</p>
+            <dl class="checkout-summary-totals">
+              <div><dt>Materials subtotal</dt><dd>₱{{ "{:,.2f}".format(section.subtotal) }}</dd></div>
+              {% if section.discount %}<div><dt>Quotation discounts</dt><dd>−₱{{ "{:,.2f}".format(section.discount) }}</dd></div>{% endif %}
+              <div><dt>Estimated delivery</dt><dd>₱{{ "{:,.2f}".format(section.delivery_fee) }}</dd></div>
+              <div class="checkout-total"><dt>Estimated total</dt><dd>₱{{ "{:,.2f}".format(section.total) }}</dd></div>
+            </dl>
+            <p class="checkout-summary-note">Delivery fees and availability are confirmed after you choose your address and schedule.</p>
+            <a class="quotation-primary-button checkout-summary-action" href="{{ url_for('main.customer_cart_delivery', cart_id=section.cart.cart_id) }}">
+              Continue to delivery <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+            <a class="checkout-continue-shopping" href="{{ url_for('main.customer_dashboard') }}">Continue shopping</a>
+          </aside>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="checkout-empty-cart">
+      <span class="quotation-empty-icon"><i class="bi bi-cart3" aria-hidden="true"></i></span>
+      <h2>Your cart is empty</h2>
+      <p>Accept a store’s sent quotation to add its materials here.</p>
+      <a class="quotation-primary-button" href="{{ url_for('main.customer_quotations') }}">
+        <i class="bi bi-receipt" aria-hidden="true"></i>View quotations
+      </a>
+    </section>
+  {% endif %}
+</main>
+{% endblock %}

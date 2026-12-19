@@ -302,34 +302,23 @@ def test_delivery_order_view_advances_through_delivery_statuses(
         assert order.order_status == "preparing"
 
     response = client.get(f"/owner/orders/{delivery_order_id}/view")
-    assert b"Mark out for delivery" in response.data
+    assert b"Delivery coordination" in response.data
+    assert b"Open delivery" in response.data
+    assert b"Mark out for delivery" not in response.data
     response = client.post(
         f"/owner/orders/{delivery_order_id}/view",
         data={"csrf_token": token, "action": "advance"},
+        follow_redirects=True,
     )
-    assert response.status_code == 302
+    assert response.status_code == 200
+    assert b"Continue this delivery from Delivery coordination" in response.data
     with app.app_context():
         order = db.session.get(Order, delivery_order_id)
         delivery = db.session.scalar(
             db.select(Delivery).where(Delivery.order_id == delivery_order_id)
         )
-        assert order.order_status == "out_for_delivery"
-        assert delivery.status == "out_for_delivery"
-
-    response = client.get(f"/owner/orders/{delivery_order_id}/view")
-    assert b"Mark as delivered" in response.data
-    response = client.post(
-        f"/owner/orders/{delivery_order_id}/view",
-        data={"csrf_token": token, "action": "advance"},
-    )
-    assert response.status_code == 302
-    with app.app_context():
-        order = db.session.get(Order, delivery_order_id)
-        delivery = db.session.scalar(
-            db.select(Delivery).where(Delivery.order_id == delivery_order_id)
-        )
-        assert order.order_status == "delivered"
-        assert delivery.status == "delivered"
+        assert order.order_status == "preparing"
+        assert delivery.status == "scheduled"
 
 
 def test_pickup_order_has_complete_action_and_cannot_be_cancelled_after_dispatch(
