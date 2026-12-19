@@ -1,0 +1,20 @@
+Hello {{ store_name }},
+
+{{ customer_name }} requested a quotation for "{{ project_name }}" through BuildCompare.
+
+Requested fulfillment: {{ fulfillment_method|title }}
+Customer: {{ customer_name }}
+Email: {{ customer_email }}
+Phone: {{ customer_phone or "Not provided" }}
+
+Requested materials:
+{% for item in items %}
+- {{ item.product_name }}{% if item.specification %} ({{ item.specification }}){% endif %}: {{ item.quantity }} {{ item.unit }}
+{% endfor %}
+{% if customer_message %}
+Additional notes:
+{{ customer_message }}
+{% endif %}
+
+Review and respond in your BuildCompare quotations dashboard:
+{{ quotation_url }}

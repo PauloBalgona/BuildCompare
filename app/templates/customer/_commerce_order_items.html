@@ -1,0 +1,25 @@
+{% if order and order.items %}
+  <section class="commerce-items-section" aria-label="Order items">
+    <header>
+      <h3>Order summary</h3>
+      <span>{{ order.items|length }} {{ "item" if order.items|length == 1 else "items" }}</span>
+    </header>
+    <div class="commerce-items-scroll">
+      <table class="commerce-items-table">
+        <thead><tr><th scope="col">Material</th><th scope="col">Qty</th><th scope="col">Total</th></tr></thead>
+        <tbody>
+          {% for item in order.items %}
+            <tr>
+              <th scope="row">
+                {{ item.product_name }}
+                {% if item.specification %}<small>{{ item.specification }}</small>{% endif %}
+              </th>
+              <td>{{ item.quantity }} {{ item.unit }}</td>
+              <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}

@@ -10,11 +10,13 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing/main.css', v='landing-cards-compact-2') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/customerbase.css', v='customer-portal-19') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/customerbase.css', v='customer-portal-23') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/common/image_loading.css', v='bc-image-loader-1') }}">
+  <script src="{{ url_for('static', filename='js/common/image_loading.js', v='bc-image-loader-1') }}" defer></script>
   {% block extra_css %}{% endblock %}
 </head>
 <body
-  class="customer-body{% if request.endpoint == 'main.customer_dashboard' %} customer-material-discovery-page{% endif %}"
+  class="customer-body{% if request.endpoint == 'main.customer_dashboard' %} customer-material-discovery-page{% endif %}{% if request.endpoint in ['main.customer_cart', 'main.customer_cart_update_quantity', 'main.customer_cart_remove_item', 'main.customer_cart_remove_quotation', 'main.customer_cart_delivery', 'main.customer_cart_payment'] %} customer-checkout-context{% endif %}"
   data-customer-endpoint="{{ request.endpoint or '' }}"
   data-customer-live-transport="{{ 'polling' if config.DEBUG else 'websocket' }}"
 >
@@ -26,7 +28,7 @@
     tabindex="-1"
   ></button>
 
-  {% set active_customer_section = 'materials' if request.endpoint in ['main.customer_dashboard', 'main.all_materials', 'main.all_categories'] else 'stores' if request.endpoint in ['main.all_stores', 'main.customer_stores', 'main.customer_store_detail', 'main.customer_store_materials'] else 'canvass_import' if request.endpoint == 'main.canvass_import_preview' or request.endpoint == 'main.canvass_lists' and request.args.get('open_import') == '1' else 'canvass' if request.endpoint in ['main.canvass_lists', 'main.canvass_create', 'main.canvass_update', 'main.canvass_delete_item', 'main.canvass_add_materials', 'main.canvass_import_finalize'] else 'compare' if request.endpoint in ['main.compare_prices', 'main.compare_prices_new', 'main.compare_prices_edit', 'main.compare_prices_add_item', 'main.compare_prices_add_from_product', 'main.compare_prices_delete_item', 'main.compare_prices_request_quotation'] else '' %}
+  {% set active_customer_section = 'materials' if request.endpoint in ['main.customer_dashboard', 'main.all_materials', 'main.all_categories'] else 'stores' if request.endpoint in ['main.all_stores', 'main.customer_stores', 'main.customer_store_detail', 'main.customer_store_materials'] else 'canvass_import' if request.endpoint == 'main.canvass_import_preview' or request.endpoint == 'main.canvass_lists' and request.args.get('open_import') == '1' else 'canvass' if request.endpoint in ['main.canvass_lists', 'main.canvass_create', 'main.canvass_update', 'main.canvass_delete_item', 'main.canvass_add_materials', 'main.canvass_import_finalize'] else 'compare' if request.endpoint in ['main.compare_prices', 'main.compare_prices_new', 'main.compare_prices_edit', 'main.compare_prices_add_item', 'main.compare_prices_add_from_product', 'main.compare_prices_delete_item'] else 'quotations' if request.endpoint in ['main.customer_quotations', 'main.customer_quotation_request_start', 'main.customer_quotation_request_page', 'main.customer_quotation_request_submit', 'main.customer_quotation_cancel', 'main.customer_quotation_accept'] else 'cart' if request.endpoint in ['main.customer_cart', 'main.customer_cart_update_quantity', 'main.customer_cart_remove_item', 'main.customer_cart_remove_quotation'] else 'orders' if request.endpoint in ['main.customer_orders', 'main.customer_order_detail'] else 'deliveries' if request.endpoint in ['main.customer_deliveries', 'main.customer_cart_delivery'] else 'payments' if request.endpoint in ['main.customer_payments', 'main.customer_cart_payment'] else '' %}
   <aside id="customerSidebar" class="customer-sidebar" aria-label="Customer navigation">
     <a class="customer-brand" href="{{ url_for('main.customer_dashboard') }}">
       <img src="{{ url_for('static', filename='images/bc-logo.png') }}" alt="" width="34" height="34">
@@ -52,13 +54,9 @@
       >
         <i class="bi bi-geo-alt" aria-hidden="true"></i><span>Nearby stores</span>
       </a>
-      <a
-        class="customer-nav-item {{ 'is-active' if active_customer_section == 'learn' else '' }}"
-        href="{{ url_for('main.all_categories') }}"
-        {% if active_customer_section == 'learn' %}aria-current="page"{% endif %}
-      >
-        <i class="bi bi-book" aria-hidden="true"></i><span>Browse &amp; learn</span>
-      </a>
+      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Browse and learn is coming soon">
+        <i class="bi bi-book" aria-hidden="true"></i><span>Browse &amp; learn</span><small>Soon</small>
+      </span>
 
       <p class="customer-nav-heading">Canvass &amp; compare</p>
       <a
@@ -82,23 +80,43 @@
       >
         <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i><span>Import materials</span>
       </a>
-      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Customer quotations are coming soon">
-        <i class="bi bi-receipt" aria-hidden="true"></i><span>Quotations</span><small>Soon</small>
-      </span>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'quotations' else '' }}"
+        href="{{ url_for('main.customer_quotations') }}"
+        {% if active_customer_section == 'quotations' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-receipt" aria-hidden="true"></i><span>Quotations</span>
+      </a>
 
       <p class="customer-nav-heading">Purchase &amp; track</p>
-      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Shopping cart is coming soon">
-        <i class="bi bi-cart3" aria-hidden="true"></i><span>Shopping cart</span><small>Soon</small>
-      </span>
-      <a class="customer-nav-item" href="{{ url_for('main.customer_dashboard', _anchor='customer-deliveries') }}">
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'cart' else '' }}"
+        href="{{ url_for('main.customer_cart') }}"
+        {% if active_customer_section == 'cart' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-cart3" aria-hidden="true"></i><span>Shopping cart</span>
+      </a>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'orders' else '' }}"
+        href="{{ url_for('main.customer_orders') }}"
+        {% if active_customer_section == 'orders' %}aria-current="page"{% endif %}
+      >
         <i class="bi bi-box-seam" aria-hidden="true"></i><span>My orders</span>
       </a>
-      <a class="customer-nav-item" href="{{ url_for('main.customer_dashboard', _anchor='customer-deliveries') }}">
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'deliveries' else '' }}"
+        href="{{ url_for('main.customer_deliveries') }}"
+        {% if active_customer_section == 'deliveries' %}aria-current="page"{% endif %}
+      >
         <i class="bi bi-truck" aria-hidden="true"></i><span>Delivery &amp; pickup</span>
       </a>
-      <span class="customer-nav-item is-disabled" aria-disabled="true" title="Customer payments are coming soon">
-        <i class="bi bi-credit-card" aria-hidden="true"></i><span>Payment</span><small>Soon</small>
-      </span>
+      <a
+        class="customer-nav-item {{ 'is-active' if active_customer_section == 'payments' else '' }}"
+        href="{{ url_for('main.customer_payments') }}"
+        {% if active_customer_section == 'payments' %}aria-current="page"{% endif %}
+      >
+        <i class="bi bi-credit-card" aria-hidden="true"></i><span>Payment</span>
+      </a>
 
       <p class="customer-nav-heading">Assistance</p>
       <span class="customer-nav-item is-disabled" aria-disabled="true" title="The AI assistant is coming soon">
@@ -147,10 +165,14 @@
           <i class="bi bi-geo-alt" aria-hidden="true"></i>
           <span>{{ customer_location|default('San Fernando, Pampanga', true) }}</span>
         </span>
-        <span class="customer-cart-indicator" aria-label="Shopping cart is coming soon">
+        <a
+          class="customer-cart-indicator"
+          href="{{ url_for('main.customer_cart') }}"
+          aria-label="Shopping cart, {{ customer_cart_count }} {{ 'item' if customer_cart_count == 1 else 'items' }}"
+        >
           <i class="bi bi-cart3" aria-hidden="true"></i>
-          <span>Cart</span>
-        </span>
+          <span>Cart{% if customer_cart_count %} ({{ customer_cart_count }}){% endif %}</span>
+        </a>
         <div class="customer-profile" aria-label="Signed in as {{ current_user.full_name }}">
           <span class="customer-profile-avatar">{{ current_user.first_name[:1]|upper }}{{ current_user.last_name[:1]|upper }}</span>
           <span class="customer-profile-name">{{ current_user.full_name }}</span>

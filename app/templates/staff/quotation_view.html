@@ -63,6 +63,13 @@
         {% endif %}
       </section>
 
+      {% if quotation.customer_message %}
+        <section class="owner-quotation-customer-request" aria-label="Customer request notes">
+          <strong>Customer request notes</strong>
+          <p>{{ quotation.customer_message }}</p>
+        </section>
+      {% endif %}
+
       <div class="owner-quotation-view-table-scroll">
         <table class="owner-quotation-view-table">
           <thead>

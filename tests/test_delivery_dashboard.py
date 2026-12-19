@@ -445,8 +445,8 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
             owner_id=owner.id,
             customer_name="Process Customer",
             amount=Decimal("2400.00"),
-            payment_method="cash",
-            payment_status="paid",
+            payment_method="paymongo",
+            payment_status="awaiting_payment",
             order_status="preparing",
             fulfillment_method="delivery",
         )
@@ -502,12 +502,40 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
         data={"action": "start", "csrf_token": csrf_token},
     )
     assert start_response.status_code == 302
+    with app.app_context():
+        assert db.session.get(Delivery, delivery_id).status == "scheduled"
+        assert db.session.get(Order, "PROCESS-DELIVERY-01").order_status == "preparing"
+        db.session.get(Order, "PROCESS-DELIVERY-01").payment_status = "paid"
+        db.session.commit()
+
+    start_response = client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "start", "csrf_token": csrf_token},
+    )
+    assert start_response.status_code == 302
     assert start_response.headers["Location"].endswith("/delivery/route")
 
     route_response = client.get("/delivery/route")
     assert route_response.status_code == 200
     assert b"Live route" in route_response.data
     assert b"Complete delivery" in route_response.data
+
+    with app.app_context():
+        db.session.get(Order, "PROCESS-DELIVERY-01").payment_status = "awaiting_payment"
+        db.session.commit()
+
+    blocked_complete_response = client.post(
+        f"/owner/team/workspace/deliveries/{delivery_id}",
+        data={"action": "complete", "csrf_token": csrf_token},
+    )
+    assert blocked_complete_response.status_code == 302
+    assert blocked_complete_response.headers["Location"].endswith(
+        "/delivery/deliveries"
+    )
+    with app.app_context():
+        assert db.session.get(Delivery, delivery_id).status == "out_for_delivery"
+        db.session.get(Order, "PROCESS-DELIVERY-01").payment_status = "paid"
+        db.session.commit()
 
     complete_response = client.post(
         f"/owner/team/workspace/deliveries/{delivery_id}",
@@ -527,7 +555,7 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
         assert saved_delivery.delivered_at is not None
 
 
-def test_customer_dashboard_shows_linked_delivery_status(
+def test_customer_dashboard_keeps_delivery_tracking_out_of_materials(
     app,
     client,
     monkeypatch,
@@ -595,9 +623,13 @@ def test_customer_dashboard_shows_linked_delivery_status(
     response = client.get("/customer/dashboard")
 
     assert response.status_code == 200
-    assert b"Your deliveries" in response.data
-    assert b"CUSTOMER-TRACK-01" in response.data
-    assert b"On the way" in response.data
+    assert b"Your deliveries" not in response.data
+    assert b"Loading live route" not in response.data
+
+    deliveries_response = client.get("/customer/deliveries")
+    assert deliveries_response.status_code == 200
+    assert b"CUSTOMER-TRACK-01" in deliveries_response.data
+    assert b"Track order" in deliveries_response.data
 
     plan = {
         "origin": {"latitude": 15.0289, "longitude": 120.6895},

@@ -125,6 +125,7 @@ def quotations():
                     "preparing": "Preparing",
                     "declined": "Declined",
                     "expired": "Expired",
+                    "cancelled": "Cancelled by customer",
                 }.get(quotation.status, "Unknown"),
                 "action": (
                     "Prepare"

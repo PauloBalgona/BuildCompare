@@ -35,6 +35,43 @@ Apply database migrations before deploying updated application code:
 python -m flask --app app:create_app db upgrade
 ```
 
+The `quotations` and `quotation_items` tables are already created by the owner
+commerce migration. The customer quotation feature adds `customer_carts` and
+`customer_cart_items`, and extends quotation status with `cancelled`; run the
+migration command above before deploying this feature.
+
+# PayMongo custom checkout
+
+Customer online payments use PayMongo's Payment Intent API with an in-app
+checkout. Card details are tokenized in the customer's browser using the
+PayMongo public key; the secret key stays server-side. The current UI supports
+cards, GCash, Maya, QR Ph, and optionally GrabPay, ShopeePay, and BillEase.
+PayPal is not a PayMongo payment method.
+
+Starting online checkout does not place an order, reserve stock, or remove
+materials from the cart. The order and inventory changes are finalized only
+after a signed PayMongo payment notification is verified by the server.
+
+The existing Render service already has PayMongo environment variables;
+keep credentials and webhook secrets in Render's environment settings, not in
+this repository. Custom checkout also requires a matching `PAYMONGO_PUBLIC_KEY`
+(`pk_test_...` or `pk_live_...`) beside the matching secret key. Keep all
+credentials out of browser code and source control. For local setup, copy the
+names from `.env.example` and use test credentials first.
+
+Apply database migrations before deploying. Configure the PayMongo webhook at
+`https://<your-domain>/webhooks/paymongo/test` to send `payment.paid` and
+`payment.failed` events. Keep `checkout_session.payment.paid` enabled only
+while older hosted checkout sessions may still be pending. For live payments,
+configure the matching `/webhooks/paymongo/live` endpoint and live webhook
+secret. PayMongo notifications are signature-verified, and the server retrieves
+the Payment Intent before marking an order as paid.
+
+Set `PAYMONGO_PAYMENT_METHOD_TYPES` to methods enabled on your PayMongo
+account. The default is `card,gcash,paymaya,qrph`. For card payments, serve
+checkout over HTTPS in production; raw card details are sent from the browser
+directly to PayMongo and are never submitted to BuildCompare's server.
+
 # Run with Docker
 
 Docker packages the Python runtime and application dependencies so the app can
@@ -65,10 +102,11 @@ when multiple devices must access the same production data.
 
 # Realtime workspaces
 
-Staff, delivery, and owner workspace changes are delivered over Socket.IO.
-Platform user changes notify connected administrators. The server publishes
-small, role- and store-scoped refresh notifications only after a database
-transaction commits; browsers then reload the authorized page over HTTP.
+Staff, delivery, owner workspace, marketplace, customer quotation, and cart
+changes are delivered over Socket.IO. Platform user changes notify connected
+administrators. The server publishes small, role-, store-, and customer-scoped
+refresh notifications only after a database transaction commits; browsers then
+reload the authorized page over HTTP.
 Existing HTTP routes remain responsible for reads, writes, validation, and
 permissions. If an owner has unsaved form changes, the refresh is deferred.
 The browser uses WebSocket-only transport (so a server misconfiguration cannot

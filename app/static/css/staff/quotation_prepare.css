@@ -75,6 +75,25 @@
   padding-left: 18px;
 }
 
+.owner-quotation-customer-request {
+  border: 1px solid #f0dfc9;
+  border-radius: 7px;
+  background: #fffaf4;
+  padding: 11px 14px;
+  color: #526179;
+  font-size: 10px;
+}
+
+.owner-quotation-customer-request strong {
+  color: #34425b;
+  font-size: 10px;
+}
+
+.owner-quotation-customer-request p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+
 .owner-quotation-prepare-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;

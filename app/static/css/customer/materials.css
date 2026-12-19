@@ -688,6 +688,22 @@
   color: #9a3412;
 }
 
+.customer-material-actions a,
+.customer-material-actions button[type="submit"] {
+  border-color: #d1d5db;
+  background: #f3f4f6;
+  color: #475569;
+}
+
+.customer-material-actions a:hover,
+.customer-material-actions a:focus-visible,
+.customer-material-actions button[type="submit"]:hover,
+.customer-material-actions button[type="submit"]:focus-visible {
+  border-color: #9ca3af;
+  background: #e5e7eb;
+  color: #334155;
+}
+
 .customer-material-actions button:disabled {
   cursor: not-allowed;
   color: #8994a5;
@@ -1276,7 +1292,7 @@
   overflow: hidden;
   isolation: isolate;
   border-radius: 0.4rem;
-  background: linear-gradient(135deg, #edf2ff 0%, #f7f2ff 58%, #fff5e9 100%);
+  background: var(--customer-material-image-surface);
 }
 
 .customer-material-discovery-page .customer-material-detail-image {

@@ -1,0 +1,15 @@
+{% set checkout_steps = [
+  ("cart", "Review cart"),
+  ("delivery", "Delivery or pickup"),
+  ("payment", "Payment & confirmation")
+] %}
+{% set checkout_step_index = {"cart": 0, "delivery": 1, "payment": 2}[current_checkout_step] %}
+<ol class="checkout-steps" aria-label="Checkout progress">
+  {% for step_id, step_label in checkout_steps %}
+    {% set step_index = loop.index0 %}
+    <li class="{{ 'is-current' if step_index == checkout_step_index else 'is-complete' if step_index < checkout_step_index else '' }}" {% if step_index == checkout_step_index %}aria-current="step"{% endif %}>
+      <span class="checkout-step-number">{{ loop.index }}</span>
+      <span class="checkout-step-label">{{ step_label }}</span>
+    </li>
+  {% endfor %}
+</ol>

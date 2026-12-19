@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from app.extensions import db
@@ -309,10 +309,19 @@ def test_edit_and_view_delivery_are_owner_scoped_and_update_details(
         owner = _create_owner("delivery-edit-owner@example.com")
         other_owner = _create_owner("delivery-edit-other@example.com")
         order = _create_order(owner.id, "ORD-DLV-3001")
-        delivery = _create_delivery(owner.id, order)
+        driver = Driver(
+            owner_id=owner.id,
+            driver_name="Assigned Delivery Driver",
+            availability_status="available",
+        )
+        db.session.add(driver)
+        db.session.flush()
+        delivery = _create_delivery(owner.id, order, driver=driver)
+        delivery.accepted_at = datetime.now(timezone.utc)
         delivery.delivery_latitude = 14.5000
         delivery.delivery_longitude = 120.9000
         delivery_id = delivery.delivery_id
+        driver_id = driver.driver_id
         other_id = other_owner.id
         owner_id = owner.id
         db.session.commit()
@@ -330,7 +339,7 @@ def test_edit_and_view_delivery_are_owner_scoped_and_update_details(
             "delivery_date": date.today().isoformat(),
             "time_slot": "1:00 PM - 3:00 PM",
             "delivery_fee": "200.00",
-            "driver_id": "",
+            "driver_id": str(driver_id),
         },
         follow_redirects=True,
     )
@@ -345,6 +354,8 @@ def test_edit_and_view_delivery_are_owner_scoped_and_update_details(
         assert delivery.delivery_fee == Decimal("200.00")
         assert delivery.delivery_latitude == 14.5764
         assert delivery.delivery_longitude == 121.0851
+        assert delivery.driver_id == driver_id
+        assert delivery.accepted_at is None
 
     _login_as(client, other_id)
     assert client.get(f"/owner/deliveries/{delivery_id}/view").status_code == 404
@@ -420,6 +431,21 @@ def test_delivery_workflow_updates_order_and_driver_availability(
         db.session.commit()
 
     _login_as(client, owner_id)
+    blocked_dispatch = client.post(
+        f"/owner/deliveries/{delivery_id}/view",
+        data={"csrf_token": csrf_token_for(client), "action": "dispatch"},
+        follow_redirects=True,
+    )
+    assert blocked_dispatch.status_code == 200
+    assert b"Wait for the assigned driver to confirm receipt" in (
+        blocked_dispatch.data
+    )
+    with app.app_context():
+        delivery = db.session.get(Delivery, delivery_id)
+        assert delivery.status == "scheduled"
+        delivery.accepted_at = datetime.now(timezone.utc)
+        db.session.commit()
+
     dispatch_response = client.post(
         f"/owner/deliveries/{delivery_id}/view",
         data={"csrf_token": csrf_token_for(client), "action": "dispatch"},
@@ -487,7 +513,10 @@ def test_unpaid_cod_cannot_be_completed_from_owner_delivery_or_order_page(
         follow_redirects=True,
     )
     assert order_response.status_code == 200
-    assert b"Record the COD payment before completing this delivery." in order_response.data
+    assert (
+        b"Continue this delivery from Delivery coordination"
+        in order_response.data
+    )
     with app.app_context():
         saved_delivery = db.session.get(Delivery, delivery_id)
         saved_order = db.session.get(Order, "ORD-DLV-COD-GUARD")
@@ -495,7 +524,70 @@ def test_unpaid_cod_cannot_be_completed_from_owner_delivery_or_order_page(
         assert saved_order.order_status == "out_for_delivery"
 
 
-def test_advancing_order_updates_assigned_driver_availability(
+def test_unpaid_paymongo_order_cannot_be_dispatched_or_completed(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("delivery-paymongo-owner@example.com")
+        order = _create_order(
+            owner.id,
+            "ORD-DLV-PAYMONGO-GUARD",
+            status="preparing",
+        )
+        order.payment_method = "paymongo"
+        order.payment_status = "awaiting_payment"
+        driver = Driver(
+            owner_id=owner.id,
+            driver_name="PayMongo Driver",
+            availability_status="available",
+        )
+        db.session.add(driver)
+        db.session.flush()
+        delivery = _create_delivery(owner.id, order, driver=driver)
+        delivery.accepted_at = datetime.now(timezone.utc)
+        delivery_id = delivery.delivery_id
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    dispatch_response = client.post(
+        f"/owner/deliveries/{delivery_id}/view",
+        data={"csrf_token": csrf_token_for(client), "action": "dispatch"},
+        follow_redirects=True,
+    )
+    assert dispatch_response.status_code == 200
+    assert b"Confirm the PayMongo payment before dispatching this delivery." in (
+        dispatch_response.data
+    )
+    with app.app_context():
+        delivery = db.session.get(Delivery, delivery_id)
+        order = db.session.get(Order, "ORD-DLV-PAYMONGO-GUARD")
+        assert delivery.status == "scheduled"
+        assert order.order_status == "preparing"
+        delivery.status = "out_for_delivery"
+        order.order_status = "out_for_delivery"
+        db.session.commit()
+
+    complete_response = client.post(
+        f"/owner/deliveries/{delivery_id}/view",
+        data={"csrf_token": csrf_token_for(client), "action": "complete"},
+        follow_redirects=True,
+    )
+    assert complete_response.status_code == 200
+    assert (
+        b"Confirm the PayMongo payment before completing this delivery."
+        in complete_response.data
+    )
+    with app.app_context():
+        delivery = db.session.get(Delivery, delivery_id)
+        order = db.session.get(Order, "ORD-DLV-PAYMONGO-GUARD")
+        assert delivery.status == "out_for_delivery"
+        assert order.order_status == "out_for_delivery"
+
+
+def test_order_progression_leaves_delivery_status_to_driver_workflow(
     app,
     client,
     csrf_token_for,
@@ -524,8 +616,10 @@ def test_advancing_order_updates_assigned_driver_availability(
     )
 
     assert response.status_code == 200
+    assert b"Continue this delivery from Delivery coordination" in response.data
     with app.app_context():
-        assert db.session.get(Delivery, delivery_id).status == "out_for_delivery"
+        assert db.session.get(Delivery, delivery_id).status == "scheduled"
+        assert db.session.get(Order, "ORD-DLV-5001").order_status == "preparing"
         driver = db.session.get(Driver, driver_id)
-        assert driver.availability_status == "on_delivery"
-        assert driver.current_assignment == "ORD-DLV-5001"
+        assert driver.availability_status == "available"
+        assert driver.current_assignment is None

@@ -1,0 +1,125 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}My orders — BuildCompare{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-9') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-commerce-page">
+  <nav class="quotation-breadcrumb" aria-label="Breadcrumb"><span>Purchase &amp; track</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span>My orders</span></nav>
+  <header class="commerce-heading">
+    <div>
+      <p class="quotation-eyebrow">CUSTOMER / PURCHASE HISTORY</p>
+      <h1>My orders</h1>
+      <p>Review your purchases, order progress, and delivery details.</p>
+    </div>
+    <a class="quotation-secondary-button" href="{{ url_for('main.customer_cart') }}"><i class="bi bi-cart3" aria-hidden="true"></i>Shopping cart</a>
+  </header>
+
+  {% set active_commerce_tab = "orders" %}
+  {% include "customer/_commerce_tabs.html" %}
+
+  {% if orders %}
+    <div class="commerce-workspace">
+      <section class="commerce-record-panel" aria-labelledby="orderHistoryTitle">
+        <header class="commerce-panel-heading">
+          <div><h2 id="orderHistoryTitle">Order history</h2><p>Most recent orders first</p></div>
+          <span>{{ total_count }} {{ "record" if total_count == 1 else "records" }}</span>
+        </header>
+        <div class="commerce-record-list">
+          {% for order in orders %}
+            <a
+              class="commerce-record-row {{ 'is-selected' if selected_order and order.order_id == selected_order.order_id else '' }}"
+              data-commerce-record="{{ order.order_id }}"
+              href="{{ url_for('main.customer_orders', page=page, order_id=order.order_id) }}"
+              {% if selected_order and order.order_id == selected_order.order_id %}aria-current="true"{% endif %}
+            >
+              <span class="commerce-record-icon" aria-hidden="true"><i class="bi bi-receipt"></i></span>
+              <span class="commerce-record-copy">
+                <strong class="commerce-record-id">{{ order.order_id }}</strong>
+                <span class="commerce-record-store">{{ order.owner.store_name or "Hardware store" }}</span>
+                <span class="commerce-record-meta">Placed {{ order.created_at.strftime("%d %b %Y") }} <span aria-hidden="true">·</span> {{ "Delivery" if order.fulfillment_method == "delivery" else "Store pickup" }} <span aria-hidden="true">·</span> {{ order.items|length }} {{ "item" if order.items|length == 1 else "items" }}</span>
+              </span>
+              <span class="commerce-record-trailing">
+                <span class="commerce-status commerce-status-{{ order.order_status }}">{{ order.order_status.replace("_", " ")|title }}</span>
+                <strong>₱{{ "{:,.2f}".format(order.amount) }}</strong>
+                <i class="bi bi-chevron-right commerce-record-chevron" aria-hidden="true"></i>
+              </span>
+            </a>
+          {% endfor %}
+        </div>
+        {% if page_count > 1 %}
+          <nav class="commerce-pagination" aria-label="Order history pages">
+            <span>Showing {{ (page - 1) * customer_commerce_page_size + 1 }}–{{ (page - 1) * customer_commerce_page_size + orders|length }} of {{ total_count }}</span>
+            <div>
+              {% if page > 1 %}<a href="{{ url_for('main.customer_orders', page=page - 1) }}">Previous</a>{% else %}<span aria-disabled="true">Previous</span>{% endif %}
+              <strong>Page {{ page }} of {{ page_count }}</strong>
+              {% if page < page_count %}<a href="{{ url_for('main.customer_orders', page=page + 1) }}">Next</a>{% else %}<span aria-disabled="true">Next</span>{% endif %}
+            </div>
+          </nav>
+        {% endif %}
+      </section>
+
+      {% if selected_order %}
+        <article class="commerce-detail-panel" aria-labelledby="selectedOrderTitle">
+          <header class="commerce-detail-heading">
+            <div>
+              <p class="commerce-detail-kicker">ORDER SUMMARY</p>
+              <h2 id="selectedOrderTitle">{{ selected_order.owner.store_name or "Hardware store" }}</h2>
+              <p>{{ selected_order.order_id }} <span aria-hidden="true">·</span> Placed {{ selected_order.created_at.strftime("%d %b %Y at %I:%M %p") }}</p>
+            </div>
+            <span class="commerce-status commerce-status-{{ selected_order.order_status }}">{{ selected_order.order_status.replace("_", " ")|title }}</span>
+          </header>
+
+          <div class="commerce-detail-facts">
+            <div><span>Fulfillment</span><strong><i class="bi {{ 'bi-truck' if selected_order.fulfillment_method == 'delivery' else 'bi-shop' }}" aria-hidden="true"></i>{{ "Delivery" if selected_order.fulfillment_method == "delivery" else "Store pickup" }}</strong></div>
+            <div><span>Payment</span><strong>{{ "PayMongo" if selected_order.payment_method == "paymongo" else "Cash on delivery" if selected_order.payment_method == "cod" else selected_order.payment_method.replace("_", " ")|title }}</strong></div>
+          </div>
+
+          {% if delivery %}
+            <div class="commerce-detail-notice">
+              <i class="bi bi-geo-alt" aria-hidden="true"></i>
+              <span>{{ delivery.delivery_address }}{% if delivery.delivery_date %} · {{ delivery.delivery_date.strftime("%d %b %Y") }}{% endif %}</span>
+            </div>
+          {% elif selected_order.fulfillment_method == "pickup" %}
+            <div class="commerce-detail-notice">
+              <i class="bi bi-geo-alt" aria-hidden="true"></i>
+              <span>{{ selected_order.owner.store_location or "Contact the store to confirm its pickup address." }}</span>
+            </div>
+          {% endif %}
+
+          {% set order = selected_order %}
+          {% include "customer/_commerce_order_items.html" %}
+
+          <dl class="commerce-detail-total"><div><dt>Order total</dt><dd>₱{{ "{:,.2f}".format(selected_order.amount) }}</dd></div></dl>
+          <div class="commerce-detail-payment">
+            <span>Payment status</span>
+            <span class="commerce-status commerce-status-{{ selected_order.payment_status }}">{{ selected_order.payment_status.replace("_", " ")|title }}</span>
+          </div>
+
+          <div class="commerce-detail-actions">
+            <a class="commerce-primary-action" href="{{ url_for('main.customer_order_detail', order_id=selected_order.order_id) }}">
+              <span class="commerce-action-icon"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+              <span>View full order</span>
+              <i class="bi bi-arrow-up-right commerce-action-arrow" aria-hidden="true"></i>
+            </a>
+            {% if selected_order.payment_method == "paymongo" and payment and payment.status == "awaiting_payment" and selected_order.order_status != "cancelled" %}
+              <form method="post" action="{{ url_for('main.customer_order_paymongo_checkout', order_id=selected_order.order_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="commerce-secondary-action" type="submit">Continue payment</button>
+              </form>
+            {% endif %}
+          </div>
+        </article>
+      {% endif %}
+    </div>
+  {% else %}
+    <section class="quotation-empty-state">
+      <span class="quotation-empty-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+      <h2>No orders yet</h2><p>Orders placed from accepted quotations will appear here with their store and fulfillment status.</p>
+      <a class="quotation-primary-button" href="{{ url_for('main.customer_cart') }}">Go to shopping cart</a>
+    </section>
+  {% endif %}
+</main>
+{% endblock %}

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from app.extensions import db, socketio
 from app.models.comparison import CustomerComparisonList
+from app.models.customer_cart import CustomerCart
 from app.models.product import Product
 from app.models.user import AccountStatus, User, UserRole
 from app.realtime import (
@@ -251,6 +252,19 @@ def test_websocket_notifications_are_authorized_and_store_scoped(app):
     ]
     assert customer_events[0]["args"][0] == {"refresh": True}
     assert other_customer_socket.get_received("/customer") == []
+
+    with app.app_context():
+        db.session.add(CustomerCart(customer_id=customer_id, owner_id=owner_id))
+        db.session.commit()
+
+    customer_events = customer_socket.get_received("/customer")
+    assert [event["name"] for event in customer_events] == [
+        "customer_data_changed"
+    ]
+    assert other_customer_socket.get_received("/customer") == []
+    assert owner_socket.get_received("/owner") == []
+    assert staff_socket.get_received("/staff") == []
+    assert admin_socket.get_received("/admin") == []
 
     with app.app_context():
         db.session.add(

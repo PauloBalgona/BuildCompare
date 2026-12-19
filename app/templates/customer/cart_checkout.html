@@ -1,0 +1,252 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}{{ "Delivery and pickup" if stage == "delivery" else "Payment and confirmation" }} — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-6') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-5') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-checkout-page">
+  <nav class="quotation-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.customer_cart') }}">Shopping cart</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>{{ "Delivery and pickup" if stage == "delivery" else "Payment and confirmation" }}</span>
+  </nav>
+
+  <header class="checkout-heading">
+    <div>
+      <p class="quotation-eyebrow">{{ "DELIVERY & PICKUP" if stage == "delivery" else "PAYMENT & CONFIRMATION" }}</p>
+      <h1>{{ "Delivery and pickup" if stage == "delivery" else "Payment and confirmation" }}</h1>
+      <p>{{ "Choose how and when you would like to receive your materials." if stage == "delivery" else "Review your payment method and confirm your purchase." }}</p>
+    </div>
+  </header>
+
+  {% set current_checkout_step = "delivery" if stage == "delivery" else "payment" %}
+  {% include "customer/_checkout_steps.html" %}
+
+  <form method="post" class="checkout-layout checkout-stage-layout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <section class="checkout-main-panel">
+      {% if stage == "delivery" %}
+        <fieldset class="checkout-fulfillment-options">
+          <legend>Choose a fulfillment method</legend>
+          <label class="checkout-fulfillment-card {{ 'is-selected' if form_values.fulfillment_method == 'delivery' else '' }}">
+            <input type="radio" name="fulfillment_method" value="delivery" {% if form_values.fulfillment_method == "delivery" %}checked{% endif %} required>
+            <span class="checkout-fulfillment-icon"><i class="bi bi-truck" aria-hidden="true"></i></span>
+            <span class="checkout-fulfillment-copy">
+              <strong>Store delivery</strong>
+              <small>Materials delivered to your address.</small>
+            </span>
+          </label>
+          <label class="checkout-fulfillment-card {{ 'is-selected' if form_values.fulfillment_method == 'pickup' else '' }}">
+            <input type="radio" name="fulfillment_method" value="pickup" {% if form_values.fulfillment_method == "pickup" %}checked{% endif %} required>
+            <span class="checkout-fulfillment-icon"><i class="bi bi-shop" aria-hidden="true"></i></span>
+            <span class="checkout-fulfillment-copy">
+              <strong>In-store pickup</strong>
+              <small>Collect your order from the store.</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <section class="checkout-form-section" aria-labelledby="deliveryInformationTitle">
+          <h2 id="deliveryInformationTitle">Delivery information</h2>
+          <div class="checkout-fields-grid">
+            <label>
+              <span>Recipient name</span>
+              <input type="text" name="recipient_name" value="{{ form_values.recipient_name }}" maxlength="150" autocomplete="name" required>
+            </label>
+            <label>
+              <span>Mobile number</span>
+              <input type="tel" name="contact_number" value="{{ form_values.contact_number }}" maxlength="50" autocomplete="tel" required>
+            </label>
+          </div>
+          <fieldset class="checkout-delivery-fields" data-checkout-delivery-fields>
+            <legend class="visually-hidden">Store delivery address and schedule</legend>
+            <div class="checkout-fields-grid">
+              <label class="checkout-field-wide">
+                <span>Street address</span>
+                <input type="text" name="delivery_address" value="{{ form_values.delivery_address }}" maxlength="1000" autocomplete="street-address" data-delivery-required>
+              </label>
+              <label>
+                <span>City / municipality</span>
+                <input type="text" name="delivery_city_municipality" value="{{ form_values.delivery_city_municipality }}" maxlength="100" autocomplete="address-level2" data-delivery-required>
+              </label>
+              <label>
+                <span>Delivery date</span>
+                <input type="date" name="delivery_date" value="{{ form_values.delivery_date }}" min="{{ minimum_delivery_date }}" max="{{ maximum_delivery_date }}" data-delivery-required>
+              </label>
+              <label>
+                <span>Preferred time slot</span>
+                <select name="time_slot" data-delivery-required>
+                  {% for slot in time_slots %}
+                    <option value="{{ slot }}" {% if form_values.time_slot == slot %}selected{% endif %}>{{ slot }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label class="checkout-field-wide">
+                <span>Delivery instructions <small>(optional)</small></span>
+                <textarea name="delivery_instructions" maxlength="500" rows="2" placeholder="Landmark, gate, or drop-off notes">{{ form_values.delivery_instructions }}</textarea>
+              </label>
+            </div>
+          </fieldset>
+          <div class="checkout-pickup-information" data-checkout-pickup-information hidden>
+            <i class="bi bi-geo-alt" aria-hidden="true"></i>
+            <span><strong>Pickup location</strong>{{ cart.owner.store_location or "Contact the store to confirm its pickup address." }}</span>
+          </div>
+        </section>
+      {% else %}
+        <section class="checkout-payment-section" aria-labelledby="checkoutPaymentTitle">
+          <header class="checkout-payment-heading">
+            <h2 id="checkoutPaymentTitle">Choose how to pay</h2>
+            <p>Select the payment option that works best for you.</p>
+          </header>
+          <fieldset class="checkout-payment-choices">
+            <legend class="visually-hidden">Select a payment method</legend>
+            {% if paymongo_enabled %}
+              <label class="checkout-payment-option {{ 'is-selected' if form_values.payment_method == 'paymongo' else '' }}">
+                <input type="radio" name="payment_method" value="paymongo" {% if form_values.payment_method == "paymongo" %}checked{% endif %} required>
+                <span class="checkout-payment-radio" aria-hidden="true"></span>
+                <span class="checkout-payment-symbol" aria-hidden="true"><i class="bi bi-credit-card-2-front"></i></span>
+                <span class="checkout-payment-copy">
+                  <span class="checkout-payment-title-row">
+                    <strong>Pay online</strong>
+                    <span class="checkout-payment-provider">PayMongo</span>
+                  </span>
+                  <small>Secure checkout with cards, e-wallets, or QR Ph.</small>
+                  {% set paymongo_method_labels = {
+                    "card": "Cards",
+                    "gcash": "GCash",
+                    "paymaya": "Maya",
+                    "qrph": "QR Ph",
+                    "grab_pay": "GrabPay",
+                    "billease": "BillEase",
+                    "dob": "Online banking"
+                  } %}
+                  <span class="checkout-payment-methods" aria-label="Available PayMongo payment methods">
+                    {% for method in paymongo_payment_methods %}
+                      <span>{{ paymongo_method_labels.get(method, method.replace("_", " ")|title) }}</span>
+                    {% endfor %}
+                  </span>
+                </span>
+                <i class="bi bi-chevron-right checkout-payment-chevron" aria-hidden="true"></i>
+              </label>
+            {% endif %}
+            {% if cart.fulfillment_method == "delivery" %}
+              <label class="checkout-payment-option {{ 'is-selected' if form_values.payment_method == 'cod' else '' }}">
+                <input type="radio" name="payment_method" value="cod" {% if form_values.payment_method == "cod" or not paymongo_enabled %}checked{% endif %} required>
+                <span class="checkout-payment-radio" aria-hidden="true"></span>
+                <span class="checkout-payment-symbol" aria-hidden="true"><i class="bi bi-cash-coin"></i></span>
+                <span class="checkout-payment-copy">
+                  <span class="checkout-payment-title-row"><strong>Cash on delivery</strong></span>
+                  <small>Pay when your order arrives.</small>
+                </span>
+                <i class="bi bi-chevron-right checkout-payment-chevron" aria-hidden="true"></i>
+              </label>
+            {% else %}
+              <label class="checkout-payment-option {{ 'is-selected' if form_values.payment_method == 'cash' else '' }}">
+                <input type="radio" name="payment_method" value="cash" {% if form_values.payment_method == "cash" or not paymongo_enabled %}checked{% endif %} required>
+                <span class="checkout-payment-radio" aria-hidden="true"></span>
+                <span class="checkout-payment-symbol" aria-hidden="true"><i class="bi bi-shop"></i></span>
+                <span class="checkout-payment-copy">
+                  <span class="checkout-payment-title-row"><strong>Pay in store</strong></span>
+                  <small>Pay when you collect your order.</small>
+                </span>
+                <i class="bi bi-chevron-right checkout-payment-chevron" aria-hidden="true"></i>
+              </label>
+            {% endif %}
+          </fieldset>
+          {% if paymongo_enabled %}
+            <p class="checkout-secure-note">
+              <i class="bi bi-shield-check" aria-hidden="true"></i>
+              Complete payment securely through PayMongo. BuildCompare does not store payment details; your order updates after a verified notification.
+            </p>
+          {% else %}
+            <p class="checkout-secure-note" role="status">
+              <i class="bi bi-info-circle" aria-hidden="true"></i>
+              Online payment is temporarily unavailable. You can still place your order using the payment option above.
+            </p>
+          {% endif %}
+        </section>
+
+        <section class="checkout-review-section" aria-labelledby="checkoutReviewTitle">
+          <header>
+            <h2 id="checkoutReviewTitle">Review before placing your order</h2>
+            <a href="{{ url_for('main.customer_cart_delivery', cart_id=cart.cart_id) }}">Edit delivery details</a>
+          </header>
+          <dl class="checkout-review-details">
+            <div><dt>Recipient</dt><dd>{{ cart.recipient_name }}</dd></div>
+            <div><dt>Mobile number</dt><dd>{{ cart.contact_number }}</dd></div>
+            {% if cart.fulfillment_method == "delivery" %}
+              <div class="checkout-review-wide"><dt>Delivery address</dt><dd>{{ cart.delivery_address }}, {{ cart.delivery_city_municipality }}</dd></div>
+              <div class="checkout-review-wide"><dt>Estimated delivery</dt><dd>{{ cart.delivery_date.strftime("%d %b %Y") if cart.delivery_date else "To be confirmed" }} · {{ cart.time_slot }}</dd></div>
+              {% if cart.delivery_instructions %}<div class="checkout-review-wide"><dt>Instructions</dt><dd>{{ cart.delivery_instructions }}</dd></div>{% endif %}
+            {% else %}
+              <div class="checkout-review-wide"><dt>Pickup location</dt><dd>{{ cart.owner.store_location or "Contact the store to confirm its pickup address." }}</dd></div>
+            {% endif %}
+          </dl>
+        </section>
+      {% endif %}
+    </section>
+
+    <aside class="checkout-summary-panel checkout-order-summary" aria-labelledby="checkoutSummaryTitle">
+      {% if stage == "delivery" %}
+        <div class="checkout-summary-store-heading">
+          <div>
+            <p class="checkout-card-kicker">YOUR STORE</p>
+            <h2 id="checkoutSummaryTitle">{{ cart.owner.store_name or "Hardware store" }}</h2>
+          </div>
+          <i class="bi bi-shop" aria-hidden="true"></i>
+        </div>
+        <div class="checkout-summary-fulfillment">
+          <strong data-checkout-fulfillment-label>{{ "Store delivery" if cart.fulfillment_method == "delivery" else "In-store pickup" }}</strong>
+          <span data-checkout-delivery-date>{{ cart.delivery_date.strftime("%d %b %Y") if cart.delivery_date else "" }}{% if cart.time_slot %} · {{ cart.time_slot }}{% endif %}</span>
+          <span data-checkout-pickup-address hidden>{{ cart.owner.store_location or "Contact the store to confirm its pickup address." }}</span>
+        </div>
+        <dl class="checkout-summary-totals">
+          <div><dt>Delivery fee</dt><dd data-checkout-delivery-fee data-delivery-fee="{{ delivery_estimate.delivery_fee }}" data-pickup-fee="0.00">₱{{ "{:,.2f}".format(summary.delivery_fee) }}</dd></div>
+          <div class="checkout-total"><dt>Estimated total</dt><dd data-checkout-estimated-total data-delivery-total="{{ delivery_estimate.total }}" data-pickup-total="{{ pickup_estimate.total }}">₱{{ "{:,.2f}".format(summary.total) }}</dd></div>
+        </dl>
+        <p class="checkout-summary-note">Your delivery fee is estimated and confirmed by the store before dispatch.</p>
+        <button class="quotation-primary-button checkout-summary-action" type="submit">
+          Continue to payment <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </button>
+        <a class="checkout-cancel-link" href="{{ url_for('main.customer_cart') }}">Cancel checkout</a>
+      {% else %}
+        <div class="checkout-summary-store-heading">
+          <div>
+            <p class="checkout-card-kicker">YOUR ORDER</p>
+            <h2 id="checkoutSummaryTitle">{{ cart.owner.store_name or "Hardware store" }}</h2>
+          </div>
+          <i class="bi bi-shop" aria-hidden="true"></i>
+        </div>
+        <ul class="checkout-summary-items">
+          {% for item in cart.items %}
+            <li>
+              <span><strong>{{ item.quantity }} × {{ item.product_name }}</strong>{% if item.specification %}<small>{{ item.specification }}</small>{% endif %}</span>
+              <strong>₱{{ "{:,.2f}".format(item.line_total) }}</strong>
+            </li>
+          {% endfor %}
+        </ul>
+        <dl class="checkout-summary-totals">
+          <div><dt>Materials subtotal</dt><dd>₱{{ "{:,.2f}".format(summary.subtotal) }}</dd></div>
+          {% if summary.discount %}<div><dt>Quotation discounts</dt><dd>−₱{{ "{:,.2f}".format(summary.discount) }}</dd></div>{% endif %}
+          <div><dt>Delivery fee</dt><dd>₱{{ "{:,.2f}".format(summary.delivery_fee) }}</dd></div>
+          <div class="checkout-total"><dt>Amount due {{ "on delivery" if cart.fulfillment_method == "delivery" else "at pickup" }}</dt><dd>₱{{ "{:,.2f}".format(summary.total) }}</dd></div>
+        </dl>
+        <p class="checkout-summary-note">The store confirms final availability and delivery details after you place the order.</p>
+        <button class="quotation-primary-button checkout-summary-action" type="submit">
+          <span data-checkout-submit-label>{{ "Continue to secure payment" if form_values.payment_method == "paymongo" else "Place order" }}</span>
+          <span>₱{{ "{:,.2f}".format(summary.total) }}</span>
+        </button>
+      {% endif %}
+    </aside>
+  </form>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/checkout.js', v='customer-checkout-2') }}" defer></script>
+{% endblock %}

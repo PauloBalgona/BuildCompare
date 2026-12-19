@@ -12,7 +12,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user
-from flask_wtf.csrf import CSRFProtect
+from sqlalchemy import func
 from werkzeug.exceptions import NotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -27,7 +27,7 @@ from app.services.product_image_storage import (
 from app.utils.team_permissions import team_permissions_for
 from app.utils.user_live import get_admin_user_live_state
 
-from .extensions import db, limiter, login_manager, migrate
+from .extensions import csrf, db, limiter, login_manager, migrate
 
 
 def create_app(config_overrides=None):
@@ -56,7 +56,7 @@ def create_app(config_overrides=None):
 
     init_realtime(app)
     limiter.init_app(app)
-    CSRFProtect(app)
+    csrf.init_app(app)
     login_manager.login_view = "auth.login"
 
     @app.context_processor
@@ -82,6 +82,26 @@ def create_app(config_overrides=None):
         ):
             return {"team_permissions": team_permissions_for(current_user)}
         return {"team_permissions": {}}
+
+    @app.context_processor
+    def inject_customer_cart_count():
+        cart_item_count = 0
+        if (
+            request.blueprint == "main"
+            and current_user.is_authenticated
+            and getattr(current_user, "role", None) == "customer"
+        ):
+            from app.models.customer_cart import CustomerCart, CustomerCartItem
+
+            cart_item_count = db.session.scalar(
+                db.select(func.count(CustomerCartItem.cart_item_id))
+                .join(CustomerCart)
+                .where(
+                    CustomerCart.customer_id == current_user.id,
+                    CustomerCart.status == "active",
+                )
+            ) or 0
+        return {"customer_cart_count": cart_item_count}
 
     @app.template_filter("product_image_src")
     def product_image_src(image_reference):

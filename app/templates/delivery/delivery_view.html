@@ -164,17 +164,25 @@
               The linked order must be marked as preparing before dispatch.
             {% elif delivery.status == "scheduled" and not delivery.driver_id %}
               Assign an available driver before dispatching this delivery.
+            {% elif delivery.status == "scheduled" and not delivery.accepted_at %}
+              The assigned driver must confirm receipt before dispatch.
             {% elif delivery.status == "scheduled" %}
-              Dispatching moves the linked order to “Out for delivery”.
+              The assigned driver has confirmed receipt. Dispatching moves the linked order to “Out for delivery”.
             {% else %}
               Confirm with the customer, then mark the delivery complete.
             {% endif %}
           </p>
           {% if delivery.status == "scheduled" %}
-            {% if can_dispatch %}
+            {% if not delivery.driver_id %}
+              <a class="owner-delivery-secondary-button owner-delivery-wide-button" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">Assign a driver</a>
+            {% elif not delivery.accepted_at %}
+              <button type="button" class="owner-delivery-primary-button owner-delivery-wide-button" disabled>Waiting for driver acceptance</button>
+            {% elif delivery.order.order_status != "preparing" %}
+              <button type="button" class="owner-delivery-primary-button owner-delivery-wide-button" disabled>Waiting for order preparation</button>
+            {% elif can_dispatch %}
               <form method="post" class="owner-delivery-workflow-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-primary-button" type="submit" name="action" value="dispatch"><i data-lucide="truck"></i>Dispatch delivery</button></form>
             {% else %}
-              <a class="owner-delivery-secondary-button owner-delivery-wide-button" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">{{ "Assign a driver" if not delivery.driver_id else "Update delivery" }}</a>
+              <a class="owner-delivery-secondary-button owner-delivery-wide-button" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">Update delivery</a>
             {% endif %}
             {% if can_cancel %}
               <form method="post" class="owner-delivery-workflow-form" onsubmit="return confirm('Cancel this delivery and its linked order?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-danger-button" type="submit" name="action" value="cancel">Cancel delivery</button></form>

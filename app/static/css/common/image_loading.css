@@ -1,0 +1,44 @@
+img.bc-lazy-image-pending {
+  color: transparent;
+  background-color: #edf1f6;
+  background-image:
+    linear-gradient(
+      105deg,
+      transparent 34%,
+      rgb(255 255 255 / 72%) 50%,
+      transparent 66%
+    ),
+    url("/static/images/bc-image-loader.svg");
+  background-position: 120% 0, center;
+  background-repeat: no-repeat;
+  background-size: 220% 100%, 64px 64px;
+  animation: bc-image-shimmer 1.35s ease-in-out infinite;
+}
+
+img.bc-lazy-image-loaded {
+  background: none;
+  animation: none;
+}
+
+img.bc-lazy-image-failed {
+  color: transparent;
+  background-color: #edf1f6;
+  background-image: url("/static/images/bc-image-loader.svg");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 64px 64px;
+  animation: none;
+}
+
+@keyframes bc-image-shimmer {
+  to {
+    background-position: -120% 0, center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  img.bc-lazy-image-pending {
+    animation: none;
+    background-position: center, center;
+  }
+}

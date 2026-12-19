@@ -14,6 +14,7 @@ from app.routes.owner import (
     SQLAlchemyError,
     User,
     UserRole,
+    _cancel_order_and_restore_stock,
     _owner_layout_context,
     _require_approved_store_staff,
     abort,
@@ -236,6 +237,13 @@ def _validate_delivery_form(owner_id, form, *, delivery=None):
         and driver is None
     ):
         errors.append("An in-progress delivery must keep its assigned driver.")
+    if (
+        delivery
+        and delivery.status == "out_for_delivery"
+        and driver is not None
+        and driver.driver_id != delivery.driver_id
+    ):
+        errors.append("An active delivery cannot be reassigned while it is on route.")
 
     return values, order, delivery_date, delivery_fee, driver, errors
 
@@ -565,6 +573,14 @@ def delivery_edit(delivery_id):
 
         previous_driver_id = delivery.driver_id
         address_changed = delivery.delivery_address != values["delivery_address"]
+        assignment_changed = (
+            previous_driver_id != (driver.driver_id if driver else None)
+            or address_changed
+            or delivery.delivery_date != delivery_date
+            or delivery.time_slot != values["time_slot"]
+            or delivery.customer_name != values["customer_name"]
+            or delivery.contact_number != (values["contact_number"] or None)
+        )
         delivery.customer_name = values["customer_name"]
         delivery.contact_number = values["contact_number"] or None
         delivery.delivery_address = values["delivery_address"]
@@ -584,6 +600,8 @@ def delivery_edit(delivery_id):
         delivery.time_slot = values["time_slot"]
         delivery.delivery_fee = delivery_fee
         delivery.driver_id = driver.driver_id if driver else None
+        if delivery.status == "scheduled" and assignment_changed:
+            delivery.accepted_at = None
         if delivery.status == "out_for_delivery":
             _refresh_delivery_driver(owner_id, previous_driver_id)
             _refresh_delivery_driver(owner_id, delivery.driver_id)
@@ -643,6 +661,21 @@ def delivery_view(delivery_id):
             if delivery.order.order_status != "preparing":
                 flash("The order must be preparing before it can be dispatched.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            if delivery.accepted_at is None:
+                flash(
+                    "Wait for the assigned driver to confirm receipt before dispatching.",
+                    "warning",
+                )
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            if (
+                delivery.order.payment_method == "paymongo"
+                and delivery.order.payment_status != "paid"
+            ):
+                flash(
+                    "Confirm the PayMongo payment before dispatching this delivery.",
+                    "warning",
+                )
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             if delivery.driver_id is None:
                 flash("Assign an available driver before dispatching.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
@@ -658,11 +691,15 @@ def delivery_view(delivery_id):
                 flash("Only active deliveries can be marked delivered.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             if (
-                delivery.order.payment_method == "cod"
+                delivery.order.payment_method in {"cod", "paymongo"}
                 and delivery.order.payment_status != "paid"
             ):
                 flash(
-                    "Record the COD payment before completing this delivery.",
+                    (
+                        "Record the COD payment before completing this delivery."
+                        if delivery.order.payment_method == "cod"
+                        else "Confirm the PayMongo payment before completing this delivery."
+                    ),
                     "warning",
                 )
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
@@ -678,8 +715,13 @@ def delivery_view(delivery_id):
             ):
                 flash("Only scheduled deliveries for open orders can be cancelled.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
+            if not _cancel_order_and_restore_stock(delivery.order):
+                flash(
+                    "This order could not be safely cancelled. A PayMongo payment may still be active, or the order may already have changed.",
+                    "warning",
+                )
+                return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             delivery.status = "cancelled"
-            delivery.order.order_status = "cancelled"
             _refresh_delivery_driver(owner_id, delivery.driver_id)
             success_message = "Delivery and its order have been cancelled."
         else:
@@ -744,6 +786,7 @@ def delivery_view(delivery_id):
             delivery.status == "scheduled"
             and delivery.order.order_status == "preparing"
             and delivery.driver_id is not None
+            and delivery.accepted_at is not None
         ),
         can_cancel=(
             delivery.status == "scheduled"

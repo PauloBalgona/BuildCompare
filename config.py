@@ -66,6 +66,28 @@ class Config:
     )
     MAPBOX_ACCESS_TOKEN = os.getenv("MAPBOX_ACCESS_TOKEN", "").strip()
     MAPBOX_PUBLIC_TOKEN = os.getenv("MAPBOX_PUBLIC_TOKEN", "").strip()
+    PAYMONGO_MODE = os.getenv("PAYMONGO_MODE", "test").strip().lower()
+    PAYMONGO_SECRET_KEY = os.getenv("PAYMONGO_SECRET_KEY", "").strip()
+    PAYMONGO_PUBLIC_KEY = os.getenv("PAYMONGO_PUBLIC_KEY", "").strip()
+    PAYMONGO_TEST_WEBHOOK_SECRET = os.getenv(
+        "PAYMONGO_TEST_WEBHOOK_SECRET",
+        "",
+    ).strip()
+    PAYMONGO_LIVE_WEBHOOK_SECRET = os.getenv(
+        "PAYMONGO_LIVE_WEBHOOK_SECRET",
+        "",
+    ).strip()
+    PAYMONGO_PAYMENT_METHOD_TYPES = os.getenv(
+        "PAYMONGO_PAYMENT_METHOD_TYPES",
+        "card,gcash,paymaya,qrph",
+    ).strip()
+    PAYMONGO_RETURN_BASE_URL = os.getenv(
+        "PAYMONGO_RETURN_BASE_URL",
+        "",
+    ).strip().rstrip("/")
+    PAYMONGO_REQUEST_TIMEOUT_SECONDS = int(
+        os.getenv("PAYMONGO_REQUEST_TIMEOUT_SECONDS", "15")
+    )
 
     # Auth Route Rate Limits
     AUTH_LOGIN_LIMIT = os.getenv("AUTH_LOGIN_LIMIT", "10 per minute; 50 per hour")

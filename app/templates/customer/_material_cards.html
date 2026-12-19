@@ -1,4 +1,4 @@
-{% macro material_card(item, selected=false, comparison_list_id=none) %}
+{% macro material_card(item, selected=false, comparison_list_id=none, quotation_workflow=false, search_term="") %}
   <article
     class="customer-material-card {{ 'is-selected' if selected else '' }}"
     data-marketplace-product="{{ item.product_id }}"
@@ -54,7 +54,11 @@
           <form method="post" action="{{ url_for('main.compare_prices_add_item', list_id=comparison_list_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="product_id" value="{{ item.product_id }}">
-            <button type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add to list</button>
+            {% if quotation_workflow %}
+              <input type="hidden" name="return_to" value="quotation">
+              <input type="hidden" name="catalog_q" value="{{ search_term }}">
+            {% endif %}
+            <button type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i>{{ "Add to request" if quotation_workflow else "Add to list" }}</button>
           </form>
         {% else %}
           <form method="post" action="{{ url_for('main.compare_prices_add_from_product') }}">
@@ -81,13 +85,16 @@
   </article>
 {% endmacro %}
 
-{% macro material_filters(featured_stores, search_term, selected_category, selected_store_id, selected_min_price, selected_max_price, endpoint, comparison_list_id=none) %}
+{% macro material_filters(featured_stores, search_term, selected_category, selected_store_id, selected_min_price, selected_max_price, endpoint, comparison_list_id=none, quotation_workflow=false) %}
   <section id="customerMaterialFilterPanel" class="customer-material-filter" aria-labelledby="materialsFilterHeading">
     <h2 id="materialsFilterHeading"><i class="bi bi-sliders"></i> Filters</h2>
     <form id="customerMaterialsFilterForm" method="get" action="{{ url_for(endpoint) }}" data-material-filter-form>
       <input type="hidden" name="q" value="{{ search_term }}">
       {% if comparison_list_id %}
         <input type="hidden" name="comparison_list_id" value="{{ comparison_list_id }}">
+      {% endif %}
+      {% if quotation_workflow %}
+        <input type="hidden" name="flow" value="quotation">
       {% endif %}
       {% if selected_category %}
         <input type="hidden" name="category" value="{{ selected_category }}">
@@ -128,7 +135,7 @@
       </select>
 
       <button type="submit" class="customer-filter-apply"><i class="bi bi-check2" aria-hidden="true"></i>Apply filters</button>
-      <a class="customer-filter-clear" href="{{ url_for(endpoint, comparison_list_id=comparison_list_id) }}">Clear Filters</a>
+      <a class="customer-filter-clear" href="{{ url_for(endpoint, comparison_list_id=comparison_list_id, flow='quotation' if quotation_workflow else none) }}">Clear Filters</a>
     </form>
   </section>
 {% endmacro %}

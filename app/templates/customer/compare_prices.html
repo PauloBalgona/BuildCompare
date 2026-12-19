@@ -3,7 +3,7 @@
 {% block title %}Compare prices — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/comparison.css', v='customer-comparison-9') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/comparison.css', v='customer-comparison-14') }}">
 {% endblock %}
 
 {% block content %}
@@ -172,7 +172,7 @@
         <div>
           <p>Prices and stock are provided by stores and may change. Delivery fees are confirmed in the quotation.</p>
           {% if lowest_total_store %}
-            <strong class="comparison-lowest-total"><i class="bi bi-trophy-fill" aria-hidden="true"></i>Lowest material subtotal: {{ lowest_total_store.name }} — ₱{{ "{:,.2f}".format(lowest_total_store.subtotal) }}</strong>
+            <strong class="comparison-lowest-total"><i class="bi bi-trophy-fill" aria-hidden="true"></i><span>Lowest material subtotal: {{ lowest_total_store.name }} —</span><span class="comparison-lowest-total-amount">₱{{ "{:,.2f}".format(lowest_total_store.subtotal) }}</span></strong>
           {% else %}
             <strong>No store currently has all requested quantities in stock.</strong>
           {% endif %}
@@ -192,7 +192,7 @@
         <dialog class="comparison-quote-dialog" data-quote-dialog aria-labelledby="comparisonQuoteTitle">
           <form
             method="post"
-            action="{{ url_for('main.compare_prices_request_quotation', list_id=comparison_list.list_id) }}"
+            action="{{ url_for('main.customer_quotation_request_submit', list_id=comparison_list.list_id) }}"
             class="comparison-quote-form"
             data-quote-form
           >
@@ -253,5 +253,5 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{{ url_for('static', filename='js/customer/comparison.js', v='customer-comparison-4') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/customer/comparison.js', v='customer-comparison-5') }}" defer></script>
 {% endblock %}

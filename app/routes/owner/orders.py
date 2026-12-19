@@ -16,6 +16,7 @@ from app.routes.owner import (
     SQLAlchemyError,
     StoreDetails,
     WalkInSale,
+    _cancel_order_and_restore_stock,
     _owner_local_time,
     _refresh_delivery_driver,
     _require_approved_store_staff,
@@ -34,6 +35,7 @@ from app.routes.owner import (
     render_template,
     request,
     selectinload,
+    team_permissions_for,
     timedelta,
     timezone,
     url_for,
@@ -197,7 +199,13 @@ def _render_payments_page(
     payments = db.session.scalars(
         db.select(Payment)
         .options(selectinload(Payment.order), selectinload(Payment.recorded_by))
-        .where(Payment.owner_id == owner_id)
+        .where(
+            Payment.owner_id == owner_id,
+            or_(
+                Payment.customer_cart_id.is_(None),
+                Payment.order_id.is_not(None),
+            ),
+        )
         .order_by(
             func.coalesce(Payment.paid_at, Payment.created_at).desc(),
             Payment.payment_id.desc(),
@@ -220,6 +228,7 @@ def _render_payments_page(
             Order.owner_id == owner_id,
             Order.payment_status.in_(("awaiting_payment", "partial", "failed")),
             Order.order_status != "cancelled",
+            Order.payment_method != "paymongo",
         )
         .order_by(Order.created_at.desc(), Order.order_id.desc())
     ).all()
@@ -533,6 +542,8 @@ def payments():
         errors = []
         if order.order_status == "cancelled":
             errors.append("Payments cannot be recorded for cancelled orders.")
+        if order.payment_method == "paymongo":
+            errors.append("PayMongo payments are confirmed by the verified webhook.")
         if order.payment_status not in {"awaiting_payment", "partial", "failed"}:
             errors.append("This order is already fully paid.")
         if collection_method not in PAYMENT_METHOD_LABELS:
@@ -625,12 +636,10 @@ def payments():
 def _next_order_status(order):
     if order.order_status == "to_process":
         return "preparing"
-    if order.order_status == "preparing":
-        if order.fulfillment_method == "delivery":
-            return "out_for_delivery"
-        if order.fulfillment_method == "pickup":
-            return "delivered"
-    if order.order_status == "out_for_delivery":
+    if (
+        order.order_status == "preparing"
+        and order.fulfillment_method == "pickup"
+    ):
         return "delivered"
     return None
 
@@ -709,18 +718,40 @@ def order_view(order_id):
         if action == "advance":
             next_status = _next_order_status(order)
             if next_status is None:
+                if (
+                    order.fulfillment_method == "delivery"
+                    and order.order_status in {"preparing", "out_for_delivery"}
+                ):
+                    flash(
+                        "Continue this delivery from Delivery coordination and the assigned driver's workspace.",
+                        "info",
+                    )
+                else:
+                    flash(
+                        "This order cannot move to another status until its fulfillment method is set or its status changes.",
+                        "warning",
+                    )
+                return redirect(url_for("owner.order_view", order_id=order.order_id))
+            if (
+                order.payment_method == "paymongo"
+                and order.payment_status != "paid"
+            ):
                 flash(
-                    "This order cannot move to another status until its fulfillment method is set or its status changes.",
+                    "Confirm the PayMongo payment before processing this order.",
                     "warning",
                 )
                 return redirect(url_for("owner.order_view", order_id=order.order_id))
             if (
                 next_status == "delivered"
-                and order.payment_method == "cod"
+                and order.payment_method in {"cod", "cash"}
                 and order.payment_status != "paid"
             ):
                 flash(
-                    "Record the COD payment before completing this delivery.",
+                    (
+                        "Record the COD payment before completing this delivery."
+                        if order.payment_method == "cod"
+                        else "Record the in-store payment before completing this pickup."
+                    ),
                     "warning",
                 )
                 return redirect(url_for("owner.order_view", order_id=order.order_id))
@@ -746,7 +777,12 @@ def order_view(order_id):
                     "warning",
                 )
                 return redirect(url_for("owner.order_view", order_id=order.order_id))
-            order.order_status = "cancelled"
+            if not _cancel_order_and_restore_stock(order):
+                flash(
+                    "This order could not be safely cancelled. A PayMongo payment may still be active, or the order may already have changed.",
+                    "warning",
+                )
+                return redirect(url_for("owner.order_view", order_id=order.order_id))
             if delivery and delivery.status != "delivered":
                 delivery.status = "cancelled"
                 _refresh_delivery_driver(owner_id, delivery.driver_id)
@@ -824,6 +860,13 @@ def order_view(order_id):
         progress_steps=_order_progress_steps(order),
         next_action=action_labels.get(next_status),
         can_cancel=order.order_status in {"to_process", "preparing"},
+        can_manage_delivery=(
+            current_user.role == "owner"
+            or team_permissions_for(current_user).get(
+                "delivery_coordinations",
+                False,
+            )
+        ),
         needs_fulfillment=(
             order.fulfillment_method is None
             and order.order_status in {"to_process", "preparing"}
@@ -831,6 +874,8 @@ def order_view(order_id):
         order_contact=(
             delivery.contact_number
             if delivery and delivery.contact_number
+            else order.customer_contact_number
+            if order.customer_contact_number
             else order.customer.phone
             if order.customer and order.customer.phone
             else "—"

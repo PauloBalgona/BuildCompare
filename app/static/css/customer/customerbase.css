@@ -170,6 +170,10 @@ a.customer-nav-item:not(.is-active):focus-visible > i {
 }
 
 .customer-main {
+  --customer-button-accent: var(--bc-orange, #ef7c16);
+  --customer-button-accent-hover: var(--bc-orange-hover, #d9660c);
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   margin-left: 236px;
   background: #fff;
@@ -302,6 +306,12 @@ a.customer-nav-item:not(.is-active):focus-visible > i {
 
 .customer-cart-indicator {
   color: var(--customer-accent);
+  text-decoration: none;
+}
+
+.customer-cart-indicator:hover,
+.customer-cart-indicator:focus-visible {
+  color: var(--customer-accent-dark);
 }
 
 .customer-profile {
@@ -336,6 +346,7 @@ a.customer-nav-item:not(.is-active):focus-visible > i {
 .customer-content {
   width: 100%;
   max-width: 1600px;
+  flex: 1 0 auto;
   margin: 0 auto;
   padding: 1.65rem 1.7rem 2rem;
 }
@@ -793,6 +804,7 @@ a.customer-nav-item:not(.is-active):focus-visible > i {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
+  margin-top: auto;
   border-top: 1px solid var(--customer-border);
   padding: 0.9rem 1.7rem;
   color: #7b8799;
@@ -805,6 +817,163 @@ a.customer-nav-item:not(.is-active):focus-visible > i {
 
 .customer-sidebar-backdrop {
   display: none;
+}
+
+.customer-body :is(
+  .customer-search-submit,
+  .customer-material-search button:not(.customer-filter-jump),
+  .customer-category-search button:not(.customer-filter-jump),
+  .customer-discovery-search button:not(.customer-filter-jump),
+  .customer-filter-panel form > button,
+  .customer-material-filter form > .customer-filter-apply,
+  .canvass-primary-button,
+  .comparison-primary-button,
+  .comparison-danger-button,
+  .quotation-primary-button,
+  .nearby-submit,
+  .store-material-search-submit,
+  .store-material-add,
+  .store-profile-actions .store-materials-link,
+  .customer-add-cart,
+  .customer-material-card-bottom a,
+  .customer-material-detail > a
+) {
+  border-color: var(--customer-button-accent);
+  border-radius: 0.25rem;
+  background: var(--customer-button-accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.customer-body :is(
+  .customer-search-submit,
+  .customer-material-search button:not(.customer-filter-jump),
+  .customer-category-search button:not(.customer-filter-jump),
+  .customer-discovery-search button:not(.customer-filter-jump),
+  .customer-filter-panel form > button,
+  .customer-material-filter form > .customer-filter-apply,
+  .canvass-primary-button,
+  .comparison-primary-button,
+  .comparison-danger-button,
+  .quotation-primary-button,
+  .nearby-submit,
+  .store-material-search-submit,
+  .store-material-add,
+  .store-profile-actions .store-materials-link,
+  .customer-add-cart,
+  .customer-material-card-bottom a,
+  .customer-material-detail > a
+):not(:disabled):hover,
+.customer-body :is(
+  .customer-search-submit,
+  .customer-material-search button:not(.customer-filter-jump),
+  .customer-category-search button:not(.customer-filter-jump),
+  .customer-discovery-search button:not(.customer-filter-jump),
+  .customer-filter-panel form > button,
+  .customer-material-filter form > .customer-filter-apply,
+  .canvass-primary-button,
+  .comparison-primary-button,
+  .comparison-danger-button,
+  .quotation-primary-button,
+  .nearby-submit,
+  .store-material-search-submit,
+  .store-material-add,
+  .store-profile-actions .store-materials-link,
+  .customer-add-cart,
+  .customer-material-card-bottom a,
+  .customer-material-detail > a
+):focus-visible {
+  border-color: var(--customer-button-accent-hover);
+  background: var(--customer-button-accent-hover);
+  color: #fff;
+}
+
+.customer-body :is(
+  .customer-search-submit,
+  .customer-material-search button:not(.customer-filter-jump),
+  .customer-category-search button:not(.customer-filter-jump),
+  .customer-discovery-search button:not(.customer-filter-jump),
+  .customer-filter-panel form > button,
+  .customer-material-filter form > .customer-filter-apply,
+  .canvass-primary-button,
+  .comparison-primary-button,
+  .comparison-danger-button,
+  .quotation-primary-button,
+  .nearby-submit,
+  .store-material-search-submit,
+  .store-material-add,
+  .store-profile-actions .store-materials-link,
+  .customer-add-cart,
+  .customer-material-card-bottom a,
+  .customer-material-detail > a
+):focus-visible {
+  outline: 2px solid rgb(239 124 22 / 45%);
+  outline-offset: 2px;
+}
+
+.customer-body :is(
+  .customer-filter-jump,
+  .canvass-secondary-button,
+  .canvass-quotation-button,
+  .comparison-secondary-button,
+  .comparison-outline-button,
+  .comparison-delete-button,
+  .quotation-secondary-button,
+  .quotation-outline-button,
+  .quotation-remove-button,
+  .nearby-current-location,
+  .store-material-compare
+) {
+  border-color: var(--customer-button-accent);
+  color: var(--customer-button-accent);
+}
+
+.customer-body :is(
+  .customer-filter-jump,
+  .canvass-secondary-button,
+  .canvass-quotation-button,
+  .comparison-secondary-button,
+  .comparison-outline-button,
+  .comparison-delete-button,
+  .quotation-secondary-button,
+  .quotation-outline-button,
+  .quotation-remove-button,
+  .nearby-current-location,
+  .store-material-compare
+):hover,
+.customer-body :is(
+  .customer-filter-jump,
+  .canvass-secondary-button,
+  .canvass-quotation-button,
+  .comparison-secondary-button,
+  .comparison-outline-button,
+  .comparison-delete-button,
+  .quotation-secondary-button,
+  .quotation-outline-button,
+  .quotation-remove-button,
+  .nearby-current-location,
+  .store-material-compare
+):focus-visible {
+  border-color: var(--customer-button-accent-hover);
+  background: var(--bc-orange-soft, #fff3e5);
+  color: var(--customer-button-accent-hover);
+}
+
+.customer-body :is(
+  .customer-quantity-control button:not(:disabled),
+  .canvass-quantity-control button:not(:disabled),
+  .comparison-quantity-control button:not(:disabled),
+  .store-material-quantity button:not(:disabled)
+) {
+  color: var(--customer-button-accent);
+}
+
+.customer-body .canvass-remove-button {
+  color: var(--customer-button-accent);
+}
+
+.customer-body .canvass-remove-button:hover {
+  color: var(--customer-button-accent-hover);
 }
 
 @media (max-width: 960px) {

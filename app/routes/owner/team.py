@@ -1200,6 +1200,15 @@ def team_delivery_update(delivery_id):
         if delivery.accepted_at is None:
             flash("Confirm receipt of the products before starting this route.", "warning")
             return redirect(url_for("delivery.assigned_deliveries"))
+        if (
+            delivery.order.payment_method == "paymongo"
+            and delivery.order.payment_status != "paid"
+        ):
+            flash(
+                "The customer must complete PayMongo payment before this route can start.",
+                "warning",
+            )
+            return redirect(url_for("delivery.assigned_deliveries"))
         if delivery.order.order_status != "preparing":
             flash(
                 "The store must mark this order as preparing before it can leave.",
@@ -1209,14 +1218,16 @@ def team_delivery_update(delivery_id):
         delivery.status = "out_for_delivery"
         delivery.order.order_status = "out_for_delivery"
         delivery.started_at = datetime.now(timezone.utc)
-    elif (
-        action == "complete"
-        and delivery.status == "out_for_delivery"
-        and not (
-            delivery.order.payment_method == "cod"
+    elif action == "complete" and delivery.status == "out_for_delivery":
+        if (
+            delivery.order.payment_method in {"cod", "paymongo"}
             and delivery.order.payment_status != "paid"
-        )
-    ):
+        ):
+            flash(
+                "Confirm payment before completing this delivery.",
+                "warning",
+            )
+            return redirect(url_for("delivery.assigned_deliveries"))
         delivery.status = "delivered"
         delivery.order.order_status = "delivered"
         delivery.delivered_at = datetime.now(timezone.utc)

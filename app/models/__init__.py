@@ -6,6 +6,7 @@ from app.models.catalog import (
 )
 from app.models.category import Category
 from app.models.comparison import CustomerComparisonItem, CustomerComparisonList
+from app.models.customer_cart import CustomerCart, CustomerCartItem
 from app.models.delivery import Delivery, DeliveryItem, Driver
 from app.models.orders import Order, OrderItem
 from app.models.payments import Payment
@@ -19,6 +20,8 @@ __all__ = [
     "AccountStatus",
     "Category",
     "Classification",
+    "CustomerCart",
+    "CustomerCartItem",
     "CustomerComparisonItem",
     "CustomerComparisonList",
     "Delivery",

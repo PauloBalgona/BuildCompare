@@ -251,7 +251,8 @@
 }
 
 .owner-quotation-status.is-declined,
-.owner-quotation-status.is-expired {
+.owner-quotation-status.is-expired,
+.owner-quotation-status.is-cancelled {
   background: #fff0ef;
   color: #b94a45;
 }

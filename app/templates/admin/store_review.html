@@ -183,7 +183,7 @@
             >
               <div class="bc-sd-doc-thumb" aria-hidden="true">
                 {% if doc.url and not doc.is_pdf %}
-                  <img src="{{ doc.url }}" alt="{{ doc.title }}" class="bc-sd-doc-thumb-img" />
+                  <img src="{{ doc.url }}" alt="{{ doc.title }}" class="bc-sd-doc-thumb-img" loading="lazy" decoding="async" />
                 {% else %}
                   <span>{{ doc.short_label or 'DOC' }}</span>
                 {% endif %}
@@ -212,7 +212,7 @@
           >
             <div class="bc-sd-doc-thumb" aria-hidden="true">
               {% if permit_available and permit_url and not is_pdf %}
-                <img src="{{ permit_url }}" alt="Business Permit" class="bc-sd-doc-thumb-img" />
+                <img src="{{ permit_url }}" alt="Business Permit" class="bc-sd-doc-thumb-img" loading="lazy" decoding="async" />
               {% else %}
                 <span>{{ permit_meta }}</span>
               {% endif %}

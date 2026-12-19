@@ -31,7 +31,7 @@
   >
     <div class="bc-img-placeholder rounded-2 mb-3 d-flex flex-column align-items-center justify-content-center">
       {% if item.image_url %}
-        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" class="img-fluid rounded-2">
+        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" class="img-fluid rounded-2" loading="lazy" decoding="async">
       {% else %}
         <i class="bi bi-image fs-2 text-secondary opacity-50"></i>
         <span class="bc-xs text-secondary opacity-75 mt-1">No Image</span>

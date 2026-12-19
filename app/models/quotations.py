@@ -13,7 +13,7 @@ class Quotation(db.Model):
         db.CheckConstraint("discount >= 0", name="ck_quotation_discount_nonnegative"),
         db.CheckConstraint("quotation_total >= 0", name="ck_quotation_total_nonnegative"),
         db.CheckConstraint(
-            "status IN ('to_review', 'draft', 'sent', 'accepted', 'preparing', 'declined', 'expired')",
+            "status IN ('to_review', 'draft', 'sent', 'accepted', 'preparing', 'declined', 'expired', 'cancelled')",
             name="ck_quotation_status",
         ),
     )
@@ -36,6 +36,7 @@ class Quotation(db.Model):
     contact_number = db.Column(db.String(50), nullable=True)
     email_address = db.Column(db.String(150), nullable=True)
     project_name = db.Column(db.String(150), nullable=True)
+    customer_message = db.Column(db.Text, nullable=True)
     fulfillment_method = db.Column(db.String(20), nullable=False, default="delivery")
     delivery_address = db.Column(db.Text, nullable=True)
     valid_until = db.Column(db.Date, nullable=True)

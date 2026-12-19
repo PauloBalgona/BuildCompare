@@ -1,0 +1,144 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Request quotation — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotation_request.css', v='customer-quotation-request-3') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-quotation-request-page">
+  <nav class="quotation-request-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ url_for('main.customer_quotations') }}">Quotations</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <a href="{{ url_for('main.customer_quotation_request_start') }}">New request</a>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span aria-current="page">{{ comparison_list.project_name }}</span>
+  </nav>
+  <header class="quotation-request-heading">
+    <p class="quotation-request-eyebrow">CANVASS &amp; COMPARE</p>
+    <h1>Request Quotation</h1>
+    <p>Send your material list to selected participating stores.</p>
+  </header>
+
+  {% if complete_stores %}
+    <form
+      class="quotation-request-form"
+      method="post"
+      action="{{ url_for('main.customer_quotation_request_submit', list_id=comparison_list.list_id) }}"
+      data-quotation-request-form
+      data-store-limit="{{ max_stores }}"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="quotation-request-layout">
+        <aside class="quotation-request-summary-column">
+          <section class="quotation-request-card" aria-labelledby="quotationSummaryTitle">
+            <p class="quotation-request-overline">REQUEST SUMMARY</p>
+            <h2 id="quotationSummaryTitle">{{ comparison_list.project_name }}</h2>
+            <div class="quotation-request-summary-stats">
+              <span><strong>{{ comparison_list.items|length }}</strong> materials</span>
+              <span><strong>{{ total_quantity }}</strong> total quantities</span>
+            </div>
+            <ul class="quotation-request-materials">
+              {% for item in comparison_list.items %}
+                <li>
+                  <img src="{{ item.image_url|product_image_src if item.image_url else url_for('static', filename='images/product-placeholder.svg') }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'">
+                  <span><strong>{{ item.product_name }}</strong><small>{{ item.specification or item.brand or "Material" }}</small></span>
+                  <small>{{ item.quantity }} {{ item.unit }}</small>
+                </li>
+              {% endfor %}
+            </ul>
+            <div class="quotation-request-material-actions">
+              <a class="quotation-request-edit-link" href="{{ url_for('main.all_materials', comparison_list_id=comparison_list.list_id, flow='quotation') }}"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add more materials</a>
+              <a class="quotation-request-edit-link" href="{{ url_for('main.compare_prices_edit', list_id=comparison_list.list_id) }}"><i class="bi bi-pencil" aria-hidden="true"></i>Edit quantities</a>
+            </div>
+          </section>
+          <section class="quotation-request-next-steps">
+            <h2><i class="bi bi-info-circle" aria-hidden="true"></i>What happens next?</h2>
+            <ul>
+              <li><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Participating stores will review your material list and send their quotations.</span></li>
+              <li><i class="bi bi-bell" aria-hidden="true"></i><span>You’ll receive updates when quotations are ready to compare.</span></li>
+            </ul>
+          </section>
+        </aside>
+
+        <div class="quotation-request-main-column">
+          <section class="quotation-request-card" aria-labelledby="quotationStoresTitle">
+            <div class="quotation-request-section-heading">
+              <div><h2 id="quotationStoresTitle">Select stores to request quotation</h2><p>Choose stores that can supply all materials in your list.</p></div>
+              <span data-selection-count aria-live="polite">{{ 2 if complete_stores|length > 1 else 1 }} selected</span>
+            </div>
+            <div class="quotation-request-store-options">
+              {% for store in complete_stores %}
+                <label class="quotation-request-store">
+                  <input type="checkbox" name="store_ids" value="{{ store.owner_id }}" {% if loop.index <= 2 %}checked{% endif %}>
+                  <span class="quotation-request-check" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
+                  <span class="quotation-request-store-initials" aria-hidden="true">{{ store.name[:2]|upper }}</span>
+                  <span class="quotation-request-store-copy">
+                    <strong>{{ store.name }}</strong>
+                    <small><i class="bi bi-truck" aria-hidden="true"></i> Delivery and pickup availability confirmed by store</small>
+                    <small>{{ store.location or "Location not provided" }} · Materials subtotal ₱{{ "{:,.2f}".format(store.subtotal) }}</small>
+                  </span>
+                  <span class="quotation-request-store-hours">
+                    <strong class="{{ 'is-open' if store.is_open else 'is-closed' if store.is_open is not none else 'is-unconfirmed' }}">
+                      <i class="bi bi-circle-fill" aria-hidden="true"></i>
+                      {{ "Open now" if store.is_open else "Reported closed" if store.is_open is not none else "Hours unconfirmed" }}
+                    </strong>
+                    <small>{{ store.hours }}</small>
+                  </span>
+                </label>
+              {% endfor %}
+            </div>
+          </section>
+
+          <section class="quotation-request-card" aria-labelledby="quotationDetailsTitle">
+            <h2 id="quotationDetailsTitle">Quotation details</h2>
+            <fieldset class="quotation-request-method">
+              <legend class="visually-hidden">How should stores receive this request?</legend>
+              <label><input type="radio" name="contact_method" value="web_app" checked><span class="quotation-request-method-indicator" aria-hidden="true"></span><span><strong>Send through BuildCompare Web App</strong><small>Send directly to selected stores’ BuildCompare accounts. You can track their responses in Quotations.</small></span></label>
+              <label><input type="radio" name="contact_method" value="email"><span class="quotation-request-method-indicator" aria-hidden="true"></span><span><strong>Send through Email</strong><small>Send the request to selected hardware stores through email.</small></span></label>
+            </fieldset>
+            <fieldset class="quotation-request-fulfillment">
+              <legend>Fulfillment preference</legend>
+                <label><input type="radio" name="fulfillment_method" value="delivery" checked><span><i class="bi bi-truck" aria-hidden="true"></i>Delivery</span></label>
+                <label><input type="radio" name="fulfillment_method" value="pickup"><span><i class="bi bi-shop" aria-hidden="true"></i>Pickup</span></label>
+            </fieldset>
+            <p class="quotation-request-note"><i class="bi bi-info-circle" aria-hidden="true"></i>Stores will confirm final availability, pricing, and delivery fees in their responses.</p>
+            <label class="quotation-request-additional-notes">Additional notes <small>(optional)</small>
+              <textarea name="customer_message" maxlength="{{ message_max_length }}" rows="3" placeholder="Add instructions for the selected stores..."></textarea>
+            </label>
+            <label class="quotation-request-confirm"><input type="checkbox" name="confirm_details" required><span>I confirm that the materials and quantities are correct.</span></label>
+          </section>
+        </div>
+      </div>
+      <footer class="quotation-request-footer">
+        <a class="quotation-request-back" href="{{ url_for('main.customer_quotations') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i>Back to Quotations</a>
+        <div><span data-submit-summary>Request will be sent to {{ 2 if complete_stores|length > 1 else 1 }} {{ "stores" if complete_stores|length > 1 else "store" }}.</span><button type="submit" data-submit-request><i class="bi bi-send" aria-hidden="true"></i>Send Quotation Request</button></div>
+      </footer>
+    </form>
+  {% else %}
+    <section class="quotation-request-empty" role="status">
+      {% if comparison_list.items %}
+        <i class="bi bi-shop-window" aria-hidden="true"></i>
+        <h2>No complete store offers yet</h2>
+        <p>No store currently has all requested quantities. Add materials or adjust quantities, then check again.</p>
+        <a class="quotation-request-back" href="{{ url_for('main.all_materials', comparison_list_id=comparison_list.list_id, flow='quotation') }}">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>Add materials
+        </a>
+        <a class="quotation-request-edit-link" href="{{ url_for('main.compare_prices_edit', list_id=comparison_list.list_id) }}">Edit quantities</a>
+      {% else %}
+        <i class="bi bi-clipboard2-plus" aria-hidden="true"></i>
+        <h2>Add materials to {{ comparison_list.project_name }}</h2>
+        <p>We’ll match your materials with stores that can provide a quotation. Your project is saved and ready for the next step.</p>
+        <a class="quotation-request-back" href="{{ url_for('main.all_materials', comparison_list_id=comparison_list.list_id, flow='quotation') }}">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>Add materials
+        </a>
+      {% endif %}
+    </section>
+  {% endif %}
+</main>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/quotation_request.js', v='customer-quotation-request-1') }}" defer></script>
+{% endblock %}

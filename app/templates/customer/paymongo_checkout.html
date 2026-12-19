@@ -1,0 +1,256 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Secure payment — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-5') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/paymongo_checkout.css', v='customer-paymongo-3') }}">
+{% endblock %}
+
+{% block content %}
+{% if cart_checkout %}
+  {% set checkout_customer_name = checkout_snapshot.customer_name %}
+  {% set checkout_customer_email = checkout_snapshot.customer_email %}
+  {% set checkout_customer_phone = checkout_snapshot.customer_contact_number %}
+  {% set checkout_items = checkout_snapshot["items"] %}
+  {% set checkout_total = payment.amount %}
+  {% set checkout_store_name = payment.owner.store_name or "hardware store" %}
+{% else %}
+  {% set checkout_customer_name = order.customer_name %}
+  {% set checkout_customer_email = order.customer_email or "" %}
+  {% set checkout_customer_phone = order.customer_contact_number or "" %}
+  {% set checkout_items = order.items %}
+  {% set checkout_total = order.amount %}
+  {% set checkout_store_name = order.owner.store_name or "hardware store" %}
+{% endif %}
+<main class="customer-checkout-page customer-paymongo-page">
+  <nav class="quotation-breadcrumb" aria-label="Breadcrumb">
+    {% if cart_checkout %}
+      <a href="{{ url_for('main.customer_cart') }}">Shopping cart</a>
+    {% else %}
+      <a href="{{ url_for('main.customer_orders') }}">My orders</a>
+      <i class="bi bi-chevron-right" aria-hidden="true"></i>
+      <a href="{{ url_for('main.customer_order_detail', order_id=order.order_id) }}">{{ order.order_id }}</a>
+    {% endif %}
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <span>Payment</span>
+  </nav>
+
+  <header class="checkout-heading">
+    <div>
+      <p class="quotation-eyebrow">SECURE CHECKOUT</p>
+      <h1>Choose how to pay</h1>
+      <p>Choose your payment method and complete checkout securely with PayMongo.</p>
+    </div>
+  </header>
+
+  <ol class="checkout-steps paymongo-checkout-steps" aria-label="Checkout progress">
+    <li class="is-complete"><span class="checkout-step-number"><i class="bi bi-check-lg" aria-hidden="true"></i></span>Review order</li>
+    <li class="is-current" aria-current="step"><span class="checkout-step-number">2</span>Payment</li>
+    <li><span class="checkout-step-number">3</span>Confirmation</li>
+  </ol>
+  <noscript>
+    <p class="paymongo-inline-message">JavaScript is required to securely complete payment. No payment has been submitted; enable JavaScript or return to your order.</p>
+  </noscript>
+
+  <div
+    class="checkout-layout paymongo-layout"
+    data-paymongo-checkout
+    data-payment-intent-id="{{ payment.payment_intent_id }}"
+    data-client-key="{{ payment.provider_client_key }}"
+    data-public-key="{{ paymongo_public_key }}"
+    data-return-url="{{ return_url }}"
+    data-status-url="{{ status_url }}"
+    data-method-url="{{ method_url }}"
+    data-order-url="{{ payment_return_page_url }}"
+    data-payment-status="{{ payment_intent_status }}"
+    data-payment-has-qr="{{ 'true' if payment_qr_image_url else 'false' }}"
+    data-customer-name="{{ checkout_customer_name }}"
+    data-customer-email="{{ checkout_customer_email }}"
+    data-customer-phone="{{ checkout_customer_phone }}"
+  >
+    <section class="checkout-main-panel paymongo-method-panel">
+      <div class="paymongo-panel-heading">
+        <div>
+          <p class="paymongo-step-caption">STEP 2 OF 3</p>
+          <h2>Payment method</h2>
+        </div>
+        <span class="paymongo-provider-badge"><i class="bi bi-lock-fill" aria-hidden="true"></i> Processed by PayMongo</span>
+      </div>
+      <p class="paymongo-panel-description">Your card or wallet details go directly to PayMongo—not to BuildCompare.</p>
+      {% if cart_checkout %}
+        <p class="paymongo-panel-description">Your order is created only after payment is confirmed. Your cart stays available if you leave before paying.</p>
+      {% endif %}
+      <p class="paymongo-inline-message" data-paymongo-message role="status" aria-live="polite" hidden></p>
+
+      {% if payment_intent_status == "awaiting_next_action" and payment_qr_image_url %}
+        <section class="paymongo-qr-panel" aria-live="polite">
+          <h3>Scan this QR Ph code to pay</h3>
+          <img src="{{ payment_qr_image_url }}" alt="QR Ph payment code">
+          <p>Keep this page open while we securely confirm your payment.</p>
+        </section>
+      {% elif payment_intent_status == "awaiting_next_action" and payment_redirect_url %}
+        <section class="paymongo-next-action" aria-live="polite">
+          <i class="bi bi-arrow-up-right-square" aria-hidden="true"></i>
+          <div>
+            <h3>Continue with your payment provider</h3>
+            <p>You’ll return to BuildCompare after authorizing the payment.</p>
+          </div>
+          <a class="quotation-primary-button" href="{{ payment_redirect_url }}">Continue payment</a>
+        </section>
+      {% elif payment_intent_status in ["succeeded", "processing"] %}
+        <section class="paymongo-processing-panel" aria-live="polite">
+          <span class="paymongo-loading-indicator" aria-hidden="true"></span>
+          <h3>{{ "Payment received" if payment_intent_status == "succeeded" else "Confirming your payment" }}</h3>
+          <p>We’re waiting for PayMongo’s verified payment notification. This page will update automatically.</p>
+        </section>
+      {% else %}
+        <form
+          class="paymongo-payment-form"
+          method="post"
+          action="{{ method_url }}"
+          data-paymongo-form
+          novalidate
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" data-paymongo-csrf>
+          {% set method_labels = {
+            "card": "Credit or debit card",
+            "gcash": "GCash",
+            "paymaya": "Maya",
+            "qrph": "QR Ph",
+            "grab_pay": "GrabPay",
+            "shopeepay": "ShopeePay",
+            "billease": "BillEase"
+          } %}
+          {% set method_descriptions = {
+            "card": "Visa or Mastercard",
+            "gcash": "Continue in GCash to authorize",
+            "paymaya": "Continue in Maya to authorize",
+            "qrph": "Scan a one-time QR code from your bank or e-wallet app",
+            "grab_pay": "Continue in GrabPay to authorize",
+            "shopeepay": "Continue in ShopeePay to authorize",
+            "billease": "Continue to BillEase"
+          } %}
+          {% set method_brand_classes = {
+            "card": "card",
+            "gcash": "gcash",
+            "paymaya": "maya",
+            "qrph": "qrph",
+            "grab_pay": "grabpay",
+            "shopeepay": "shopeepay",
+            "billease": "billease"
+          } %}
+          <fieldset class="paymongo-method-options">
+            <legend class="visually-hidden">Select a payment method</legend>
+            {% for method in payment_method_types %}
+              <label class="paymongo-method-option {{ 'is-selected' if loop.first else '' }}">
+                <input type="radio" name="paymongo_method" value="{{ method }}" {% if loop.first %}checked{% endif %}>
+                <span class="paymongo-method-radio" aria-hidden="true"></span>
+                <span class="paymongo-method-copy">
+                  <strong>{{ method_labels.get(method, method|replace("_", " ")|title) }}</strong>
+                  <small>{{ method_descriptions.get(method, "Continue with this secure payment method") }}</small>
+                </span>
+                <span class="paymongo-method-brand paymongo-method-brand-{{ method_brand_classes.get(method, 'generic') }}" aria-hidden="true">
+                  {% if method == "card" %}
+                    <span class="paymongo-card-networks">
+                      <span class="paymongo-network-visa">VISA</span>
+                      <span class="paymongo-network-mastercard"><i></i><i></i></span>
+                    </span>
+                  {% elif method == "gcash" %}
+                    GCash
+                  {% elif method == "paymaya" %}
+                    maya
+                  {% elif method == "qrph" %}
+                    QR <strong>Ph</strong>
+                  {% elif method == "grab_pay" %}
+                    GrabPay
+                  {% elif method == "shopeepay" %}
+                    ShopeePay
+                  {% elif method == "billease" %}
+                    BillEase
+                  {% else %}
+                    {{ method_labels.get(method, method|replace("_", " ")|title) }}
+                  {% endif %}
+                </span>
+              </label>
+            {% endfor %}
+          </fieldset>
+
+          {% if "card" in payment_method_types %}
+            <fieldset
+              class="paymongo-card-fields"
+              data-paymongo-card-fields
+              {% if payment_method_types[0] != "card" %}hidden{% endif %}
+            >
+              <legend>Card details</legend>
+              <label class="paymongo-card-number">
+                <span>Card number <span class="paymongo-required-label">Required</span></span>
+                <input id="paymongoCardNumber" type="text" inputmode="numeric" autocomplete="cc-number" maxlength="23" placeholder="1234 5678 9012 3456" data-card-number required aria-required="true">
+                <span class="paymongo-field-error" id="paymongoCardNumberError" data-card-number-error role="alert" hidden></span>
+              </label>
+              <label>
+                <span>Expiry date <span class="paymongo-required-label">Required</span></span>
+                <input id="paymongoCardExpiry" type="month" autocomplete="cc-exp" data-card-expiry required aria-required="true">
+                <span class="paymongo-field-error" id="paymongoCardExpiryError" data-card-expiry-error role="alert" hidden></span>
+              </label>
+              <label>
+                <span>Security code <span class="paymongo-required-label">Required</span></span>
+                <input id="paymongoCardCvc" type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC" data-card-cvc required aria-required="true">
+                <span class="paymongo-field-error" id="paymongoCardCvcError" data-card-cvc-error role="alert" hidden></span>
+              </label>
+              <p class="paymongo-card-note"><i class="bi bi-lock-fill" aria-hidden="true"></i><span>Encrypted by PayMongo. BuildCompare never receives or stores your card number or security code.</span></p>
+            </fieldset>
+          {% endif %}
+
+          <button class="quotation-primary-button paymongo-submit" type="submit" data-paymongo-submit>
+            <i class="bi bi-shield-lock-fill paymongo-submit-lock" aria-hidden="true"></i>
+            <span data-paymongo-submit-label>Continue to payment</span>
+            <span class="paymongo-submit-amount">₱{{ "{:,.2f}".format(checkout_total) }}</span>
+            <span class="paymongo-submit-spinner" data-paymongo-submit-spinner aria-hidden="true" hidden></span>
+          </button>
+        </form>
+      {% endif %}
+
+      <div class="paymongo-qr-panel" data-paymongo-live-qr hidden aria-live="polite">
+        <h3>Scan this QR Ph code to pay</h3>
+        <img alt="QR Ph payment code" data-paymongo-qr-image>
+        <p>Keep this page open while we securely confirm your payment.</p>
+      </div>
+      <p class="checkout-secure-note paymongo-security-note">
+        <i class="bi bi-shield-check" aria-hidden="true"></i>
+        <span><strong>Your payment is protected.</strong> Card details are sent to PayMongo only. BuildCompare marks an order paid only after verifying PayMongo’s signed payment notification.</span>
+      </p>
+      <a class="paymongo-back-link" href="{{ url_for('main.customer_cart') if cart_checkout else url_for('main.customer_order_detail', order_id=order.order_id) }}">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>{{ "Back to shopping cart" if cart_checkout else "Back to order" }}
+      </a>
+    </section>
+
+    <aside class="checkout-summary-panel paymongo-order-summary" aria-labelledby="paymongoOrderTitle">
+      <div class="checkout-summary-store-heading">
+        <div>
+          <p class="checkout-card-kicker">ORDER SUMMARY</p>
+          <h2 id="paymongoOrderTitle">{{ "Payment checkout" if cart_checkout else order.order_id }}</h2>
+        </div>
+        <i class="bi bi-receipt" aria-hidden="true"></i>
+      </div>
+      <p class="paymongo-store-name">From {{ checkout_store_name }}</p>
+      <ul class="checkout-summary-items">
+        {% for item in checkout_items %}
+          <li>
+            <span><strong>{{ item.quantity }} × {{ item.product_name }}</strong>{% if item.specification %}<small>{{ item.specification }}</small>{% endif %}</span>
+            <strong>₱{{ "{:,.2f}".format(item.line_total) }}</strong>
+          </li>
+        {% endfor %}
+      </ul>
+      <dl class="checkout-summary-totals">
+        <div class="checkout-total"><dt>Total due</dt><dd>₱{{ "{:,.2f}".format(checkout_total) }}</dd></div>
+      </dl>
+      <p class="checkout-summary-note">{{ "An order will be created after PayMongo confirms this payment." if cart_checkout else "Your order is confirmed as paid only after PayMongo verifies the transaction." }}</p>
+    </aside>
+  </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/customer/paymongo_checkout.js', v='customer-paymongo-2') }}" defer></script>
+{% endblock %}

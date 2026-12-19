@@ -1,0 +1,237 @@
+{% extends "layouts/customerbase.html" %}
+
+{% block title %}Quotation requests — BuildCompare{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-6') }}">
+{% endblock %}
+
+{% block content %}
+<main class="customer-quotations-page">
+  <nav class="quotation-breadcrumb" aria-label="Breadcrumb">
+    <span>Customer</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span>Quotation requests</span>
+  </nav>
+
+  <header class="quotation-heading">
+    <div>
+      <p class="quotation-eyebrow">CANVASS &amp; COMPARE</p>
+      <h1>Quotation requests</h1>
+      <p>Review store responses to your material lists and accept a quote when you’re ready.</p>
+    </div>
+    <a class="quotation-primary-button" href="{{ url_for('main.customer_quotation_request_start') }}">
+      <i class="bi bi-plus-lg" aria-hidden="true"></i>Request quotation
+    </a>
+  </header>
+
+  <nav class="quotation-tabs" aria-label="Filter quotation requests">
+    {% for filter_key, label in [
+      ("all", "All requests"),
+      ("awaiting", "Awaiting response"),
+      ("received", "Received"),
+      ("accepted", "Accepted")
+    ] %}
+      <a
+        href="{{ url_for('main.customer_quotations', status=filter_key) }}"
+        class="{{ 'is-active' if status_filter == filter_key else '' }}"
+        {% if status_filter == filter_key %}aria-current="page"{% endif %}
+      >
+        {{ label }} <span>{{ tab_counts[filter_key] }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  {% if quotations %}
+    <div class="quotation-workspace">
+      <section class="quotation-request-list" aria-labelledby="quotationListHeading">
+        <div class="quotation-panel-heading">
+          <h2 id="quotationListHeading">Recent requests</h2>
+          <span>{{ filtered_count }} {{ "request" if filtered_count == 1 else "requests" }}</span>
+        </div>
+        <div class="quotation-request-items">
+          {% for quotation in quotations %}
+            <a
+              class="quotation-request-card {{ 'is-selected' if selected_quotation and quotation.quotation_id == selected_quotation.quotation_id else '' }}"
+              href="{{ url_for('main.customer_quotations', status=status_filter, page=page, quotation_id=quotation.quotation_id) }}"
+              {% if selected_quotation and quotation.quotation_id == selected_quotation.quotation_id %}aria-current="page"{% endif %}
+            >
+              <span class="quotation-card-number">{{ quotation.quotation_number }}</span>
+              <strong>{{ quotation.owner.store_name or "Hardware store" }}</strong>
+              <span class="quotation-card-meta">
+                {{ status_labels.get(quotation.status, "Status unavailable") }}
+                {% if quotation.project_name %}<span aria-hidden="true">·</span>{{ quotation.project_name }}{% endif %}
+              </span>
+              <span class="quotation-card-date">{{ quotation.created_at.strftime("%d %b %Y") }}</span>
+            </a>
+          {% endfor %}
+        </div>
+
+        {% if page_count > 1 %}
+          <nav class="quotation-pagination" aria-label="Quotation request pages">
+            {% if page > 1 %}
+              <a href="{{ url_for('main.customer_quotations', status=status_filter, page=page - 1) }}">Previous</a>
+            {% else %}
+              <span aria-disabled="true">Previous</span>
+            {% endif %}
+            <span>Page {{ page }} of {{ page_count }}</span>
+            {% if page < page_count %}
+              <a href="{{ url_for('main.customer_quotations', status=status_filter, page=page + 1) }}">Next</a>
+            {% else %}
+              <span aria-disabled="true">Next</span>
+            {% endif %}
+          </nav>
+        {% endif %}
+      </section>
+
+      {% if selected_quotation %}
+        <article class="quotation-detail" aria-labelledby="quotationDetailHeading">
+          <header class="quotation-detail-heading">
+            <div>
+              <p class="quotation-card-number">{{ selected_quotation.quotation_number }}</p>
+              <h2 id="quotationDetailHeading">{{ selected_quotation.owner.store_name or "Hardware store" }}</h2>
+              <p>
+                {{ status_labels.get(selected_quotation.status, "Status unavailable") }}
+                <span aria-hidden="true">·</span>
+                {{ selected_quotation.created_at.strftime("%d %b %Y") }}
+              </p>
+            </div>
+            <span class="quotation-status is-{{ selected_quotation.status }}">
+              {{ status_labels.get(selected_quotation.status, "Status unavailable") }}
+            </span>
+          </header>
+
+          <div class="quotation-project-name">
+            <span>Project</span>
+            <strong>{{ selected_quotation.project_name or "Material request" }}</strong>
+          </div>
+
+          {% if selected_quotation.customer_message %}
+            <div class="quotation-store-message">
+              <strong>Your request notes</strong>
+              <p>{{ selected_quotation.customer_message }}</p>
+            </div>
+          {% endif %}
+
+          {% if selected_quotation.status == "draft" %}
+            <div class="quotation-notice" role="status">
+              <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+              <span>The store is preparing its response. Final quotation details will appear when it is sent.</span>
+            </div>
+          {% elif selected_quotation.items %}
+            <div class="quotation-table-scroll" role="region" aria-label="Quoted materials" tabindex="0">
+              <table class="quotation-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Material</th>
+                    <th scope="col">Qty</th>
+                    <th scope="col">Line total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in selected_quotation.items %}
+                    <tr>
+                      <th scope="row">
+                        <span>{{ item.product_name }}</span>
+                        {% if item.specification %}<small>{{ item.specification }}</small>{% endif %}
+                      </th>
+                      <td>{{ item.quantity }} {{ item.unit }}</td>
+                      <td>₱{{ "{:,.2f}".format(item.line_total) }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+
+            <dl class="quotation-totals">
+              <div>
+                <dt>Materials</dt>
+                <dd>₱{{ "{:,.2f}".format(selected_quotation.subtotal) }}</dd>
+              </div>
+              {% if selected_quotation.status == "to_review" %}
+                <div class="quotation-total-note">
+                  <dt>Delivery fee</dt>
+                  <dd>To be confirmed</dd>
+                </div>
+                <div class="quotation-grand-total">
+                  <dt>Current materials total</dt>
+                  <dd>₱{{ "{:,.2f}".format(selected_quotation.subtotal) }}</dd>
+                </div>
+              {% else %}
+                <div>
+                  <dt>Delivery fee</dt>
+                  <dd>₱{{ "{:,.2f}".format(selected_quotation.delivery_fee) }}</dd>
+                </div>
+                {% if selected_quotation.discount %}
+                  <div>
+                    <dt>Discount</dt>
+                    <dd>−₱{{ "{:,.2f}".format(selected_quotation.discount) }}</dd>
+                  </div>
+                {% endif %}
+                <div class="quotation-grand-total">
+                  <dt>Total</dt>
+                  <dd>₱{{ "{:,.2f}".format(selected_quotation.quotation_total) }}</dd>
+                </div>
+              {% endif %}
+            </dl>
+          {% else %}
+            <div class="quotation-notice" role="status">
+              <i class="bi bi-info-circle" aria-hidden="true"></i>
+              <span>No material details are available for this request. Contact the store if you need help.</span>
+            </div>
+          {% endif %}
+
+          {% if selected_quotation.valid_until and selected_quotation.status in ["sent", "accepted", "preparing"] %}
+            <p class="quotation-validity">
+              Valid until {{ selected_quotation.valid_until.strftime("%d %b %Y") }}.
+              Review the store’s message and confirm details before accepting.
+            </p>
+          {% endif %}
+          {% if selected_quotation.message_to_customer and selected_quotation.status in ["sent", "accepted", "preparing"] %}
+            <div class="quotation-store-message">
+              <strong>Message from the store</strong>
+              <p>{{ selected_quotation.message_to_customer }}</p>
+            </div>
+          {% endif %}
+
+          {% if selected_quotation.status == "to_review" %}
+            <p class="quotation-help-text">The store is reviewing availability. You can cancel this request while you wait.</p>
+          {% elif selected_quotation.status == "sent" %}
+            <p class="quotation-help-text">Check the total and validity date. Accepting adds these quoted items to this store’s cart; it does not place an order.</p>
+          {% elif selected_quotation.status == "accepted" or selected_quotation.status == "preparing" %}
+            <p class="quotation-help-text">This quotation has been accepted. You can review or remove its items from your cart at any time.</p>
+          {% endif %}
+
+          <footer class="quotation-actions">
+            {% if selected_quotation.status in ["to_review", "draft", "sent"] %}
+              <form method="post" action="{{ url_for('main.customer_quotation_cancel', quotation_id=selected_quotation.quotation_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="quotation-outline-button" type="submit">Cancel quotation</button>
+              </form>
+            {% endif %}
+            {% if selected_quotation.status == "sent" %}
+              <form method="post" action="{{ url_for('main.customer_quotation_accept', quotation_id=selected_quotation.quotation_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="quotation-primary-button" type="submit">
+                  <i class="bi bi-cart-plus" aria-hidden="true"></i>Accept &amp; add to cart
+                </button>
+              </form>
+            {% elif selected_quotation.status in ["accepted", "preparing"] %}
+              <a class="quotation-primary-button" href="{{ url_for('main.customer_cart') }}">
+                <i class="bi bi-cart3" aria-hidden="true"></i>View store cart
+              </a>
+            {% endif %}
+          </footer>
+        </article>
+      {% endif %}
+    </div>
+  {% else %}
+    <section class="quotation-empty-state">
+      <span class="quotation-empty-icon"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+      <h2>No quotation requests yet</h2>
+      <p>Compare a canvass list and request a quote from a store that can supply all your materials.</p>
+      <a class="quotation-primary-button" href="{{ url_for('main.compare_prices') }}">
+        <i class="bi bi-bar-chart-line" aria-hidden="true"></i>Compare prices
+      </a>
+    </section>
+  {% endif %}
+</main>
+{% endblock %}

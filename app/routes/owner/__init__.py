@@ -49,6 +49,7 @@ from app.realtime import publish_delivery_status
 from app.services import product_image_storage
 from app.services.delivery_routing import DeliveryRoutingError, geocode_address
 from app.services.delivery_tracking import fresh_driver_location
+from app.services.paymongo import PayMongoError, expire_checkout_session
 from app.utils.email import send_platform_email
 from app.utils.password_validation import validate_strong_password
 from app.utils.team_invites import generate_team_invite_token
@@ -667,6 +668,97 @@ def _record_stock_movement(product, quantity_change, reason, reference_notes=Non
             reference_notes=reference_notes or None,
         )
     )
+    return True
+
+
+def _cancel_order_and_restore_stock(order):
+    locked_order = db.session.scalar(
+        db.select(Order)
+        .where(
+            Order.order_id == order.order_id,
+            Order.owner_id == order.owner_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked_order is None or locked_order.order_status not in Order.OPEN_STATUSES:
+        return False
+
+    if (
+        locked_order.payment_method == "paymongo"
+        and locked_order.payment_status == "paid"
+    ):
+        return False
+    if locked_order.payment_method == "paymongo":
+        payment = db.session.scalar(
+            db.select(Payment)
+            .where(
+                Payment.order_id == locked_order.order_id,
+                Payment.owner_id == locked_order.owner_id,
+            )
+            .with_for_update()
+        )
+        if payment and payment.checkout_session_id:
+            secret_key = current_app.config.get("PAYMONGO_SECRET_KEY", "")
+            mode = current_app.config.get("PAYMONGO_MODE", "test")
+            expected_prefix = "sk_live_" if mode == "live" else "sk_test_"
+            expected_livemode = mode == "live"
+            if (
+                mode not in {"test", "live"}
+                or not isinstance(secret_key, str)
+                or not secret_key.startswith(expected_prefix)
+                or payment.provider_livemode is not expected_livemode
+            ):
+                return False
+            try:
+                expire_checkout_session(
+                    secret_key,
+                    payment.checkout_session_id,
+                    timeout=current_app.config.get(
+                        "PAYMONGO_REQUEST_TIMEOUT_SECONDS",
+                        15,
+                    ),
+                )
+            except PayMongoError as exc:
+                current_app.logger.warning(
+                    "PayMongo Checkout Session could not be expired | order_id=%s error=%s",
+                    locked_order.order_id,
+                    exc,
+                )
+                return False
+            payment.status = "failed"
+            locked_order.payment_status = "failed"
+
+    if locked_order.order_source == "online":
+        requested_quantities = dict(
+            db.session.execute(
+                db.select(OrderItem.product_id, func.sum(OrderItem.quantity))
+                .where(
+                    OrderItem.order_id == locked_order.order_id,
+                    OrderItem.product_id.is_not(None),
+                )
+                .group_by(OrderItem.product_id)
+            ).all()
+        )
+        products = db.session.scalars(
+            db.select(Product)
+            .where(
+                Product.product_id.in_(requested_quantities),
+                Product.owner_id == locked_order.owner_id,
+            )
+            .with_for_update()
+        ).all()
+        for product in products:
+            quantity = int(requested_quantities[product.product_id])
+            product.stock_quantity += quantity
+            _record_stock_movement(
+                product,
+                quantity,
+                "Cancelled online order",
+                locked_order.order_id,
+            )
+
+    locked_order.order_status = "cancelled"
     return True
 
 
