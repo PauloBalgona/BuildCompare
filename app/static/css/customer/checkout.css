@@ -446,22 +446,38 @@
 .checkout-summary-action {
   display: grid;
   width: 100%;
-  min-height: 34px;
+  min-height: 46px;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   margin-top: 13px;
-  padding: 8px 11px;
+  padding: 10px 12px;
   text-align: center;
 }
 
-.checkout-summary-action span {
+.checkout-summary-action-delivery span {
   grid-column: 2;
   font-weight: 700;
 }
 
-.checkout-summary-action .bi {
+.checkout-summary-action-delivery .bi {
   grid-column: 3;
   justify-self: end;
+}
+
+.checkout-summary-action-payment {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  text-align: left;
+}
+
+.checkout-summary-action-payment span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.checkout-summary-action-payment span:last-child {
+  white-space: nowrap;
 }
 
 .checkout-continue-shopping,
@@ -1008,6 +1024,12 @@
   .checkout-main-panel,
   .checkout-summary-panel {
     padding: 12px;
+  }
+
+  .checkout-summary-action {
+    min-height: 50px;
+    padding: 11px 12px;
+    font-size: 0.72rem;
   }
 
   .checkout-payment-option {

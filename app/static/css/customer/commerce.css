@@ -671,8 +671,6 @@
 
 .commerce-action-arrow {
   justify-self: end;
-  justify-self: auto;
-  margin-left: auto;
   color: #fff;
   opacity: .9;
   transition: transform .15s ease;
@@ -1043,37 +1041,62 @@
 }
 
 @media (max-width: 620px) {
+  .customer-commerce-page {
+    padding: 14px 12px 24px;
+  }
+
   .commerce-heading {
     align-items: flex-start;
     flex-direction: column;
+    gap: 10px;
+  }
+
+  .commerce-heading > .quotation-secondary-button {
+    width: 100%;
   }
 
   .commerce-tabs {
-    gap: 5px;
+    gap: 6px;
+    margin-bottom: 12px;
   }
 
   .commerce-tabs a {
-    min-height: 48px;
+    min-height: 56px;
     flex-direction: column;
-    gap: 3px;
-    padding: 6px 3px;
-    font-size: .62rem;
+    gap: 5px;
+    padding: 8px 4px;
+    font-size: .65rem;
+    line-height: 1.2;
     text-align: center;
   }
 
+  .commerce-workspace {
+    gap: 12px;
+  }
+
   .commerce-record-panel {
-    padding: 10px;
+    padding: 12px;
+  }
+
+  .commerce-panel-heading {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .commerce-panel-heading > span {
+    padding-top: 2px;
+    text-align: right;
   }
 
   .commerce-record-row {
-    grid-template-columns: 32px minmax(0, 1fr);
-    gap: 8px;
-    padding: 9px;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 9px;
+    padding: 10px;
   }
 
   .commerce-record-icon {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
   }
 
   .commerce-record-trailing {
@@ -1082,6 +1105,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 5px;
   }
@@ -1089,6 +1113,7 @@
   .commerce-record-chevron {
     display: inline;
     color: #a1aabc;
+    margin-left: auto;
   }
 
   .commerce-pagination {
@@ -1097,7 +1122,7 @@
   }
 
   .commerce-detail-panel {
-    padding: 13px;
+    padding: 15px;
   }
 
   .commerce-detail-heading {
@@ -1235,9 +1260,8 @@
   }
 
   .commerce-record-list {
-    max-height: 390px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    max-height: none;
+    overflow: visible;
   }
 
   .commerce-record-row {
@@ -1260,5 +1284,22 @@
 
   .commerce-detail-actions form button {
     width: 100%;
+  }
+
+  .quotation-empty-state {
+    min-height: 0;
+    margin-top: 12px;
+    padding: 28px 18px;
+  }
+
+  .quotation-empty-state p {
+    margin-bottom: 16px;
+    line-height: 1.55;
+  }
+
+  .quotation-empty-state .quotation-primary-button {
+    width: min(100%, 280px);
+    min-height: 46px;
+    white-space: normal;
   }
 }
