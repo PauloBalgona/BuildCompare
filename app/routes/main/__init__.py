@@ -2816,7 +2816,7 @@ def customer_cart():
     )
 
 
-def _customer_cart_for_user(cart_id, *, for_update=False):
+def _customer_cart_statement(cart_id, customer_id, *, for_update=False):
     statement = (
         db.select(CustomerCart)
         .options(
@@ -2828,12 +2828,21 @@ def _customer_cart_for_user(cart_id, *, for_update=False):
         )
         .where(
             CustomerCart.cart_id == cart_id,
-            CustomerCart.customer_id == current_user.id,
+            CustomerCart.customer_id == customer_id,
             CustomerCart.status == "active",
         )
     )
     if for_update:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update(of=CustomerCart)
+    return statement
+
+
+def _customer_cart_for_user(cart_id, *, for_update=False):
+    statement = _customer_cart_statement(
+        cart_id,
+        current_user.id,
+        for_update=for_update,
+    )
     cart = db.session.scalar(statement)
     if cart is None:
         abort(404)
