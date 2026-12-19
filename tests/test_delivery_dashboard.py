@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from importlib import import_module
 
@@ -6,6 +6,7 @@ from app.extensions import db
 from app.models.commerce import Delivery, DeliveryItem, Driver, Order
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
+from app.routes.delivery import REPORT_TIMEZONE
 from app.services.delivery_routing import (
     calculate_route,
     optimize_stops,
@@ -100,7 +101,7 @@ def test_delivery_dashboard_uses_dedicated_layout_and_real_assignments(
                 order_id=order.order_id,
                 customer_name=order.customer_name,
                 delivery_address="12 Sampaguita Street",
-                delivery_date=date.today(),
+                delivery_date=datetime.now(REPORT_TIMEZONE).date(),
                 time_slot="9:00 AM - 12:00 PM",
                 driver_id=driver.driver_id,
                 total_amount=order.amount,
@@ -113,7 +114,8 @@ def test_delivery_dashboard_uses_dedicated_layout_and_real_assignments(
                 order_id=history_order.order_id,
                 customer_name=history_order.customer_name,
                 delivery_address="18 Rose Street",
-                delivery_date=date.today() - timedelta(days=1),
+                delivery_date=datetime.now(REPORT_TIMEZONE).date()
+                - timedelta(days=1),
                 time_slot="1:00 PM - 3:00 PM",
                 driver_id=driver.driver_id,
                 total_amount=Decimal("900.00"),
@@ -229,7 +231,8 @@ def test_dashboard_prioritizes_active_route_without_completion_shortcut(
                     order_id=active_order.order_id,
                     customer_name=active_order.customer_name,
                     delivery_address="12 Current Route Street",
-                    delivery_date=date.today() - timedelta(days=1),
+                    delivery_date=datetime.now(REPORT_TIMEZONE).date()
+                    - timedelta(days=1),
                     time_slot="9:00 AM - 12:00 PM",
                     driver_id=driver.driver_id,
                     total_amount=active_order.amount,
@@ -240,7 +243,7 @@ def test_dashboard_prioritizes_active_route_without_completion_shortcut(
                     order_id=scheduled_order.order_id,
                     customer_name=scheduled_order.customer_name,
                     delivery_address="22 Next Route Street",
-                    delivery_date=date.today(),
+                    delivery_date=datetime.now(REPORT_TIMEZONE).date(),
                     time_slot="1:00 PM - 3:00 PM",
                     driver_id=driver.driver_id,
                     total_amount=scheduled_order.amount,
@@ -303,7 +306,7 @@ def test_delivery_location_requires_active_assigned_delivery(
             order_id=order.order_id,
             customer_name=order.customer_name,
             delivery_address="22 GPS Street",
-            delivery_date=date.today(),
+            delivery_date=datetime.now(REPORT_TIMEZONE).date(),
             time_slot="9:00 AM - 12:00 PM",
             driver_id=driver.driver_id,
             total_amount=order.amount,
@@ -328,7 +331,7 @@ def test_delivery_location_requires_active_assigned_delivery(
                 order_id=next_order.order_id,
                 customer_name=next_order.customer_name,
                 delivery_address="23 GPS Street",
-                delivery_date=date.today(),
+                delivery_date=datetime.now(REPORT_TIMEZONE).date(),
                 time_slot="9:00 AM - 12:00 PM",
                 driver_id=driver.driver_id,
                 total_amount=next_order.amount,
@@ -457,7 +460,7 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
             order_id=order.order_id,
             customer_name=order.customer_name,
             delivery_address="45 Route Street",
-            delivery_date=date.today(),
+            delivery_date=datetime.now(REPORT_TIMEZONE).date(),
             time_slot="9:00 AM - 12:00 PM",
             driver_id=driver.driver_id,
             total_amount=order.amount,
@@ -609,7 +612,7 @@ def test_customer_dashboard_keeps_delivery_tracking_out_of_materials(
                 order_id=order.order_id,
                 customer_name=customer.full_name,
                 delivery_address="21 Customer Street",
-                delivery_date=date.today(),
+                delivery_date=datetime.now(REPORT_TIMEZONE).date(),
                 time_slot="1:00 PM - 3:00 PM",
                 driver_id=driver.driver_id,
                 total_amount=order.amount,
@@ -702,7 +705,7 @@ def test_owner_and_staff_can_monitor_assigned_delivery_route(
             delivery_address="30 Monitor Street",
             delivery_latitude=15.0342,
             delivery_longitude=120.6851,
-            delivery_date=date.today(),
+            delivery_date=datetime.now(REPORT_TIMEZONE).date(),
             time_slot="9:00 AM - 12:00 PM",
             driver_id=driver.driver_id,
             total_amount=order.amount,
@@ -804,7 +807,7 @@ def test_driver_delivery_lists_are_paginated_by_ten(app, client):
                         order_id=order_id,
                         customer_name=order.customer_name,
                         delivery_address="1 Delivery Street",
-                        delivery_date=date.today(),
+                        delivery_date=datetime.now(REPORT_TIMEZONE).date(),
                         time_slot="9:00 AM - 12:00 PM",
                         driver_id=driver.driver_id,
                         total_amount=order.amount,

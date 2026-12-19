@@ -9,6 +9,20 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: buildcompare
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d buildcompare"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,6 +32,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - run: pytest -v
+      - name: Verify PostgreSQL migrations
+        run: python -m flask --app app:create_app db upgrade
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/buildcompare
+          SECRET_KEY: ci-only-secret-key-for-database-migration-check
 
   deploy:
     needs: test

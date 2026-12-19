@@ -29,11 +29,24 @@ before scaling beyond the current workload.
 
 # Database migrations
 
-Apply database migrations before deploying updated application code:
+Local development defaults to SQLite. Production on Render must set `DATABASE_URL`
+to the PostgreSQL connection URL from the attached Render database; the app
+normalizes standard `postgres://` and `postgresql://` URLs to the Psycopg 3 driver
+and refuses to start on Render if PostgreSQL is not configured. Keep the URL in
+the hosting environment, not in source control.
+
+Back up any existing database before deploying, then apply migrations to the
+PostgreSQL database:
 
 ```powershell
 python -m flask --app app:create_app db upgrade
 ```
+
+Pointing `DATABASE_URL` at PostgreSQL creates or updates its schema; it does not
+copy records from a local SQLite database. Plan a separate data import if local
+data must be retained. PostgreSQL migrations enable `pg_trgm` for marketplace
+search indexes, so the role used for the initial migration must be allowed to
+install that extension.
 
 The `quotations` and `quotation_items` tables are already created by the owner
 commerce migration. The customer quotation feature adds `customer_carts` and
