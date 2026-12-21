@@ -174,7 +174,7 @@ def test_customer_can_create_compare_and_request_store_quotation(app, client):
     assert b"Last updated" in edit_response.data
     assert b"PHT" in edit_response.data
     assert b'aria-label="Editable material list"' in edit_response.data
-    assert b"customer-comparison-12" in edit_response.data
+    assert b"customer-comparison-13" in edit_response.data
     assert edit_response.data.index(b"Add Material") < edit_response.data.index(
         b"Cancel"
     ) < edit_response.data.index(b"Update Material List")
