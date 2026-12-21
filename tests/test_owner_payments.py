@@ -133,6 +133,7 @@ def test_recording_partial_and_final_payments_updates_order_balance(
             customer_name="Ana Ramos",
             amount=Decimal("1000.00"),
             payment_method="cod",
+            fulfillment_method="pickup",
         )
         db.session.add(order)
         db.session.commit()
@@ -188,6 +189,46 @@ def test_recording_partial_and_final_payments_updates_order_balance(
     assert final_response.status_code == 302
 
 
+def test_manual_payment_cannot_bypass_delivery_cod_remittance(
+    app,
+    client,
+    csrf_token_for,
+):
+    with app.app_context():
+        owner = _create_owner("payments-cod-delivery-owner@example.com")
+        order = Order(
+            order_id="ORD-PAY-COD-DELIVERY",
+            owner_id=owner.id,
+            customer_name="Delivery Customer",
+            amount=Decimal("725.00"),
+            payment_method="cod",
+            fulfillment_method="delivery",
+        )
+        db.session.add(order)
+        db.session.commit()
+        owner_id = owner.id
+
+    _login_as(client, owner_id)
+    response = client.post(
+        "/owner/payments",
+        data={
+            "csrf_token": csrf_token_for(client),
+            "order_id": "ORD-PAY-COD-DELIVERY",
+            "collection_method": "cash",
+            "amount": "725.00",
+        },
+    )
+
+    assert response.status_code == 200
+    with app.app_context():
+        assert db.session.scalar(
+            db.select(func.count(Payment.payment_id)).where(
+                Payment.order_id == "ORD-PAY-COD-DELIVERY"
+            )
+        ) == 0
+        assert db.session.get(Order, "ORD-PAY-COD-DELIVERY").payment_status == "awaiting_payment"
+
+
 def test_payment_recording_rejects_overpayment_and_foreign_orders(
     app,
     client,
@@ -203,12 +244,14 @@ def test_payment_recording_rejects_overpayment_and_foreign_orders(
                     owner_id=owner.id,
                     customer_name="Owner Customer",
                     amount=Decimal("100.00"),
+                    fulfillment_method="pickup",
                 ),
                 Order(
                     order_id="PRIVATE-PAY-301",
                     owner_id=other_owner.id,
                     customer_name="Other Customer",
                     amount=Decimal("100.00"),
+                    fulfillment_method="pickup",
                 ),
             ]
         )

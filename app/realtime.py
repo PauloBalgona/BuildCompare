@@ -7,6 +7,7 @@ from app.extensions import db, socketio
 from app.models.catalog import PriceHistory
 from app.models.category import Category
 from app.models.customer_cart import CustomerCart
+from app.models.orders import Order
 from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
@@ -37,6 +38,11 @@ def _collect_changed_owners(session, flush_context, instances):
         "realtime_marketplace_data_changed",
         False,
     )
+    order_status_updates = session.info.setdefault(
+        "realtime_order_status_updates",
+        [],
+    )
+    paid_order_updates = session.info.setdefault("realtime_paid_order_updates", [])
     tracked_objects = list(session.new) + list(session.dirty) + list(session.deleted)
     for instance in tracked_objects:
         if (
@@ -63,6 +69,35 @@ def _collect_changed_owners(session, flush_context, instances):
                 for previous_id in customer_history.deleted
                 if previous_id is not None
             )
+        if isinstance(instance, Order):
+            if instance in session.new:
+                status_history = [None, instance.order_status]
+            else:
+                status_history = inspect(instance).attrs.order_status.history
+                status_history = (
+                    status_history.deleted + status_history.added
+                    if status_history.has_changes()
+                    else []
+                )
+            if len(status_history) == 2:
+                from_status, to_status = status_history
+                if instance.customer_id is not None and from_status != to_status:
+                    order_status_updates.append(
+                        {
+                            "customer_id": instance.customer_id,
+                            "order_id": instance.order_id,
+                            "status": to_status,
+                            "status_label": to_status.replace("_", " ").title(),
+                        }
+                    )
+                if to_status == "paid":
+                    paid_order_updates.append(
+                        {
+                            "order_id": instance.order_id,
+                            "owner_id": instance.owner_id,
+                            "customer_name": instance.customer_name,
+                        }
+                    )
         owner_id = _owner_id_for_change(instance)
         if owner_id is not None:
             changed_owners.add(owner_id)
@@ -82,6 +117,8 @@ def _publish_workspace_changes(session):
         "realtime_marketplace_data_changed",
         False,
     )
+    order_status_updates = session.info.pop("realtime_order_status_updates", [])
+    paid_order_updates = session.info.pop("realtime_paid_order_updates", [])
     if (
         not changed_owners
         and not changed_customers
@@ -141,6 +178,63 @@ def _publish_workspace_changes(session):
                 "Customer data notification failed | customer_id=%s",
                 customer_id,
             )
+    for update in order_status_updates:
+        status_labels = {
+            "to_process": "To process",
+            "paid": "Paid",
+            "processing": "Processing",
+            "preparing": "Preparing",
+            "ready_for_delivery": "Ready for delivery",
+            "out_for_delivery": "Out for delivery",
+            "delivered": "Delivered",
+            "completed": "Completed",
+            "cancelled": "Cancelled",
+            "refunded": "Refunded",
+        }
+        try:
+            socketio.emit(
+                "customer_order_status_changed",
+                {
+                    "order_id": update["order_id"],
+                    "status": update["status"],
+                    "status_label": status_labels.get(
+                        update["status"],
+                        "Updated",
+                    ),
+                },
+                namespace=CUSTOMER_NAMESPACE,
+                to=f"customer:{update['customer_id']}",
+            )
+        except Exception:
+            current_app.logger.exception(
+                "Customer order status notification failed | order_id=%s",
+                update["order_id"],
+            )
+    for update in paid_order_updates:
+        payload = {
+            "order_id": update["order_id"],
+            "customer_name": update["customer_name"],
+            "status": "paid",
+            "refresh": True,
+        }
+        for namespace, room in (
+            (ADMIN_NAMESPACE, "administrators"),
+            (OWNER_NAMESPACE, f"store:{update['owner_id']}"),
+            (STAFF_NAMESPACE, f"store:{update['owner_id']}"),
+        ):
+            try:
+                socketio.emit(
+                    "paid_order_created",
+                    payload,
+                    namespace=namespace,
+                    to=room,
+                )
+            except Exception:
+                current_app.logger.exception(
+                    "Paid order notification failed | order_id=%s namespace=%s",
+                    update["order_id"],
+                    namespace,
+                )
 
 
 def _discard_workspace_changes(session):
@@ -148,6 +242,8 @@ def _discard_workspace_changes(session):
     session.info.pop("realtime_changed_customers", None)
     session.info.pop("realtime_admin_data_changed", None)
     session.info.pop("realtime_marketplace_data_changed", None)
+    session.info.pop("realtime_order_status_updates", None)
+    session.info.pop("realtime_paid_order_updates", None)
 
 
 def publish_delivery_location(

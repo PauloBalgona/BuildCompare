@@ -3,8 +3,15 @@
 {% block title %}{{ "Delivery and pickup" if stage == "delivery" else "Payment and confirmation" }} — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-6') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-6') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-10') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-9') }}">
+  {% if stage == "delivery" %}
+    {% if mapbox_public_token %}
+      <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css">
+    {% else %}
+      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    {% endif %}
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -74,6 +81,36 @@
                 <span>City / municipality</span>
                 <input type="text" name="delivery_city_municipality" value="{{ form_values.delivery_city_municipality }}" maxlength="100" autocomplete="address-level2" data-delivery-required>
               </label>
+              <section
+                class="checkout-location-picker checkout-field-wide"
+                data-delivery-location-picker
+                data-mapbox-token="{{ mapbox_public_token }}"
+                data-center-latitude="{{ map_center_latitude }}"
+                data-center-longitude="{{ map_center_longitude }}"
+                data-initial-zoom="{{ map_initial_zoom }}"
+                data-pin-latitude="{{ form_values.delivery_latitude }}"
+                data-pin-longitude="{{ form_values.delivery_longitude }}"
+              >
+                <header>
+                  <div>
+                    <strong>Pin the exact drop-off location</strong>
+                    <p>Move the pin to the gate or entrance where the driver should stop.</p>
+                  </div>
+                  <button type="button" class="checkout-location-button" data-use-current-location>
+                    <i class="bi bi-crosshair" aria-hidden="true"></i> Use my location
+                  </button>
+                </header>
+                <div class="checkout-location-map" data-delivery-location-map role="application" aria-label="Map to select your delivery drop-off"></div>
+                <p class="checkout-location-status" data-delivery-location-status aria-live="polite">
+                  Select the map pin and confirm it before continuing.
+                </p>
+                <input type="hidden" name="delivery_latitude" value="{{ form_values.delivery_latitude }}" data-delivery-location-input>
+                <input type="hidden" name="delivery_longitude" value="{{ form_values.delivery_longitude }}" data-delivery-location-input>
+                <label class="checkout-location-confirm">
+                  <input type="checkbox" name="delivery_pin_confirmed" value="yes" data-delivery-required {% if form_values.delivery_pin_confirmed == "yes" %}checked{% endif %}>
+                  <span>I confirm this pin is the exact delivery drop-off.</span>
+                </label>
+              </section>
               <label>
                 <span>Delivery date</span>
                 <input type="date" name="delivery_date" value="{{ form_values.delivery_date }}" min="{{ minimum_delivery_date }}" max="{{ maximum_delivery_date }}" data-delivery-required>
@@ -181,6 +218,7 @@
             <div><dt>Mobile number</dt><dd>{{ cart.contact_number }}</dd></div>
             {% if cart.fulfillment_method == "delivery" %}
               <div class="checkout-review-wide"><dt>Delivery address</dt><dd>{{ cart.delivery_address }}, {{ cart.delivery_city_municipality }}</dd></div>
+              <div class="checkout-review-wide"><dt>Map pin</dt><dd>Exact delivery location confirmed</dd></div>
               <div class="checkout-review-wide"><dt>Estimated delivery</dt><dd>{{ cart.delivery_date.strftime("%d %b %Y") if cart.delivery_date else "To be confirmed" }} · {{ cart.time_slot }}</dd></div>
               {% if cart.delivery_instructions %}<div class="checkout-review-wide"><dt>Instructions</dt><dd>{{ cart.delivery_instructions }}</dd></div>{% endif %}
             {% else %}
@@ -249,5 +287,13 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{{ url_for('static', filename='js/customer/checkout.js', v='customer-checkout-2') }}" defer></script>
+  {% if stage == "delivery" %}
+    {% if mapbox_public_token %}
+      <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js" defer></script>
+    {% else %}
+      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+    {% endif %}
+    <script src="{{ url_for('static', filename='js/customer/delivery_location.js', v='customer-delivery-location-2') }}" defer></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/customer/checkout.js', v='customer-checkout-3') }}" defer></script>
 {% endblock %}

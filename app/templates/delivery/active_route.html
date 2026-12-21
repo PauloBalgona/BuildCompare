@@ -123,13 +123,42 @@
         <section class="delivery-panel delivery-complete-card">
           <header><div><h2>Complete delivery</h2><p>Confirm only after customer handoff.</p></div></header>
           {% if permissions.delivery_status %}
-            <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
+            <form method="post" enctype="multipart/form-data" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <input type="hidden" name="action" value="{{ 'complete_cod' if delivery.order.payment_method == 'cod' and delivery.order.payment_status != 'paid' and permissions.cod_collection else 'complete' }}" />
+              <label class="delivery-handoff-field">
+                <span>Received by</span>
+                <input type="text" name="receiver_name" maxlength="150" autocomplete="name" required />
+              </label>
+              <fieldset class="delivery-handoff-items">
+                <legend>Confirm delivered quantities</legend>
+                {% for item in delivery.items %}
+                  <label>
+                    <span>{{ item.item_name }} <small>(ordered {{ item.quantity }} {{ item.unit }})</small></span>
+                    <input type="number" name="delivered_quantity_{{ item.delivery_item_id }}" min="0" max="{{ item.quantity }}" step="1" required />
+                  </label>
+                {% else %}
+                  <p>No product quantities are available to confirm.</p>
+                {% endfor %}
+              </fieldset>
+              <label class="delivery-handoff-field">
+                <span>Proof of delivery photo <small>(JPEG, PNG, or WebP; up to 5 MB)</small></span>
+                <input type="file" name="proof_of_delivery" accept="image/jpeg,image/png,image/webp" required />
+              </label>
+              {% if delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" and permissions.cod_collection %}
+                <label class="delivery-handoff-field">
+                  <span>Cash collected (expected ₱{{ "{:,.2f}".format(cod_expected_amount) }})</span>
+                  <input type="number" name="actual_cash_received" min="0" step="0.01" required />
+                </label>
+                <label class="delivery-handoff-field">
+                  <span>Collection reference <small>(optional)</small></span>
+                  <input type="text" name="collection_reference" maxlength="150" />
+                </label>
+              {% endif %}
               {% if delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" and not permissions.cod_collection %}
                 <button type="button" disabled>COD collection is disabled</button>
               {% else %}
-                <button type="submit"><i data-lucide="circle-check"></i>{{ "Collect COD & complete" if delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" else "Confirm delivered" }}</button>
+                <button type="submit"><i data-lucide="circle-check"></i>{{ "Record COD & confirm handoff" if delivery.order.payment_method == "cod" and delivery.order.payment_status != "paid" else "Confirm delivered" }}</button>
               {% endif %}
             </form>
           {% else %}

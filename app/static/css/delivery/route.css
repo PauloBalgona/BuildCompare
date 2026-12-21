@@ -233,6 +233,87 @@
   height: 13px;
 }
 
+.delivery-complete-card form {
+  display: grid;
+  gap: 10px;
+}
+
+.delivery-handoff-field,
+.delivery-handoff-items label {
+  display: grid;
+  gap: 5px;
+  color: #53617b;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.delivery-handoff-field small,
+.delivery-handoff-items small {
+  color: #8792a6;
+  font-size: 8px;
+  font-weight: 400;
+}
+
+.delivery-handoff-field input,
+.delivery-handoff-items input {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid #dfe4ed;
+  border-radius: 5px;
+  background: #fff;
+  padding: 7px 9px;
+  color: #35435f;
+  font: inherit;
+}
+
+.delivery-handoff-items {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  border: 1px solid #edf0f5;
+  border-radius: 6px;
+  padding: 10px;
+}
+
+.delivery-handoff-items legend {
+  padding: 0 4px;
+  color: #53617b;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.delivery-handoff-items label {
+  grid-template-columns: minmax(0, 1fr) 74px;
+  align-items: center;
+  border-top: 1px solid #edf0f5;
+  padding-top: 7px;
+}
+
+.delivery-handoff-items label span {
+  line-height: 1.4;
+}
+
+.delivery-complete-card form > button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 5px;
+  background: #5140ee;
+  color: #fff;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.delivery-complete-card form > button:disabled {
+  background: #a3adbd;
+  cursor: not-allowed;
+}
+
 .delivery-navigation-instructions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -1159,3 +1159,12 @@ def dashboard():
         growth_counts=growth_counts,
         owner_reg_counts=owner_reg_counts,
     )
+
+
+from app.routes.admin.orders import (  # noqa: E402
+    order_detail as _order_detail_route,
+    order_receipt as _order_receipt_route,
+    order_staff_permissions as _order_staff_permissions_route,
+    orders as _orders_route,
+    reports as _order_reports_route,
+)

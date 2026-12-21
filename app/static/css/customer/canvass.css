@@ -60,7 +60,7 @@
 .canvass-heading p:not(.canvass-eyebrow) {
   margin: 0.32rem 0 0;
   color: #7b889e;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem + 3px);
 }
 
 .canvass-primary-button,
@@ -82,6 +82,18 @@
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.canvass-page .canvass-secondary-button,
+.canvass-page .canvass-quotation-button {
+  border-color: #cbd5e1;
+}
+
+.canvass-page .canvass-secondary-button:hover,
+.canvass-page .canvass-secondary-button:focus-visible,
+.canvass-page .canvass-quotation-button:hover,
+.canvass-page .canvass-quotation-button:focus-visible {
+  border-color: #98a2b3;
 }
 
 .canvass-primary-button {
@@ -170,7 +182,27 @@
   font-weight: 600;
 }
 
+.canvass-list-tabs a.is-active {
+  border-color: transparent;
+  background: transparent;
+  color: #ef7c16;
+  text-decoration: underline;
+  text-decoration-color: #ef7c16;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.35em;
+}
+
 .canvass-list-tabs a:hover,
+.canvass-list-tabs a:focus-visible {
+  border-color: transparent;
+  background: transparent;
+  color: #ef7c16;
+  text-decoration: underline;
+  text-decoration-color: #ef7c16;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
 .canvass-category-tabs a:hover {
   border-color: #fed7aa;
   color: var(--canvass-primary-dark);
@@ -183,7 +215,7 @@
   gap: 0.3rem;
   margin-left: auto;
   color: #8793a7;
-  font-size: 0.59rem;
+  font-size: calc(0.59rem + 3px);
 }
 
 .canvass-project-summary {
@@ -208,7 +240,7 @@
 .canvass-project-summary p {
   margin: 0.26rem 0 0;
   color: #7d8aa0;
-  font-size: 0.6rem;
+  font-size: calc(0.6rem + 3px);
 }
 
 .canvass-project-actions,
@@ -245,7 +277,7 @@
   width: 100%;
   border-collapse: collapse;
   color: #586780;
-  font-size: 0.64rem;
+  font-size: calc(0.64rem + 3px);
 }
 
 .canvass-table {
@@ -267,7 +299,7 @@
 .canvass-import-table thead th {
   background: #f6f7fb;
   color: #75829a;
-  font-size: 0.56rem;
+  font-size: calc(0.56rem + 3px);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -299,7 +331,7 @@
   display: block;
   margin-top: 0.18rem;
   color: #8a96a9;
-  font-size: 0.56rem;
+  font-size: calc(0.56rem + 3px);
   font-weight: 400;
 }
 
@@ -350,7 +382,7 @@
   padding: 0.15rem;
   color: #46546d;
   font: inherit;
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
   text-align: center;
 }
 
@@ -412,7 +444,7 @@
 
 .canvass-project-note label {
   color: #34425b;
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
   font-weight: 600;
 }
 
@@ -428,7 +460,7 @@
   padding: 0.45rem 0.55rem;
   color: #34425b;
   font: inherit;
-  font-size: 0.63rem;
+  font-size: calc(0.63rem + 3px);
 }
 
 .canvass-project-note textarea {
@@ -512,7 +544,7 @@
   max-width: 35rem;
   margin: 0 0 0.2rem;
   color: #7d8aa0;
-  font-size: 0.66rem;
+  font-size: calc(0.66rem + 3px);
 }
 
 .canvass-dialog {
@@ -551,13 +583,13 @@
 .canvass-dialog-intro {
   margin: -0.2rem 0 0.35rem;
   color: #7b879b;
-  font-size: 0.63rem;
+  font-size: calc(0.63rem + 3px);
 }
 
 .canvass-dialog-form > label:not(.canvass-upload-zone) {
   margin-top: 0.18rem;
   color: #53617a;
-  font-size: 0.61rem;
+  font-size: calc(0.61rem + 3px);
   font-weight: 600;
 }
 
@@ -568,7 +600,7 @@
 .canvass-optional,
 .canvass-field-help {
   color: #8b97a9;
-  font-size: 0.55rem;
+  font-size: calc(0.55rem + 3px);
   font-weight: 400;
 }
 
@@ -596,6 +628,30 @@
   color: #34425b;
 }
 
+.canvass-import-dialog .canvass-dialog-close {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+.canvass-import-dialog .canvass-dialog-close:focus-visible {
+  background: #f4f5f8;
+  color: #34425b;
+}
+
+.canvass-import-dialog .canvass-secondary-button {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #596579;
+}
+
+.canvass-import-dialog .canvass-secondary-button:hover,
+.canvass-import-dialog .canvass-secondary-button:focus-visible {
+  border-color: #98a2b3;
+  background: #fff;
+  color: #374151;
+}
+
 .canvass-dialog-notice,
 .canvass-import-note {
   margin: 0.28rem 0;
@@ -603,7 +659,7 @@
   background: #fff3e5;
   padding: 0.5rem 0.6rem;
   color: #8a4b16;
-  font-size: 0.56rem;
+  font-size: calc(0.56rem + 3px);
   line-height: 1.45;
 }
 
@@ -628,6 +684,13 @@
   border-color: #fed7aa;
   background: #fffaf5;
   color: #7a4b20;
+}
+
+.canvass-import-feedback.is-selected {
+  border-color: #ef7c16;
+  background: #fff3e5;
+  color: #9a3412;
+  font-weight: 600;
 }
 
 .canvass-import-source {
@@ -663,13 +726,13 @@
 .canvass-import-source-name small,
 .canvass-import-stat small {
   color: #8591a5;
-  font-size: 0.52rem;
+  font-size: calc(0.52rem + 3px);
 }
 
 .canvass-import-source-name strong {
   overflow: hidden;
   color: #34425b;
-  font-size: 0.59rem;
+  font-size: calc(0.59rem + 3px);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -682,7 +745,7 @@
   background: #eef1f7;
   padding: 0.24rem 0.48rem;
   color: #59677f;
-  font-size: 0.52rem;
+  font-size: calc(0.52rem + 3px);
   font-weight: 600;
 }
 
@@ -711,7 +774,7 @@
 
 .canvass-import-stat strong {
   color: #34425b;
-  font-size: 0.78rem;
+  font-size: calc(0.78rem + 3px);
   line-height: 1;
 }
 
@@ -757,70 +820,76 @@
 }
 
 .canvass-upload-zone {
+  position: relative;
   display: grid;
-  min-height: 5.3rem;
+  min-height: 4.8rem;
   justify-items: center;
   align-content: center;
   gap: 0.28rem;
-  border: 1px dashed #e8a66c;
+  border: 1px dashed #cbd5e1;
   border-radius: 0.5rem;
-  background: #fffaf5;
+  background: #f8fafc;
   color: #59667d;
   text-align: center;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.canvass-upload-zone:hover,
+.canvass-upload-zone:focus-within {
+  border-color: #94a3b8;
+  background: #fff;
+}
+
+.canvass-upload-zone:focus-within {
+  outline: 2px solid rgb(239 124 22 / 35%);
+  outline-offset: 2px;
 }
 
 .canvass-upload-zone.is-dragging {
-  border-color: var(--canvass-primary);
+  border-color: #ef7c16;
   background: #fff3e5;
 }
 
+.canvass-upload-zone.is-selected {
+  border-color: #ef7c16;
+  background: #fffaf5;
+}
+
 .canvass-upload-zone > i {
-  color: var(--canvass-primary);
-  font-size: 1.15rem;
+  color: #64748b;
+  font-size: 1.05rem;
 }
 
 .canvass-upload-zone strong {
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
   font-weight: 600;
 }
 
-.canvass-upload-zone strong span {
-  color: var(--canvass-primary);
+.canvass-upload-zone.is-selected strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 0 0.6rem;
+  color: #9a3412;
+}
+
+.canvass-upload-zone strong span[data-upload-action] {
+  color: #ef7c16;
 }
 
 .canvass-upload-zone small {
   color: #8490a4;
-  font-size: 0.52rem;
+  font-size: calc(0.52rem + 3px);
 }
 
 .canvass-file-input {
-  width: 100%;
-  min-height: 2.2rem;
-  border: 1px solid #dfe4ed;
-  border-radius: 0.35rem;
-  background: #fff;
-  padding: 0.35rem 0.45rem;
-  color: #56647b;
-  font: inherit;
-  font-size: 0.6rem;
-}
-
-.canvass-file-input::file-selector-button {
-  margin-right: 0.45rem;
-  border: 0;
-  border-radius: 0.25rem;
-  background: #fff3e5;
-  padding: 0.32rem 0.45rem;
-  color: var(--canvass-primary-dark);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.canvass-file-input:focus-visible {
-  outline: 2px solid var(--canvass-primary);
-  outline-offset: 2px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .canvass-import-table-scroll {
@@ -831,7 +900,7 @@
 
 .canvass-import-table {
   min-width: 820px;
-  font-size: 0.58rem;
+  font-size: calc(0.58rem + 3px);
 }
 
 .canvass-import-table thead th {
@@ -873,7 +942,7 @@
   padding: 0.35rem 0.4rem;
   color: #39475f;
   font: inherit;
-  font-size: 0.56rem;
+  font-size: calc(0.56rem + 3px);
 }
 
 .canvass-import-table input::placeholder {
@@ -933,7 +1002,7 @@
   background: transparent;
   color: #34425b;
   font: inherit;
-  font-size: 0.65rem;
+  font-size: calc(0.65rem + 3px);
 }
 
 .canvass-catalog-search input:focus {
@@ -959,7 +1028,7 @@
 .canvass-catalog-note {
   margin: 0 0 0.45rem;
   color: #8290a4;
-  font-size: 0.56rem;
+  font-size: calc(0.56rem + 3px);
 }
 
 .canvass-catalog-note i {
@@ -1002,7 +1071,7 @@
 
 .canvass-catalog-material strong {
   color: #2d3b53;
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
 }
 
 .canvass-catalog-material small,
@@ -1068,7 +1137,7 @@
 .canvass-results-count {
   margin: 0.5rem 0;
   color: #7e8ba0;
-  font-size: 0.56rem;
+  font-size: calc(0.56rem + 3px);
 }
 
 .canvass-pagination {
@@ -1119,17 +1188,17 @@
 
 .canvass-selection-bar strong {
   color: #34425b;
-  font-size: 0.61rem;
+  font-size: calc(0.61rem + 3px);
 }
 
 .canvass-selection-bar > div:first-child > span {
   color: #78859b;
-  font-size: 0.55rem;
+  font-size: calc(0.55rem + 3px);
 }
 
 .canvass-selection-bar small {
   color: #909bae;
-  font-size: 0.5rem;
+  font-size: calc(0.5rem + 3px);
 }
 
 .canvass-selection-bar .canvass-action-buttons {
@@ -1229,11 +1298,11 @@
   }
 
   .canvass-import-stat strong {
-    font-size: 0.7rem;
+    font-size: calc(0.7rem + 3px);
   }
 
   .canvass-import-stat small {
-    font-size: 0.48rem;
+    font-size: calc(0.48rem + 3px);
     line-height: 1.25;
   }
 

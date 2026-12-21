@@ -3,7 +3,7 @@
 {% block title %}All Categories — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-29') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-31') }}">
 {% endblock %}
 
 {% block content %}
@@ -63,7 +63,7 @@
           <a class="customer-category-card" href="{{ url_for('main.all_materials', category=category.id, comparison_list_id=comparison_list.list_id if comparison_list else none, flow='quotation' if quotation_workflow else none) }}">
             <div class="customer-category-image">
               {% if category.image_url %}
-                <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ category.name }}" loading="lazy" decoding="async">
+                <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ category.name }}" decoding="async">
               {% else %}
                 <i class="bi {{ category.icon }}" aria-hidden="true"></i>
               {% endif %}

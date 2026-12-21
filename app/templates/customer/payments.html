@@ -2,7 +2,7 @@
 
 {% block title %}Payments — BuildCompare{% endblock %}
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-11') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-31') }}">
 {% endblock %}
 
 {% block content %}
@@ -107,10 +107,18 @@
       {% endif %}
     </div>
   {% else %}
-    <section class="quotation-empty-state">
-      <span class="quotation-empty-icon"><i class="bi bi-credit-card" aria-hidden="true"></i></span>
-      <h2>No payment records yet</h2><p>When you place an order, its payment method and collection status will appear here.</p>
-      <a class="quotation-primary-button" href="{{ url_for('main.customer_orders') }}">View my orders</a>
+    <section class="commerce-empty-state commerce-empty-state--payments" aria-labelledby="emptyPaymentsTitle">
+      <span class="commerce-empty-state-icon" aria-hidden="true">
+        <i class="bi bi-credit-card"></i>
+      </span>
+      <p class="commerce-empty-state-kicker">PAYMENT HISTORY</p>
+      <h2 id="emptyPaymentsTitle">No payment records yet</h2>
+      <p class="commerce-empty-state-copy">Payment methods, confirmations, and pending checkouts will appear here once you place an order.</p>
+      <a class="commerce-empty-state-action" href="{{ url_for('main.customer_orders') }}">
+        <i class="bi bi-receipt" aria-hidden="true"></i>
+        <span>View my orders</span>
+        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+      </a>
     </section>
   {% endif %}
 </main>

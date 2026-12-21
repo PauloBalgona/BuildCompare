@@ -3,7 +3,7 @@
 {% block title %}Request quotation — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotation_request.css', v='customer-quotation-request-3') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotation_request.css', v='customer-quotation-request-4') }}">
 {% endblock %}
 
 {% block content %}
@@ -42,7 +42,7 @@
             <ul class="quotation-request-materials">
               {% for item in comparison_list.items %}
                 <li>
-                  <img src="{{ item.image_url|product_image_src if item.image_url else url_for('static', filename='images/product-placeholder.svg') }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'">
+                  <img src="{{ item.image_url|product_image_src if item.image_url else url_for('static', filename='images/product-placeholder.svg') }}" alt="" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'">
                   <span><strong>{{ item.product_name }}</strong><small>{{ item.specification or item.brand or "Material" }}</small></span>
                   <small>{{ item.quantity }} {{ item.unit }}</small>
                 </li>

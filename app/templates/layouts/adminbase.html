@@ -9,8 +9,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/adminbase.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/common/image_loading.css', v='bc-image-loader-1') }}" />
-  <script src="{{ url_for('static', filename='js/common/image_loading.js', v='bc-image-loader-1') }}" defer></script>
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" defer></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   {% block extra_head %}{% endblock %}
@@ -79,6 +77,16 @@
           <span class="admin-nav-item-main">
             <i data-lucide="store" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
             <span>Store Management</span>
+          </span>
+        </a>
+
+        <a
+          href="{{ url_for('admin.orders') if 'admin.orders' in view_funcs else '#' }}"
+          class="admin-nav-item {{ 'is-active' if 'order' in current_endpoint else '' }}"
+        >
+          <span class="admin-nav-item-main">
+            <i data-lucide="package-check" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+            <span>Order Management</span>
           </span>
         </a>
 

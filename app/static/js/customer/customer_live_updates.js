@@ -49,6 +49,29 @@
     refreshTimer = window.setTimeout(refreshContent, 350);
   }
 
+  function showOrderStatusNotice(payload) {
+    if (!payload || !payload.order_id || !payload.status_label) return;
+    let notice = document.querySelector("[data-customer-order-status-notice]");
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.className = "customer-flashes";
+      notice.dataset.customerOrderStatusNotice = "";
+      notice.setAttribute("role", "status");
+      notice.setAttribute("aria-live", "polite");
+      const main = document.querySelector(".customer-main");
+      if (!main) return;
+      main.insertBefore(notice, content);
+    }
+
+    const message = document.createElement("div");
+    message.className = "customer-flash customer-flash-success";
+    message.textContent = `Order ${payload.order_id} is now ${payload.status_label}.`;
+    notice.replaceChildren(message);
+    window.setTimeout(() => {
+      if (message.parentElement === notice) notice.replaceChildren();
+    }, 8000);
+  }
+
   async function refreshContent() {
     if (refreshing) {
       refreshPending = true;
@@ -136,5 +159,9 @@
   });
   socket.on("customer_data_changed", (payload) => {
     if (payload && payload.refresh === true) scheduleContentRefresh();
+  });
+  socket.on("customer_order_status_changed", (payload) => {
+    showOrderStatusNotice(payload);
+    scheduleContentRefresh();
   });
 })();

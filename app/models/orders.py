@@ -28,7 +28,7 @@ class Order(db.Model):
             name="ck_order_payment_method",
         ),
         db.CheckConstraint(
-            "payment_status IN ('awaiting_payment', 'paid', 'partial', 'failed')",
+            "payment_status IN ('awaiting_payment', 'paid', 'partial', 'failed', 'refunded')",
             name="ck_order_payment_status",
         ),
         db.CheckConstraint(
@@ -36,12 +36,20 @@ class Order(db.Model):
             name="ck_order_fulfillment_method",
         ),
         db.CheckConstraint(
-            "order_status IN ('to_process', 'preparing', 'out_for_delivery', 'delivered', 'cancelled')",
+            "order_status IN ('to_process', 'paid', 'processing', 'preparing', "
+            "'ready_for_delivery', 'out_for_delivery', 'delivered', 'completed', "
+            "'cancelled', 'refunded')",
             name="ck_order_status",
         ),
     )
 
-    OPEN_STATUSES = ("to_process", "preparing")
+    OPEN_STATUSES = (
+        "to_process",
+        "paid",
+        "processing",
+        "preparing",
+        "ready_for_delivery",
+    )
 
     order_id = db.Column(db.String(20), primary_key=True)
     owner_id = db.Column(
@@ -90,6 +98,12 @@ class Order(db.Model):
         default="to_process",
         index=True,
     )
+    assigned_staff_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     receipt_email_status = db.Column(
         db.String(16),
         nullable=False,
@@ -114,10 +128,32 @@ class Order(db.Model):
     owner = db.relationship("User", foreign_keys=[owner_id])
     customer = db.relationship("User", foreign_keys=[customer_id])
     created_by = db.relationship("User", foreign_keys=[created_by_id])
+    assigned_staff = db.relationship("User", foreign_keys=[assigned_staff_id])
     items = db.relationship(
         "OrderItem",
         back_populates="order",
         cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    activities = db.relationship(
+        "OrderActivity",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderActivity.created_at, OrderActivity.activity_id",
+        passive_deletes=True,
+    )
+    disputes = db.relationship(
+        "OrderDispute",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderDispute.created_at, OrderDispute.dispute_id",
+        passive_deletes=True,
+    )
+    cod_collections = db.relationship(
+        "CODCollection",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="CODCollection.created_at, CODCollection.collection_id",
         passive_deletes=True,
     )
 
@@ -152,3 +188,52 @@ class OrderItem(db.Model):
 
     order = db.relationship("Order", back_populates="items")
     product = db.relationship("Product")
+
+
+class OrderActivity(db.Model):
+    __tablename__ = "order_activities"
+    __table_args__ = (
+        db.CheckConstraint(
+            "event_type IN ('status', 'payment', 'assignment', 'note', 'refund')",
+            name="ck_order_activity_event_type",
+        ),
+        db.Index(
+            "ix_order_activities_order_created",
+            "order_id",
+            "created_at",
+            "activity_id",
+        ),
+    )
+
+    activity_id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(
+        db.String(20),
+        db.ForeignKey("orders.order_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    actor_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    assigned_staff_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    event_type = db.Column(db.String(16), nullable=False, index=True)
+    from_status = db.Column(db.String(32), nullable=True)
+    to_status = db.Column(db.String(32), nullable=True)
+    note = db.Column(db.Text, nullable=True)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+    order = db.relationship("Order", back_populates="activities")
+    actor = db.relationship("User", foreign_keys=[actor_id])
+    assigned_staff = db.relationship("User", foreign_keys=[assigned_staff_id])

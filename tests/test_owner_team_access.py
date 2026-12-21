@@ -1,11 +1,29 @@
 import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from io import BytesIO
 from urllib.parse import urlsplit
 
+from PIL import Image
+
 from app.extensions import db
-from app.models.commerce import Delivery, Driver, Order, Payment, WalkInSale
+from app.models.commerce import (
+    Delivery,
+    DeliveryItem,
+    Driver,
+    Order,
+    Payment,
+    WalkInSale,
+)
+from app.models.order_cases import CODCollection
 from app.models.user import AccountStatus, User, UserRole
+
+
+def _proof_upload():
+    stream = BytesIO()
+    Image.new("RGB", (4, 4), color="green").save(stream, format="PNG")
+    stream.seek(0)
+    return stream, "delivery-proof.png"
 
 
 def _create_user(email, role, owner_id=None):
@@ -451,6 +469,7 @@ def test_owner_can_save_staff_permissions_and_disabled_routes_are_denied(
             "walk_in_sales": True,
             "payments": False,
             "delivery_coordinations": False,
+            "refunds": False,
         }
 
     expired_session_response = staff_client.get("/owner/products")
@@ -601,7 +620,7 @@ def test_delivery_permissions_separately_control_assignment_status_and_cod(
             amount=Decimal("1250.00"),
             payment_method="cod",
             payment_status="awaiting_payment",
-            order_status="preparing",
+            order_status="ready_for_delivery",
             fulfillment_method="delivery",
         )
         db.session.add(order)
@@ -719,6 +738,12 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
 ):
     with app.app_context():
         owner = _create_user("team-driver-owner@example.com", UserRole.OWNER.value)
+        staff_user = _create_user(
+            "team-order-staff@example.com",
+            UserRole.STAFF.value,
+            owner.id,
+        )
+        staff_user.team_permissions = {"orders": True}
         driver_user = _create_user(
             "team-driver@example.com",
             UserRole.DELIVERY.value,
@@ -729,9 +754,10 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
             owner_id=owner.id,
             customer_name="Customer Test",
             amount=Decimal("1250.00"),
+            assigned_staff=staff_user,
             payment_method="cod",
             payment_status="awaiting_payment",
-            order_status="preparing",
+            order_status="ready_for_delivery",
             fulfillment_method="delivery",
         )
         db.session.add(order)
@@ -757,9 +783,21 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
             status="scheduled",
         )
         db.session.add(delivery)
+        db.session.flush()
+        item = DeliveryItem(
+            delivery_id=delivery.delivery_id,
+            item_name="Cement",
+            quantity=5,
+            unit="bags",
+            line_total=Decimal("1250.00"),
+        )
+        db.session.add(item)
         db.session.commit()
+        owner_user_id = owner.id
+        staff_user_id = staff_user.id
         driver_user_id = driver_user.id
         delivery_id = delivery.delivery_id
+        delivery_item_id = item.delivery_item_id
 
     _login_as(client, driver_user_id)
     workspace_response = client.get("/owner/team/workspace")
@@ -780,7 +818,15 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
     assert start_response.status_code == 302
     cod_response = client.post(
         f"/owner/team/workspace/deliveries/{delivery_id}",
-        data={"action": "complete_cod", "csrf_token": csrf_token},
+        data={
+            "action": "complete_cod",
+            "csrf_token": csrf_token,
+            "receiver_name": "Customer Test",
+            f"delivered_quantity_{delivery_item_id}": "5",
+            "actual_cash_received": "1250.00",
+            "proof_of_delivery": _proof_upload(),
+        },
+        content_type="multipart/form-data",
     )
     assert cod_response.status_code == 302
 
@@ -793,10 +839,55 @@ def test_delivery_member_can_update_assigned_delivery_and_collect_cod(
         payment = db.session.scalar(
             db.select(Payment).where(Payment.order_id == "TEAM-COD-001")
         )
+        collection = db.session.scalar(
+            db.select(CODCollection).where(CODCollection.delivery_id == delivery_id)
+        )
         assert delivery.status == "delivered"
         assert order.order_status == "delivered"
-        assert order.payment_status == "paid"
-        assert payment is not None
-        assert payment.amount == Decimal("1250.00")
-        assert payment.recorded_by_id == driver_user_id
+        assert order.payment_status == "awaiting_payment"
+        assert payment is None
+        assert collection is not None
+        assert collection.expected_amount == Decimal("1250.00")
+        assert collection.collected_amount == Decimal("1250.00")
+        assert collection.status == "pending_remittance"
+        assert collection.collected_by_id == driver_user_id
+        assert delivery.receiver_name == "Customer Test"
+        assert delivery.proof_of_delivery_key
         assert driver.location_updated_at is None
+
+    _login_as(client, staff_user_id)
+    staff_csrf_token = csrf_token_for(client)
+    staff_verify_response = client.post(
+        "/owner/orders/TEAM-COD-001/view",
+        data={
+            "action": "verify_cod_remittance",
+            "csrf_token": staff_csrf_token,
+            "remitted_amount": "1250.00",
+        },
+    )
+    assert staff_verify_response.status_code == 403
+
+    _login_as(client, owner_user_id)
+    owner_csrf_token = csrf_token_for(client)
+    verify_response = client.post(
+        "/owner/orders/TEAM-COD-001/view",
+        data={
+            "action": "verify_cod_remittance",
+            "csrf_token": owner_csrf_token,
+            "remitted_amount": "1250.00",
+        },
+    )
+    assert verify_response.status_code == 302
+    with app.app_context():
+        order = db.session.get(Order, "TEAM-COD-001")
+        collection = db.session.scalar(
+            db.select(CODCollection).where(CODCollection.delivery_id == delivery_id)
+        )
+        payment = db.session.scalar(
+            db.select(Payment).where(Payment.order_id == "TEAM-COD-001")
+        )
+        assert order.payment_status == "paid"
+        assert order.order_status == "delivered"
+        assert collection.status == "verified"
+        assert collection.remitted_amount == Decimal("1250.00")
+        assert payment.amount == Decimal("1250.00")

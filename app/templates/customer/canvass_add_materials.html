@@ -3,7 +3,7 @@
 {% block title %}Add materials — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/canvass.css', v='customer-canvass-8') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/canvass.css', v='customer-canvass-9') }}">
 {% endblock %}
 
 {% block content %}
@@ -81,7 +81,7 @@
                   <span class="canvass-catalog-material">
                     <span class="canvass-catalog-image">
                       {% if material.product.image_url %}
-                        <img src="{{ material.product.image_url|product_image_src }}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                        <img src="{{ material.product.image_url|product_image_src }}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
                         <i class="bi bi-box-seam" aria-hidden="true" hidden></i>
                       {% else %}
                         <i class="bi bi-box-seam" aria-hidden="true"></i>

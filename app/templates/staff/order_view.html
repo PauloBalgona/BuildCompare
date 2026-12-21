@@ -4,7 +4,7 @@
 
 {% block extra_head %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/orders.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/order_view.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/staff/order_view.css', v='order-workflow-1') }}" />
 {% endblock %}
 
 {% block content %}
@@ -81,12 +81,12 @@
                     Assign a driver in Delivery coordination. The assigned driver will confirm receipt, then start the route after the order is prepared.
                   {% elif not delivery.accepted_at %}
                     Waiting for {{ delivery.driver.driver_name if delivery.driver else "the assigned driver" }} to confirm receipt.
-                  {% elif order.order_status == "preparing" %}
+                  {% elif order.order_status == "ready_for_delivery" %}
                     Driver received the order. The driver can start the route now that preparation is complete.
                   {% elif order.order_status == "out_for_delivery" %}
                     The driver is on the way. Delivery completion is recorded from the driver or delivery workspace.
                   {% else %}
-                    Driver assigned. Continue preparing the order, then the driver can start the route.
+                    Driver assigned. Prepare the order and mark it ready before dispatch.
                   {% endif %}
                 </span>
               {% else %}
@@ -101,6 +101,23 @@
               {% endif %}
             {% endif %}
           </div>
+        {% endif %}
+
+        {% if can_assign_staff %}
+          <form method="post" class="owner-order-assignment-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="action" value="assign_staff" />
+            <label>
+              <span>Assign order to Staff</span>
+              <select name="staff_id">
+                <option value="">Unassigned</option>
+                {% for member in assignable_staff %}
+                  <option value="{{ member.id }}" {{ 'selected' if order.assigned_staff_id == member.id else '' }}>{{ member.full_name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button type="submit" class="owner-order-secondary-button">Save assignment</button>
+          </form>
         {% endif %}
 
         {% if next_action or can_cancel %}
@@ -122,6 +139,36 @@
           </div>
         {% endif %}
       </section>
+
+      {% if delivery and order.fulfillment_method == "delivery" %}
+        <section class="owner-order-panel" aria-labelledby="ownerOrderDeliveryTitle">
+          <div class="owner-order-panel-heading">
+            <div><h2 id="ownerOrderDeliveryTitle">Delivery handoff &amp; confirmation</h2><p>Delivery proof is private and visible only to authorized order participants.</p></div>
+            <span class="owner-order-fulfillment-tag">{{ delivery.status|replace("_", " ")|title }}</span>
+          </div>
+          <dl class="owner-order-info-list owner-order-delivery-facts">
+            <div><dt>Assigned driver</dt><dd>{{ delivery.driver.driver_name if delivery.driver else "Not assigned" }}</dd></div>
+            <div><dt>Pickup / accepted</dt><dd>{{ delivery.accepted_at.strftime("%d %b %Y, %I:%M %p") if delivery.accepted_at else "Not recorded" }}</dd></div>
+            <div><dt>Delivered at</dt><dd>{{ delivery.delivered_at.strftime("%d %b %Y, %I:%M %p") if delivery.delivered_at else "Not delivered" }}</dd></div>
+            <div><dt>Received by</dt><dd>{{ delivery.receiver_name or "Not recorded" }}</dd></div>
+            <div><dt>Customer confirmation</dt><dd>{{ "Confirmed " ~ delivery.customer_confirmed_at.strftime("%d %b %Y, %I:%M %p") if delivery.customer_confirmed_at else "Awaiting customer confirmation" }}</dd></div>
+            {% if delivery.proof_of_delivery_key %}
+              <div><dt>Proof of delivery</dt><dd><a href="{{ url_for('owner.owner_order_delivery_proof', order_id=order.order_id) }}" target="_blank" rel="noopener">View secure delivery photo</a></dd></div>
+            {% endif %}
+          </dl>
+          <div class="owner-order-delivered-items">
+            <strong>Delivered quantities</strong>
+            {% for item in delivery.items %}
+              <span>{{ item.item_name }} — {{ item.delivered_quantity if item.delivered_quantity is not none else "Not confirmed" }} / {{ item.quantity }} {{ item.unit }}</span>
+            {% else %}
+              <span>No copied product quantities.</span>
+            {% endfor %}
+          </div>
+          {% if delivery.status == "delivered" and not delivery.customer_confirmed_at %}
+            <p class="owner-order-waiting-note">The Driver has confirmed handoff. The customer will be asked to confirm receipt; no Owner confirmation is needed.</p>
+          {% endif %}
+        </section>
+      {% endif %}
 
       <section class="owner-order-panel" aria-labelledby="ownerOrderItemsTitle">
         <div class="owner-order-panel-heading">
@@ -150,7 +197,6 @@
                       src="{{ item.product.image_url|product_image_src if item.product and item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
                       onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                       alt=""
-                      loading="lazy"
                     />
                       <span>{{ item.product_name }}</span>
                     </span>
@@ -207,10 +253,131 @@
           <div><dt>Order total</dt><dd>₱{{ "{:,.2f}".format(order.amount) }}</dd></div>
           <div><dt>Payment status</dt><dd><span class="owner-order-payment-status is-{{ order.payment_status }}">{{ payment_label }}</span></dd></div>
           <div><dt>Payment method</dt><dd>{{ "PayMongo Checkout" if order.payment_method == "paymongo" else order.payment_method|replace("_", " ")|upper }}</dd></div>
+          {% if payment_record %}
+            <div><dt>Transaction reference</dt><dd>{{ payment_record.provider_payment_id or payment_record.payment_reference or payment_record.reference_code }}</dd></div>
+            {% if store_details %}<div><dt>Payment receipt</dt><dd><a href="{{ url_for('owner.order_receipt', order_id=order.order_id) }}" target="_blank" rel="noopener">View printable receipt</a></dd></div>{% endif %}
+          {% endif %}
+          <div><dt>Payment receipt</dt><dd>{{ order.receipt_email_status|replace("_", " ")|title }}{% if order.receipt_sent_to %} · {{ order.receipt_sent_to }}{% endif %}</dd></div>
+          <div><dt>Assigned staff</dt><dd>{{ assigned_staff.full_name if assigned_staff else "Unassigned" }}</dd></div>
         </dl>
+        {% if can_refund %}
+          <form method="post" class="owner-order-refund-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="action" value="refund" />
+            {% if order.payment_method != "paymongo" %}
+              <label>Completed refund reference<input name="refund_reference" maxlength="150" required /></label>
+            {% else %}
+              <p>PayMongo will confirm the refund before the order is marked refunded.</p>
+            {% endif %}
+            <button type="submit" class="owner-order-secondary-button">Process refund</button>
+          </form>
+        {% endif %}
+        {% if cod_collection %}
+          <div class="owner-order-cod-summary">
+            <h3>Cash on delivery collection</h3>
+            <dl class="owner-order-info-list">
+              <div><dt>Expected collection</dt><dd>₱{{ "{:,.2f}".format(cod_collection.expected_amount) }}</dd></div>
+              <div><dt>Driver reported</dt><dd>₱{{ "{:,.2f}".format(cod_collection.collected_amount) }}</dd></div>
+              <div><dt>Remitted to store</dt><dd>{{ "₱{:,.2f}".format(cod_collection.remitted_amount) if cod_collection.remitted_amount is not none else "Not recorded" }}</dd></div>
+              <div><dt>Collection status</dt><dd><span class="owner-order-payment-status is-{{ 'paid' if cod_collection.status == 'verified' else 'failed' if cod_collection.status == 'disputed' else 'awaiting_payment' }}">{{ cod_collection.status|replace("_", " ")|title }}</span></dd></div>
+              <div><dt>Collected by</dt><dd>{{ cod_collection.collected_by.full_name if cod_collection.collected_by else "Unknown driver" }}</dd></div>
+              <div><dt>Collected at</dt><dd>{{ cod_collection.collected_at.strftime("%d %b %Y, %I:%M %p") }}</dd></div>
+              {% if cod_collection.collection_reference %}<div><dt>Collection reference</dt><dd>{{ cod_collection.collection_reference }}</dd></div>{% endif %}
+              {% if cod_collection.discrepancy_note %}<div class="owner-order-address-row"><dt>Discrepancy / resolution</dt><dd>{{ cod_collection.discrepancy_note }}</dd></div>{% endif %}
+              {% if cod_collection.verified_at %}<div><dt>Verified by</dt><dd>{{ cod_collection.verified_by.full_name if cod_collection.verified_by else "Owner" }} · {{ cod_collection.verified_at.strftime("%d %b %Y, %I:%M %p") }}</dd></div>{% endif %}
+            </dl>
+            {% if can_verify_cod_remittance %}
+              <form method="post" class="owner-order-cod-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="verify_cod_remittance" />
+                <label><span>Amount received from Driver</span><input type="number" name="remitted_amount" min="0" step="0.01" value="{{ cod_collection.expected_amount }}" required /></label>
+                <label><span>Remittance reference <small>(optional)</small></span><input name="remittance_reference" maxlength="150" /></label>
+                <label><span>Discrepancy resolution note <small>(required if amounts differed)</small></span><textarea name="discrepancy_note" rows="2" maxlength="1000"></textarea></label>
+                <button type="submit" class="owner-order-primary-button">Verify remittance</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
       </section>
     </aside>
   </div>
+
+  {% if disputes %}
+    <section class="owner-order-panel owner-order-disputes" aria-labelledby="ownerOrderDisputesTitle">
+      <div class="owner-order-panel-heading"><div><h2 id="ownerOrderDisputesTitle">Customer issues &amp; disputes</h2><p>Review issue details and preserve each response and resolution.</p></div></div>
+      {% for dispute in disputes %}
+        <article class="owner-order-dispute">
+          <header><div><strong>{{ dispute.issue_type|replace("_", " ")|title }}</strong><span>Reported {{ dispute.created_at.strftime("%d %b %Y, %I:%M %p") }} · {{ dispute.customer.full_name if dispute.customer else order.customer_name }}</span></div><span class="owner-order-dispute-status is-{{ dispute.status }}">{{ dispute.status|title }}</span></header>
+          <p>{{ dispute.description }}</p>
+          {% if dispute.evidence %}
+            <div class="owner-order-dispute-evidence">
+              {% for evidence in dispute.evidence %}
+                <a href="{{ url_for('owner.owner_order_dispute_evidence', order_id=order.order_id, dispute_id=dispute.dispute_id, evidence_id=evidence.evidence_id) }}" target="_blank" rel="noopener">View evidence {{ loop.index }}</a>
+              {% endfor %}
+            </div>
+          {% endif %}
+          {% if dispute.owner_response %}
+            <div class="owner-order-dispute-response"><strong>Store response</strong><p>{{ dispute.owner_response }}</p></div>
+          {% endif %}
+          {% if dispute.resolution %}
+            <div class="owner-order-dispute-response"><strong>Resolution</strong><p>{{ dispute.resolution }}</p></div>
+          {% endif %}
+          {% if can_assign_staff and dispute.status != "resolved" %}
+            <form method="post" class="owner-order-dispute-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <input type="hidden" name="action" value="dispute_response" />
+              <input type="hidden" name="dispute_id" value="{{ dispute.dispute_id }}" />
+              <label><span>Response to customer</span><textarea name="owner_response" rows="3" maxlength="3000"></textarea></label>
+              <div>
+                <button type="submit" name="dispute_action" value="respond" class="owner-order-secondary-button">Send response</button>
+                <button type="submit" name="dispute_action" value="resolve" class="owner-order-primary-button">Resolve dispute</button>
+                {% if dispute.status != "escalated" %}<button type="submit" name="dispute_action" value="escalate" class="owner-order-cancel-button">Escalate to Admin</button>{% endif %}
+              </div>
+            </form>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  <section class="owner-order-panel" aria-labelledby="orderActivityTitle">
+    <div class="owner-order-panel-heading">
+      <div><h2 id="orderActivityTitle">Order activity</h2><p>Status history and internal notes</p></div>
+    </div>
+    <form method="post" class="owner-order-note-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <input type="hidden" name="action" value="add_note" />
+      <label><span>Internal note</span><textarea name="note" rows="3" maxlength="2000" required></textarea></label>
+      <button type="submit" class="owner-order-secondary-button">Add note</button>
+    </form>
+    <ol class="owner-order-activity-list">
+      {% for row in activity_rows|reverse %}
+        {% set activity = row.activity %}
+        <li>
+          <time>{{ row.time_label }}</time>
+          <div>
+            <strong>
+              {% if activity.event_type == "status" %}
+                {{ activity.from_status|replace("_", " ")|title if activity.from_status else "Order created" }} → {{ activity.to_status|replace("_", " ")|title if activity.to_status else "Updated" }}
+              {% elif activity.event_type == "payment" %}
+                Payment: {{ activity.from_status|replace("_", " ")|title if activity.from_status else "Not recorded" }} → {{ activity.to_status|replace("_", " ")|title if activity.to_status else "Updated" }}
+              {% elif activity.event_type == "assignment" %}
+                {{ activity.note or "Staff assignment updated" }}
+              {% elif activity.event_type == "refund" %}
+                {{ activity.note or "Refund updated" }}
+              {% else %}
+                Internal note
+              {% endif %}
+            </strong>
+            <span>By {{ activity.actor.full_name if activity.actor else "System / payment gateway" }}</span>
+            {% if activity.event_type == "note" and activity.note %}<p>{{ activity.note }}</p>{% endif %}
+          </div>
+        </li>
+      {% else %}
+        <li><span>No activity has been recorded.</span></li>
+      {% endfor %}
+    </ol>
+  </section>
 
   <footer class="owner-order-view-footer">
     <a href="{{ url_for('owner.orders') }}" class="owner-order-secondary-button">

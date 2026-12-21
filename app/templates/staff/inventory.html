@@ -83,7 +83,6 @@
                       src="{{ product.image_url|product_image_src }}"
                       onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                       alt=""
-                      loading="lazy"
                     />
                   {% else %}
                     <span class="owner-inventory-product-placeholder"><i data-lucide="package"></i></span>

@@ -44,11 +44,11 @@
                   {% if not delivery.accepted_at %}
                     <input type="hidden" name="action" value="accept" />
                     <button type="submit">Confirm received &amp; accept</button>
-                  {% elif delivery.order.order_status == "preparing" %}
+                  {% elif delivery.order.order_status == "ready_for_delivery" %}
                     <input type="hidden" name="action" value="start" />
                     <button type="submit">Start delivery</button>
                   {% else %}
-                    <span class="owner-team-readonly">Waiting for the store to prepare this order.</span>
+                    <span class="owner-team-readonly">Waiting for the store to mark this order ready for delivery.</span>
                   {% endif %}
                 </form>
               {% endif %}

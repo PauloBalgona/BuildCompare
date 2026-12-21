@@ -1,0 +1,58 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}Sales and Transaction Reports{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/orders.css') }}">
+{% endblock %}
+
+{% block content %}
+<main class="admin-orders-page">
+  <header class="admin-orders-heading">
+    <div>
+      <p class="admin-orders-eyebrow">Platform reporting</p>
+      <h1>Sales and transactions</h1>
+      <p>Payment totals and the latest 100 transaction records.</p>
+    </div>
+    <a class="admin-orders-report-link" href="{{ url_for('admin.orders') }}">Order Management</a>
+  </header>
+
+  <section class="admin-order-metrics admin-report-metrics" aria-label="Transaction totals">
+    <article><span>Transactions</span><strong>{{ "{:,}".format(transaction_count) }}</strong></article>
+    <article><span>Collected</span><strong>₱{{ "{:,.2f}".format(total_collected) }}</strong></article>
+    <article><span>Refunded</span><strong>₱{{ "{:,.2f}".format(total_refunded) }}</strong></article>
+    <article><span>Awaiting payment</span><strong>{{ "{:,}".format(pending_count) }}</strong></article>
+    <article><span>Failed</span><strong>{{ "{:,}".format(failed_count) }}</strong></article>
+  </section>
+
+  <section class="admin-orders-panel">
+    <form class="admin-order-filters admin-report-filters" method="get">
+      <label><span>From</span><input type="date" name="date_from" value="{{ date_from }}"></label>
+      <label><span>To</span><input type="date" name="date_to" value="{{ date_to }}"></label>
+      <button type="submit">Apply date range</button>
+      <a href="{{ url_for('admin.reports') }}">Clear</a>
+    </form>
+    <div class="admin-orders-table-wrap">
+      <table class="admin-orders-table">
+        <thead><tr><th>Transaction</th><th>Order</th><th>Customer</th><th>Store</th><th>Method</th><th>Status</th><th>Amount</th><th>Date</th></tr></thead>
+        <tbody>
+          {% for payment in transactions %}
+            <tr>
+              <td>{{ payment.provider_payment_id or payment.payment_reference or payment.reference_code }}</td>
+              <td>{% if payment.order_id %}<a class="admin-order-view-link" href="{{ url_for('admin.order_detail', order_id=payment.order_id) }}">{{ payment.order_id }}</a>{% else %}—{% endif %}</td>
+              <td>{{ payment.customer_name }}</td>
+              <td>{{ payment.owner.store_name or payment.owner.full_name }}</td>
+              <td>{{ payment.collection_method|replace("_", " ")|title }}</td>
+              <td><span class="admin-order-payment">{{ payment.status|replace("_", " ")|title }}</span></td>
+              <td>₱{{ "{:,.2f}".format(payment.amount) }}</td>
+              <td>{{ payment.paid_at.strftime("%d %b %Y") if payment.paid_at else payment.created_at.strftime("%d %b %Y") }}</td>
+            </tr>
+          {% else %}
+            <tr><td class="admin-orders-empty" colspan="8">No transactions found for this date range.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}Order Management{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/orders.css') }}">
+{% endblock %}
+
+{% block content %}
+<main class="admin-orders-page">
+  <header class="admin-orders-heading">
+    <div>
+      <p class="admin-orders-eyebrow">Platform operations</p>
+      <h1>Order Management</h1>
+      <p>Review paid customer orders, assignments, payment references, and fulfillment progress.</p>
+    </div>
+    <a class="admin-orders-report-link" href="{{ url_for('admin.reports') }}">Sales and transaction reports</a>
+  </header>
+
+  <section class="admin-order-metrics" aria-label="Order totals">
+    {% for status, label in metric_statuses %}
+      <article>
+        <span>{{ label }}</span>
+        <strong>{{ "{:,}".format(metric_counts[status]) }}</strong>
+      </article>
+    {% endfor %}
+  </section>
+
+  <section class="admin-orders-panel">
+    <form class="admin-order-filters" method="get">
+      <label>
+        <span>Search order or customer</span>
+        <input type="search" name="q" value="{{ search_term }}" placeholder="Order ID or name">
+      </label>
+      <label>
+        <span>Status</span>
+        <select name="status">
+          <option value="all" {{ 'selected' if status_filter == 'all' else '' }}>All statuses</option>
+          {% for status, label in status_options.items() %}
+            <option value="{{ status }}" {{ 'selected' if status_filter == status else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>From</span>
+        <input type="date" name="date_from" value="{{ date_from }}">
+      </label>
+      <label>
+        <span>To</span>
+        <input type="date" name="date_to" value="{{ date_to }}">
+      </label>
+      <button type="submit">Apply filters</button>
+      <a href="{{ url_for('admin.orders') }}">Clear</a>
+    </form>
+
+    <div class="admin-orders-table-wrap">
+      <table class="admin-orders-table">
+        <thead>
+          <tr>
+            <th>Order / Customer</th>
+            <th>Store</th>
+            <th>Total</th>
+            <th>Payment</th>
+            <th>Order status</th>
+            <th>Assigned staff</th>
+            <th>Placed</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+            <tr>
+              <td><strong>{{ order.order_id }}</strong><span>{{ order.customer_name }}</span></td>
+              <td>{{ order.owner.store_name or order.owner.full_name }}</td>
+              <td>₱{{ "{:,.2f}".format(order.amount) }}</td>
+              <td><span class="admin-order-payment">{{ order.payment_status.replace("_", " ")|title }}</span><small>{{ order.payment_method|replace("_", " ")|title }}</small></td>
+              <td><span class="admin-order-status is-{{ order.order_status }}">{{ status_options.get(order.order_status, "Unknown") }}</span></td>
+              <td>{{ order.assigned_staff.full_name if order.assigned_staff else "Unassigned" }}</td>
+              <td>{{ order.created_at.strftime("%d %b %Y") }}</td>
+              <td><a class="admin-order-view-link" href="{{ url_for('admin.order_detail', order_id=order.order_id) }}">View</a></td>
+            </tr>
+          {% else %}
+            <tr><td class="admin-orders-empty" colspan="8">No orders match the selected filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_count > 1 %}
+      <nav class="admin-orders-pagination" aria-label="Order pages">
+        <span>Page {{ page }} of {{ page_count }} · {{ total_count }} orders</span>
+        <div>
+          {% if page > 1 %}<a href="{{ url_for('admin.orders', q=search_term or none, status=status_filter, date_from=date_from or none, date_to=date_to or none, page=page - 1) }}">Previous</a>{% endif %}
+          {% if page < page_count %}<a href="{{ url_for('admin.orders', q=search_term or none, status=status_filter, date_from=date_from or none, date_to=date_to or none, page=page + 1) }}">Next</a>{% endif %}
+        </div>
+      </nav>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

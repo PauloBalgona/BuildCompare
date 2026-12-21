@@ -1,6 +1,9 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from importlib import import_module
+from io import BytesIO
+
+from PIL import Image
 
 from app.extensions import db
 from app.models.commerce import Delivery, DeliveryItem, Driver, Order
@@ -12,6 +15,13 @@ from app.services.delivery_routing import (
     optimize_stops,
 )
 from app.services.delivery_tracking import fresh_driver_location
+
+
+def _proof_upload():
+    stream = BytesIO()
+    Image.new("RGB", (4, 4), color="blue").save(stream, format="PNG")
+    stream.seek(0)
+    return stream, "delivery-proof.png"
 
 
 def _create_user(email, role, owner_id=None):
@@ -450,7 +460,7 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
             amount=Decimal("2400.00"),
             payment_method="paymongo",
             payment_status="awaiting_payment",
-            order_status="preparing",
+            order_status="ready_for_delivery",
             fulfillment_method="delivery",
         )
         db.session.add(order)
@@ -480,11 +490,12 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
         db.session.commit()
         driver_user_id = driver_user.id
         delivery_id = delivery.delivery_id
+        delivery_item_id = delivery.items[0].delivery_item_id
 
     _login_as(client, driver_user_id)
     assigned_response = client.get("/delivery/deliveries")
     assert assigned_response.status_code == 200
-    assert b"Receive the products" in assigned_response.data
+    assert b"Confirm the products you received" in assigned_response.data
     assert b"Cement" in assigned_response.data
 
     csrf_token = csrf_token_for(client)
@@ -500,6 +511,16 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
     assert accept_response.status_code == 302
     assert accept_response.headers["Location"].endswith("/delivery/deliveries")
 
+    ready_assigned_response = client.get("/delivery/deliveries")
+    assert ready_assigned_response.status_code == 200
+    assert b"Ready to start" in ready_assigned_response.data
+    assert b"Start route" in ready_assigned_response.data
+    assert b"Waiting for store readiness" not in ready_assigned_response.data
+    workspace_response = client.get("/owner/team/workspace")
+    assert workspace_response.status_code == 200
+    assert b"Start delivery" in workspace_response.data
+    assert b"Waiting for the store to prepare this order." not in workspace_response.data
+
     start_response = client.post(
         f"/owner/team/workspace/deliveries/{delivery_id}",
         data={"action": "start", "csrf_token": csrf_token},
@@ -507,7 +528,10 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
     assert start_response.status_code == 302
     with app.app_context():
         assert db.session.get(Delivery, delivery_id).status == "scheduled"
-        assert db.session.get(Order, "PROCESS-DELIVERY-01").order_status == "preparing"
+        assert (
+            db.session.get(Order, "PROCESS-DELIVERY-01").order_status
+            == "ready_for_delivery"
+        )
         db.session.get(Order, "PROCESS-DELIVERY-01").payment_status = "paid"
         db.session.commit()
 
@@ -542,7 +566,14 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
 
     complete_response = client.post(
         f"/owner/team/workspace/deliveries/{delivery_id}",
-        data={"action": "complete", "csrf_token": csrf_token},
+        data={
+            "action": "complete",
+            "csrf_token": csrf_token,
+            "receiver_name": "Process Customer",
+            f"delivered_quantity_{delivery_item_id}": "10",
+            "proof_of_delivery": _proof_upload(),
+        },
+        content_type="multipart/form-data",
     )
     assert complete_response.status_code == 302
     assert complete_response.headers["Location"].endswith("/delivery/history")
@@ -556,6 +587,9 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
         assert saved_delivery.accepted_at is not None
         assert saved_delivery.started_at is not None
         assert saved_delivery.delivered_at is not None
+        assert saved_delivery.receiver_name == "Process Customer"
+        assert saved_delivery.proof_of_delivery_key
+        assert saved_delivery.items[0].delivered_quantity == 10
 
 
 def test_customer_dashboard_keeps_delivery_tracking_out_of_materials(
@@ -827,7 +861,7 @@ def test_driver_delivery_lists_are_paginated_by_ten(app, client):
 
     assert assignments_first_page.status_code == 200
     assert assignments_first_page.data.count(b'class="delivery-assignment-card"') == 10
-    assert b"11 waiting" in assignments_first_page.data
+    assert b"11 active" in assignments_first_page.data
     assert b'href="/delivery/deliveries?page=2"' in assignments_first_page.data
     assert assignments_second_page.status_code == 200
     assert assignments_second_page.data.count(b'class="delivery-assignment-card"') == 1

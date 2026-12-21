@@ -3,7 +3,7 @@
 {% block title %}Quotation requests — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-6') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-10') }}">
 {% endblock %}
 
 {% block content %}
@@ -57,7 +57,7 @@
               <span class="quotation-card-number">{{ quotation.quotation_number }}</span>
               <strong>{{ quotation.owner.store_name or "Hardware store" }}</strong>
               <span class="quotation-card-meta">
-                {{ status_labels.get(quotation.status, "Status unavailable") }}
+                <span class="quotation-status quotation-card-status is-{{ quotation.status }}">{{ status_labels.get(quotation.status, "Status unavailable") }}</span>
                 {% if quotation.project_name %}<span aria-hidden="true">·</span>{{ quotation.project_name }}{% endif %}
               </span>
               <span class="quotation-card-date">{{ quotation.created_at.strftime("%d %b %Y") }}</span>
@@ -74,7 +74,7 @@
             {% endif %}
             <span>Page {{ page }} of {{ page_count }}</span>
             {% if page < page_count %}
-              <a href="{{ url_for('main.customer_quotations', status=status_filter, page=page + 1) }}">Next</a>
+              <a class="quotation-pagination-next" href="{{ url_for('main.customer_quotations', status=status_filter, page=page + 1) }}">Next</a>
             {% else %}
               <span aria-disabled="true">Next</span>
             {% endif %}

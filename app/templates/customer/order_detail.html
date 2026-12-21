@@ -2,7 +2,7 @@
 
 {% block title %}Order {{ order.order_id }} — BuildCompare{% endblock %}
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-11') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-32') }}">
 {% endblock %}
 
 {% block content %}
@@ -53,6 +53,14 @@
         <div><dt>Method</dt><dd>{{ "Delivery" if order.fulfillment_method == "delivery" else "Store pickup" }}</dd></div>
         <div><dt>Payment</dt><dd>{% if order.payment_method == "paymongo" %}PayMongo online payment{% elif order.payment_method == "cod" %}Cash on delivery{% else %}Pay at store{% endif %}</dd></div>
         <div><dt>Payment status</dt><dd><span class="commerce-status commerce-status-{{ order.payment_status }}">{{ order.payment_status.replace("_", " ")|title }}</span></dd></div>
+        {% if payment %}
+          <div><dt>Payment reference</dt><dd>{{ payment.provider_payment_id or payment.payment_reference or payment.reference_code }}</dd></div>
+        {% endif %}
+        {% if order.receipt_email_status == "sent" %}
+          <div><dt>Receipt</dt><dd>Sent to {{ order.receipt_sent_to }}</dd></div>
+        {% elif order.receipt_email_status == "failed" %}
+          <div><dt>Receipt</dt><dd>Receipt email could not be sent. Contact the store for a copy.</dd></div>
+        {% endif %}
       </dl>
       {% if delivery %}
         <div class="commerce-address">
@@ -62,11 +70,50 @@
           <span><i class="bi bi-calendar3" aria-hidden="true"></i>{{ delivery.delivery_date.strftime("%b %d, %Y") }} · {{ delivery.time_slot }}</span>
           {% if delivery.delivery_instructions %}<span><i class="bi bi-chat-left-text" aria-hidden="true"></i>Instructions: {{ delivery.delivery_instructions }}</span>{% endif %}
         </div>
+        {% if delivery.status == "delivered" %}
+          <div class="commerce-delivery-confirmation">
+            <h3>Delivery handoff</h3>
+            <p>Received by {{ delivery.receiver_name or "recipient not recorded" }}{% if delivery.delivered_at %} on {{ delivery.delivered_at.strftime("%b %d, %Y at %I:%M %p") }}{% endif %}.</p>
+            {% if delivery.items %}
+              <div class="commerce-delivered-quantities">
+                <strong>Delivered quantities</strong>
+                {% for item in delivery.items %}
+                  <span>{{ item.item_name }} — {{ item.delivered_quantity if item.delivered_quantity is not none else "Not recorded" }} / {{ item.quantity }} {{ item.unit }}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+            {% if delivery.proof_of_delivery_key %}
+              <a href="{{ url_for('main.customer_delivery_proof', order_id=order.order_id) }}" target="_blank" rel="noopener">View delivery proof</a>
+            {% endif %}
+            {% if delivery.customer_confirmed_at %}
+              <p class="commerce-confirmed-message"><i class="bi bi-check-circle" aria-hidden="true"></i> Receipt confirmed {{ delivery.customer_confirmed_at.strftime("%b %d, %Y") }}.</p>
+            {% elif order.order_status == "delivered" %}
+              <form method="post" action="{{ url_for('main.customer_confirm_order_receipt', order_id=order.order_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">Confirm I received this order</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
       {% elif order.fulfillment_method == "pickup" %}
         <div class="commerce-address">
           <div class="commerce-address-heading"><span class="commerce-address-icon"><i class="bi bi-shop" aria-hidden="true"></i></span><strong>Pick up from the store</strong></div>
           <span><i class="bi bi-geo" aria-hidden="true"></i>{{ order.owner.store_location or "Contact the store to confirm its pickup address." }}</span>
           {% if order.customer_contact_number %}<span><i class="bi bi-telephone" aria-hidden="true"></i>Contact: {{ order.customer_contact_number }}</span>{% endif %}
+        </div>
+      {% endif %}
+      {% if cod_collection %}
+        <div class="commerce-cod-status">
+          <strong>Cash on delivery</strong>
+          <span>
+            {% if cod_collection.status == "verified" %}
+              Your payment collection has been verified by the store.
+            {% elif cod_collection.status == "disputed" %}
+              The store is reviewing a collection discrepancy.
+            {% else %}
+              Cash was reported as collected. The store is verifying the remittance.
+            {% endif %}
+          </span>
         </div>
       {% endif %}
       {% if order.payment_method == "paymongo" and payment and payment.status == "awaiting_payment" and order.order_status != "cancelled" %}
@@ -91,5 +138,69 @@
       </p>
     </aside>
   </div>
+
+  {% if disputes %}
+    <section class="commerce-panel commerce-order-disputes" aria-labelledby="orderDisputesTitle">
+      <h2 id="orderDisputesTitle"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>Reported issues</h2>
+      {% for dispute in disputes %}
+        <article>
+          <header><strong>{{ dispute.issue_type|replace("_", " ")|title }}</strong><span>{{ dispute.status|title }}</span></header>
+          <p>{{ dispute.description }}</p>
+          {% for evidence in dispute.evidence %}
+            <a href="{{ url_for('main.customer_order_dispute_evidence', order_id=order.order_id, dispute_id=dispute.dispute_id, evidence_id=evidence.evidence_id) }}" target="_blank" rel="noopener">View evidence {{ loop.index }}</a>
+          {% endfor %}
+          {% if dispute.owner_response %}<div><strong>Store response</strong><p>{{ dispute.owner_response }}</p></div>{% endif %}
+          {% if dispute.admin_response %}<div><strong>Marketplace Admin response{% if dispute.admin_responded_by %} · {{ dispute.admin_responded_by.full_name }}{% endif %}</strong><p>{{ dispute.admin_response }}</p></div>{% endif %}
+          {% if dispute.resolution %}<div><strong>Resolution</strong><p>{{ dispute.resolution }}</p></div>{% endif %}
+        </article>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if order.order_status in ["delivered", "completed"] and not has_open_dispute %}
+    <section class="commerce-panel commerce-order-dispute-form">
+      <h2><i class="bi bi-chat-square-text" aria-hidden="true"></i>Need help with this order?</h2>
+      <p>Report missing, damaged, incorrect, or delivery-related issues to the store. Attach up to four images if helpful.</p>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('main.customer_create_order_dispute', order_id=order.order_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label><span>Issue type</span>
+          <select name="issue_type" required>
+            <option value="">Choose an issue</option>
+            <option value="missing_items">Missing items</option>
+            <option value="damaged_items">Damaged items</option>
+            <option value="wrong_items">Wrong items</option>
+            <option value="delivery_issue">Delivery issue</option>
+            <option value="payment_issue">Payment issue</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label><span>Describe the issue</span><textarea name="description" rows="4" maxlength="3000" required></textarea></label>
+        <label><span>Evidence images <small>(optional; up to four images, 5 MB each)</small></span><input type="file" name="evidence" accept="image/jpeg,image/png,image/webp" multiple></label>
+        <button type="submit">Send issue to the store</button>
+      </form>
+    </section>
+  {% endif %}
+
+  <section class="commerce-panel commerce-order-history" aria-labelledby="orderHistoryTitle">
+    <h2 id="orderHistoryTitle"><i class="bi bi-clock-history" aria-hidden="true"></i>Order activity</h2>
+    <ol>
+      {% for activity in customer_activities %}
+        <li>
+          <time>{{ activity.created_at.strftime("%b %d, %Y at %I:%M %p") }}</time>
+          <span>
+            {% if activity.event_type == "payment" %}
+              Payment: {{ activity.to_status.replace("_", " ")|title if activity.to_status else "Updated" }}
+            {% elif activity.event_type == "refund" %}
+              {{ activity.to_status.replace("_", " ")|title if activity.to_status else "Refund updated" }}
+            {% else %}
+              {{ activity.to_status.replace("_", " ")|title if activity.to_status else "Order created" }}
+            {% endif %}
+          </span>
+        </li>
+      {% else %}
+        <li><span>Order updates will appear here.</span></li>
+      {% endfor %}
+    </ol>
+  </section>
 </main>
 {% endblock %}

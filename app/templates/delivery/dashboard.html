@@ -69,9 +69,9 @@
             <a class="delivery-task-action" href="{{ url_for('delivery.active_route') }}"><i data-lucide="navigation"></i>Continue navigation</a>
           {% elif not permissions.delivery_status %}
             <button class="delivery-task-action" type="button" disabled>Status updates are disabled</button>
-          {% elif next_delivery.accepted_at and next_delivery.order.order_status != "preparing" %}
-            <div class="delivery-task-hint"><i data-lucide="clock-3"></i><span>Items are received. Waiting for the store to mark the order as preparing.</span></div>
-            <button class="delivery-task-action" type="button" disabled>Waiting for store preparation</button>
+          {% elif next_delivery.accepted_at and next_delivery.order.order_status != "ready_for_delivery" %}
+            <div class="delivery-task-hint"><i data-lucide="clock-3"></i><span>Items are received. Waiting for the store to mark the order ready for delivery.</span></div>
+            <button class="delivery-task-action" type="button" disabled>Waiting for store readiness</button>
           {% else %}
             <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=next_delivery.delivery_id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />

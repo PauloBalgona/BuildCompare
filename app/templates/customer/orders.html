@@ -2,11 +2,11 @@
 
 {% block title %}My orders — BuildCompare{% endblock %}
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-11') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/commerce.css', v='customer-commerce-31') }}">
 {% endblock %}
 
 {% block content %}
-<main class="customer-commerce-page">
+<main class="customer-commerce-page customer-orders-page">
   <nav class="quotation-breadcrumb" aria-label="Breadcrumb"><span>Purchase &amp; track</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span>My orders</span></nav>
   <header class="commerce-heading">
     <div>
@@ -14,7 +14,12 @@
       <h1>My orders</h1>
       <p>Review your purchases, order progress, and delivery details.</p>
     </div>
-    <a class="quotation-secondary-button" href="{{ url_for('main.customer_cart') }}"><i class="bi bi-cart3" aria-hidden="true"></i>Shopping cart</a>
+    <div class="commerce-heading-cart">
+      <a class="commerce-heading-cart-link" href="{{ url_for('main.customer_cart') }}">
+        <i class="bi bi-cart3" aria-hidden="true"></i>
+        <span>Shopping cart</span>
+      </a>
+    </div>
   </header>
 
   {% set active_commerce_tab = "orders" %}
@@ -35,7 +40,7 @@
               href="{{ url_for('main.customer_orders', page=page, order_id=order.order_id) }}"
               {% if selected_order and order.order_id == selected_order.order_id %}aria-current="true"{% endif %}
             >
-              <span class="commerce-record-icon" aria-hidden="true"><i class="bi bi-receipt"></i></span>
+              <span class="commerce-record-icon" aria-hidden="true"><i class="bi bi-receipt-cutoff"></i></span>
               <span class="commerce-record-copy">
                 <strong class="commerce-record-id">{{ order.order_id }}</strong>
                 <span class="commerce-record-store">{{ order.owner.store_name or "Hardware store" }}</span>
@@ -119,10 +124,18 @@
       {% endif %}
     </div>
   {% else %}
-    <section class="quotation-empty-state">
-      <span class="quotation-empty-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
-      <h2>No orders yet</h2><p>Orders placed from accepted quotations will appear here with their store and fulfillment status.</p>
-      <a class="quotation-primary-button" href="{{ url_for('main.customer_cart') }}">Go to shopping cart</a>
+    <section class="commerce-empty-state commerce-empty-state--orders" aria-labelledby="emptyOrdersTitle">
+      <span class="commerce-empty-state-icon" aria-hidden="true">
+        <i class="bi bi-receipt-cutoff"></i>
+      </span>
+      <p class="commerce-empty-state-kicker">ORDER HISTORY</p>
+      <h2 id="emptyOrdersTitle">No orders yet</h2>
+      <p class="commerce-empty-state-copy">Once you place an order from an accepted quotation, you can follow its status and fulfillment details here.</p>
+      <a class="commerce-empty-state-action" href="{{ url_for('main.customer_cart') }}">
+        <i class="bi bi-cart3" aria-hidden="true"></i>
+        <span>Go to shopping cart</span>
+        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+      </a>
     </section>
   {% endif %}
 </main>

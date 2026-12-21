@@ -3,7 +3,7 @@
 {% block title %}Materials at {{ store.name }} — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-14') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-15') }}">
 {% endblock %}
 
 {% block content %}
@@ -18,7 +18,7 @@
   <section class="store-materials-summary">
     <div class="store-materials-summary-image">
       {% if store.image_url %}
-        <img src="{{ store.image_url|product_image_src }}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+        <img src="{{ store.image_url|product_image_src }}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
         <span class="store-materials-summary-placeholder" aria-hidden="true" hidden><i class="bi bi-shop-window"></i></span>
       {% else %}
         <span class="store-materials-summary-placeholder" aria-hidden="true"><i class="bi bi-shop-window"></i></span>
@@ -115,7 +115,7 @@
         <article class="store-material-card" data-stock-quantity="{{ material.stock_quantity }}">
           <div class="store-material-image">
             {% if material.image_url %}
-              <img src="{{ material.image_url|product_image_src }}" alt="{{ material.name }}" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+              <img src="{{ material.image_url|product_image_src }}" alt="{{ material.name }}" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
               <span class="store-material-placeholder" aria-hidden="true" hidden><i class="bi bi-box-seam"></i></span>
             {% else %}
               <span class="store-material-placeholder" aria-hidden="true"><i class="bi bi-box-seam"></i></span>

@@ -78,7 +78,6 @@
                     src="{{ item.product.image_url|product_image_src if item.product and item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
                     onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                     alt=""
-                    loading="lazy"
                   />
                     <span><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></span>
                   </span>
@@ -153,7 +152,6 @@
                       src="{{ product.image_url|product_image_src if product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
                       onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                       alt=""
-                      loading="lazy"
                     />
                       <span>
                         <strong>{{ product.product_name }}{% if product.specification %} · {{ product.specification }}{% endif %}</strong>
@@ -230,7 +228,6 @@
                       src="{{ item.product.image_url|product_image_src if item.product and item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
                       onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                       alt=""
-                      loading="lazy"
                     />
                       <span><strong>{{ item.product_name }}</strong><small>{{ item.specification or "—" }}</small></span>
                     </span>

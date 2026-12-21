@@ -85,7 +85,6 @@
                         src="{{ row.first_item.product.image_url|product_image_src if row.first_item.product and row.first_item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
                         onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                         alt=""
-                        loading="lazy"
                       />
                       <span>
                         {{ row.first_item.product_name }}

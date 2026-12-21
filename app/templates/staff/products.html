@@ -126,7 +126,6 @@
                         src="{{ product.image_url|product_image_src }}"
                         onerror="this.remove()"
                         alt=""
-                        loading="lazy"
                       />
                     {% endif %}
                     <span class="owner-product-name-details">
@@ -147,7 +146,6 @@
                         src="{{ product.category.image_url|product_image_src }}"
                         onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                         alt=""
-                        loading="lazy"
                       />
                     {% endif %}
                     {{ product.category.category_name if product.category else "Uncategorized" }}

@@ -216,7 +216,7 @@ def _owner_report_data(owner_id, start_date, end_date, start_at, end_at, search_
     completed_orders = db.session.scalar(
         db.select(func.count(Order.order_id)).where(
             *order_period_filter,
-            Order.order_status == "delivered",
+            Order.order_status.in_(("delivered", "completed")),
         )
     ) or 0
     completion_rate = (

@@ -334,3 +334,352 @@
     grid-template-columns: 70px minmax(0, 1fr);
   }
 }
+
+.owner-orders-page {
+  gap: 22px;
+}
+
+.owner-orders-heading h1 {
+  font-size: clamp(25px, 2.4vw, 32px);
+}
+
+.owner-orders-heading .owner-page-description {
+  font-size: 13px;
+}
+
+.owner-orders-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 11px;
+}
+
+.owner-orders-section-heading h2 {
+  margin: 0;
+  color: #263752;
+  font-size: 17px;
+  font-weight: 720;
+}
+
+.owner-orders-section-heading p {
+  margin: 4px 0 0;
+  color: #77839a;
+  font-size: 12px;
+}
+
+.owner-orders-section-heading > span {
+  color: #6b7890;
+  font-size: 12px;
+}
+
+.owner-order-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.owner-order-overview-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #e3e8f0;
+  border-radius: 9px;
+  background: #fff;
+  padding: 12px;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.owner-order-overview-card:hover,
+.owner-order-overview-card.is-active {
+  border-color: #bcb6fb;
+  background: #f8f7ff;
+}
+
+.owner-order-overview-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  background: #f0efff;
+  color: #5545dd;
+}
+
+.owner-order-overview-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.owner-order-overview-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.owner-order-overview-copy small {
+  overflow: hidden;
+  color: #707d93;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-order-overview-copy strong {
+  color: #263752;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.owner-order-action-required {
+  border: 1px solid #e3e8f0;
+  border-radius: 9px;
+  background: #fff;
+  padding: 15px;
+  box-shadow: 0 2px 8px rgb(34 49 78 / 3%);
+}
+
+.owner-order-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.owner-order-action-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #edf0f5;
+  border-radius: 7px;
+  padding: 11px;
+}
+
+.owner-order-action-card > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.owner-order-action-label {
+  color: #5545dd;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.owner-order-action-card strong {
+  overflow: hidden;
+  color: #2a3956;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-order-action-card p {
+  margin: 0;
+  color: #77839a;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.owner-order-action-card > a {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: #5140ee;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.owner-order-action-card > a svg {
+  width: 13px;
+  height: 13px;
+}
+
+.owner-order-action-empty {
+  border: 1px dashed #e2e7ef;
+  border-radius: 7px;
+}
+
+.owner-orders-card-heading {
+  padding: 16px;
+}
+
+.owner-orders-card-heading h2 {
+  font-size: 16px;
+}
+
+.owner-orders-card-heading p {
+  font-size: 11px;
+}
+
+.owner-orders-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 9px;
+  border-top: 1px solid #edf0f5;
+  border-bottom: 1px solid #edf0f5;
+  padding: 12px 15px;
+}
+
+.owner-orders-filters label {
+  display: grid;
+  flex: 1 1 120px;
+  gap: 5px;
+  color: #66748b;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.owner-orders-filters .owner-orders-search {
+  flex: 2 1 220px;
+}
+
+.owner-orders-filters input,
+.owner-orders-filters select {
+  width: 100%;
+  min-height: 35px;
+  border: 1px solid #dfe4ed;
+  border-radius: 5px;
+  background: #fff;
+  padding: 0 9px;
+  color: #34425e;
+  font: inherit;
+  font-size: 11px;
+}
+
+.owner-orders-filters button,
+.owner-orders-filters > a {
+  display: inline-flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid #dcd8fa;
+  border-radius: 5px;
+  background: #f7f6ff;
+  padding: 0 11px;
+  color: #5140ee;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.owner-orders-filters button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.owner-orders-table th,
+.owner-orders-table td {
+  padding: 12px 13px;
+  font-size: 11px;
+}
+
+.owner-orders-table th {
+  font-size: 10px;
+}
+
+.owner-order-customer strong,
+.owner-order-total {
+  font-size: 12px !important;
+}
+
+.owner-order-customer > span,
+.owner-order-payment-method,
+.owner-order-assignee {
+  display: block;
+  margin-top: 3px;
+  color: #77839a;
+  font-size: 10px;
+}
+
+.owner-order-payment-status {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.owner-order-dispute-flag {
+  display: block;
+  margin-top: 4px;
+  color: #b14b43;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.owner-order-status {
+  min-height: 24px;
+  font-size: 10px;
+}
+
+.owner-order-action a {
+  color: #5140ee;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.owner-order-action a:hover {
+  text-decoration: underline;
+}
+
+.owner-orders-empty {
+  padding: 42px 16px;
+}
+
+.owner-orders-empty strong {
+  font-size: 13px;
+}
+
+.owner-orders-empty p,
+.owner-order-activity-empty {
+  font-size: 11px;
+}
+
+.owner-order-activity li {
+  padding: 11px 0;
+  font-size: 11px;
+}
+
+.owner-order-activity time {
+  font-size: 10px;
+}
+
+@media (max-width: 1050px) {
+  .owner-order-overview-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .owner-order-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .owner-order-action-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-order-action-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .owner-orders-filters label,
+  .owner-orders-filters .owner-orders-search {
+    flex-basis: calc(50% - 6px);
+  }
+}
