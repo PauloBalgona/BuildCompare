@@ -244,7 +244,9 @@
       headers: { Accept: "application/json" },
       credentials: "same-origin",
     });
-    if (!response.ok) return false;
+    if (!response.ok) {
+      throw new Error("We’re still waiting for secure payment confirmation.");
+    }
     const result = await response.json();
     if (result.status === "paid") {
       window.location.assign(checkout.dataset.orderUrl);
@@ -271,18 +273,18 @@
 
   const monitorPayment = () => {
     let attempts = 0;
-    const timer = window.setInterval(async () => {
+    const poll = async () => {
       attempts += 1;
       try {
         if (await checkPaymentStatus()) {
-          window.clearInterval(timer);
           return;
         }
       } catch {
         setMessage("We’re still waiting for payment confirmation. Keep this page open.");
       }
-      if (attempts >= 60) window.clearInterval(timer);
-    }, 5000);
+      window.setTimeout(poll, attempts < 60 ? 5000 : 30000);
+    };
+    window.setTimeout(poll, 5000);
   };
 
   methodInputs.forEach((input) => {

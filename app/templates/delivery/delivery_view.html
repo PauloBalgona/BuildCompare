@@ -160,14 +160,16 @@
           <span class="owner-delivery-workflow-icon"><i data-lucide="route"></i></span>
           <h2>{{ "Ready for dispatch?" if delivery.status == "scheduled" else "Complete the drop-off" }}</h2>
           <p>
-            {% if delivery.status == "scheduled" and delivery.order.order_status != "preparing" %}
-              The linked order must be marked as preparing before dispatch.
-            {% elif delivery.status == "scheduled" and not delivery.driver_id %}
+            {% if delivery.status == "scheduled" and not delivery.driver_id %}
               Assign an available driver before dispatching this delivery.
+            {% elif delivery.status == "scheduled" and not delivery.accepted_at and delivery.order.order_status != "ready_for_delivery" %}
+              Waiting for the assigned driver to confirm receipt. The order must also be marked “Ready for delivery” before dispatch.
             {% elif delivery.status == "scheduled" and not delivery.accepted_at %}
-              The assigned driver must confirm receipt before dispatch.
+              The order is ready. Waiting for the assigned driver to confirm receipt.
+            {% elif delivery.status == "scheduled" and delivery.order.order_status != "ready_for_delivery" %}
+              The driver has confirmed receipt. The store must mark the order “Ready for delivery” before dispatch.
             {% elif delivery.status == "scheduled" %}
-              The assigned driver has confirmed receipt. Dispatching moves the linked order to “Out for delivery”.
+              The driver has confirmed receipt and the order is ready. Dispatching moves it to “Out for delivery”.
             {% else %}
               Confirm with the customer, then mark the delivery complete.
             {% endif %}
@@ -176,9 +178,9 @@
             {% if not delivery.driver_id %}
               <a class="owner-delivery-secondary-button owner-delivery-wide-button" href="{{ url_for('owner.delivery_edit', delivery_id=delivery.delivery_id) }}">Assign a driver</a>
             {% elif not delivery.accepted_at %}
-              <button type="button" class="owner-delivery-primary-button owner-delivery-wide-button" disabled>Waiting for driver acceptance</button>
-            {% elif delivery.order.order_status != "preparing" %}
-              <button type="button" class="owner-delivery-primary-button owner-delivery-wide-button" disabled>Waiting for order preparation</button>
+              <button type="button" class="owner-delivery-primary-button owner-delivery-wide-button" disabled>Waiting for driver to confirm receipt</button>
+            {% elif delivery.order.order_status != "ready_for_delivery" %}
+              <button type="button" class="owner-delivery-primary-button owner-delivery-wide-button" disabled>Waiting for store readiness</button>
             {% elif can_dispatch %}
               <form method="post" class="owner-delivery-workflow-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" /><button class="owner-delivery-primary-button" type="submit" name="action" value="dispatch"><i data-lucide="truck"></i>Dispatch delivery</button></form>
             {% else %}

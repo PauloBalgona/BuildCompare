@@ -9,6 +9,8 @@ from urllib.request import Request, urlopen
 PAYMONGO_API_BASE_URL = "https://api.paymongo.com"
 PAYMONGO_SESSION_ID_PATTERN = re.compile(r"^cs_[A-Za-z0-9_-]{6,100}$")
 PAYMONGO_PAYMENT_INTENT_ID_PATTERN = re.compile(r"^pi_[A-Za-z0-9_-]{6,100}$")
+PAYMONGO_PAYMENT_ID_PATTERN = re.compile(r"^pay_[A-Za-z0-9_-]{6,100}$")
+PAYMONGO_REFUND_ID_PATTERN = re.compile(r"^re_[A-Za-z0-9_-]{6,100}$")
 
 
 class PayMongoError(RuntimeError):
@@ -157,3 +159,68 @@ def expire_checkout_session(secret_key, session_id, *, timeout=15):
         payload={},
         timeout=timeout,
     )
+
+
+def create_refund(secret_key, *, payment_id, amount, timeout=15):
+    if (
+        not isinstance(payment_id, str)
+        or not PAYMONGO_PAYMENT_ID_PATTERN.fullmatch(payment_id)
+    ):
+        raise PayMongoError("The PayMongo payment ID is invalid.")
+    amount_minor = _amount_in_centavos(amount)
+    result = _request(
+        "/v1/refunds",
+        secret_key,
+        payload={
+            "data": {
+                "attributes": {
+                    "amount": amount_minor,
+                    "payment_id": payment_id,
+                    "reason": "requested_by_customer",
+                }
+            }
+        },
+        timeout=timeout,
+    )
+    refund = result.get("data")
+    attributes = refund.get("attributes") if isinstance(refund, dict) else None
+    refund_id = refund.get("id") if isinstance(refund, dict) else None
+    if (
+        not isinstance(refund_id, str)
+        or not PAYMONGO_REFUND_ID_PATTERN.fullmatch(refund_id)
+        or not isinstance(attributes, dict)
+        or attributes.get("payment_id") != payment_id
+        or attributes.get("amount") != amount_minor
+        or attributes.get("currency", "PHP").upper() != "PHP"
+        or attributes.get("status") not in {"pending", "succeeded", "failed"}
+        or not isinstance(attributes.get("livemode"), bool)
+    ):
+        raise PayMongoError("PayMongo returned an invalid refund.")
+    return {"id": refund_id, **attributes}
+
+
+def retrieve_refund(secret_key, refund_id, *, timeout=15):
+    if (
+        not isinstance(refund_id, str)
+        or not PAYMONGO_REFUND_ID_PATTERN.fullmatch(refund_id)
+    ):
+        raise PayMongoError("The PayMongo refund ID is invalid.")
+    result = _request(
+        f"/v1/refunds/{quote(refund_id, safe='')}",
+        secret_key,
+        method="GET",
+        timeout=timeout,
+    )
+    refund = result.get("data")
+    attributes = refund.get("attributes") if isinstance(refund, dict) else None
+    if (
+        not isinstance(refund, dict)
+        or refund.get("id") != refund_id
+        or not isinstance(attributes, dict)
+        or not isinstance(attributes.get("payment_id"), str)
+        or not isinstance(attributes.get("amount"), int)
+        or attributes.get("status") not in {"pending", "succeeded", "failed"}
+        or not isinstance(attributes.get("livemode"), bool)
+    ):
+        raise PayMongoError("PayMongo returned an invalid refund.")
+    return {"id": refund_id, **attributes}

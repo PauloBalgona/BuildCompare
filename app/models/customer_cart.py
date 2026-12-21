@@ -21,6 +21,13 @@ class CustomerCart(db.Model):
             "delivery_fee >= 0",
             name="ck_customer_cart_delivery_fee_nonnegative",
         ),
+        db.CheckConstraint(
+            "(delivery_latitude IS NULL AND delivery_longitude IS NULL) OR "
+            "(delivery_latitude IS NOT NULL AND delivery_longitude IS NOT NULL "
+            "AND delivery_latitude BETWEEN -90 AND 90 "
+            "AND delivery_longitude BETWEEN -180 AND 180)",
+            name="ck_customer_cart_delivery_coordinates",
+        ),
         db.Index(
             "uq_customer_carts_active_store",
             "customer_id",
@@ -56,6 +63,8 @@ class CustomerCart(db.Model):
     contact_number = db.Column(db.String(50), nullable=True)
     delivery_address = db.Column(db.Text, nullable=True)
     delivery_city_municipality = db.Column(db.String(100), nullable=True)
+    delivery_latitude = db.Column(db.Float, nullable=True)
+    delivery_longitude = db.Column(db.Float, nullable=True)
     delivery_instructions = db.Column(db.String(500), nullable=True)
     delivery_date = db.Column(db.Date, nullable=True)
     time_slot = db.Column(db.String(50), nullable=True)

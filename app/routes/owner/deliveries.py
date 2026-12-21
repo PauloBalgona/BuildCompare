@@ -22,6 +22,7 @@ from app.routes.owner import (
     case,
     ceil,
     current_app,
+    current_user,
     date,
     datetime,
     db,
@@ -39,6 +40,10 @@ from app.routes.owner import (
     selectinload,
     timezone,
     url_for,
+)
+from app.services.order_workflow import (
+    notify_customer_order_status,
+    transition_order_status,
 )
 
 
@@ -80,7 +85,15 @@ def _eligible_delivery_orders(owner_id):
                 Order.fulfillment_method == "delivery",
                 Order.fulfillment_method.is_(None),
             ),
-            Order.order_status.in_(("to_process", "preparing", "out_for_delivery")),
+            Order.order_status.in_(
+                (
+                    "to_process",
+                    "paid",
+                    "processing",
+                    "preparing",
+                    "ready_for_delivery",
+                )
+            ),
             ~Order.order_id.in_(active_delivery_orders),
         )
         .order_by(Order.created_at.desc(), Order.order_id.desc())
@@ -167,8 +180,10 @@ def _validate_delivery_form(owner_id, form, *, delivery=None):
                 errors.append("Only delivery orders can be scheduled here.")
             if order.order_status not in {
                 "to_process",
+                "paid",
+                "processing",
                 "preparing",
-                "out_for_delivery",
+                "ready_for_delivery",
             }:
                 errors.append("This order is not eligible for delivery.")
             existing_delivery = db.session.scalar(
@@ -573,13 +588,15 @@ def delivery_edit(delivery_id):
 
         previous_driver_id = delivery.driver_id
         address_changed = delivery.delivery_address != values["delivery_address"]
-        assignment_changed = (
-            previous_driver_id != (driver.driver_id if driver else None)
-            or address_changed
-            or delivery.delivery_date != delivery_date
-            or delivery.time_slot != values["time_slot"]
-            or delivery.customer_name != values["customer_name"]
-            or delivery.contact_number != (values["contact_number"] or None)
+        driver_confirmation_reset = (
+            delivery.status == "scheduled"
+            and delivery.accepted_at is not None
+            and (
+                previous_driver_id != (driver.driver_id if driver else None)
+                or address_changed
+                or delivery.delivery_date != delivery_date
+                or delivery.time_slot != values["time_slot"]
+            )
         )
         delivery.customer_name = values["customer_name"]
         delivery.contact_number = values["contact_number"] or None
@@ -600,7 +617,7 @@ def delivery_edit(delivery_id):
         delivery.time_slot = values["time_slot"]
         delivery.delivery_fee = delivery_fee
         delivery.driver_id = driver.driver_id if driver else None
-        if delivery.status == "scheduled" and assignment_changed:
+        if driver_confirmation_reset:
             delivery.accepted_at = None
         if delivery.status == "out_for_delivery":
             _refresh_delivery_driver(owner_id, previous_driver_id)
@@ -615,12 +632,18 @@ def delivery_edit(delivery_id):
                 delivery_id,
             )
             raise
-        flash(
-            "Delivery details updated."
-            if not geocoding_error
-            else "Delivery updated, but its address could not be mapped. Verify the address before dispatch.",
-            "warning" if geocoding_error else "success",
-        )
+        if geocoding_error:
+            flash(
+                "Delivery updated, but its address could not be mapped. Verify the address before dispatch.",
+                "warning",
+            )
+        elif driver_confirmation_reset:
+            flash(
+                "Delivery details updated. The driver must confirm the updated assignment again before dispatch.",
+                "success",
+            )
+        else:
+            flash("Delivery details updated.", "success")
         return redirect(
             url_for("owner.delivery_view", delivery_id=delivery.delivery_id)
         )
@@ -658,8 +681,8 @@ def delivery_view(delivery_id):
             if delivery.status != "scheduled":
                 flash("Only scheduled deliveries can be dispatched.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
-            if delivery.order.order_status != "preparing":
-                flash("The order must be preparing before it can be dispatched.", "warning")
+            if delivery.order.order_status != "ready_for_delivery":
+                flash("The order must be ready for delivery before it can be dispatched.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             if delivery.accepted_at is None:
                 flash(
@@ -680,7 +703,11 @@ def delivery_view(delivery_id):
                 flash("Assign an available driver before dispatching.", "warning")
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             delivery.status = "out_for_delivery"
-            delivery.order.order_status = "out_for_delivery"
+            transition_order_status(
+                delivery.order,
+                "out_for_delivery",
+                actor_id=current_user.id,
+            )
             dispatch_time = datetime.now(timezone.utc)
             delivery.accepted_at = delivery.accepted_at or dispatch_time
             delivery.started_at = dispatch_time
@@ -704,7 +731,11 @@ def delivery_view(delivery_id):
                 )
                 return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
             delivery.status = "delivered"
-            delivery.order.order_status = "delivered"
+            transition_order_status(
+                delivery.order,
+                "delivered",
+                actor_id=current_user.id,
+            )
             delivery.delivered_at = datetime.now(timezone.utc)
             _refresh_delivery_driver(owner_id, delivery.driver_id)
             success_message = "Delivery marked as delivered."
@@ -745,6 +776,8 @@ def delivery_view(delivery_id):
             accepted=delivery.accepted_at is not None,
             updated_at=datetime.now(timezone.utc),
         )
+        if action in {"dispatch", "complete", "cancel"}:
+            notify_customer_order_status(delivery.order)
         flash(success_message, "success")
         return redirect(url_for("owner.delivery_view", delivery_id=delivery_id))
 
@@ -784,7 +817,7 @@ def delivery_view(delivery_id):
         status_label=DELIVERY_STATUS_LABELS.get(delivery.status, "Unknown"),
         can_dispatch=(
             delivery.status == "scheduled"
-            and delivery.order.order_status == "preparing"
+            and delivery.order.order_status == "ready_for_delivery"
             and delivery.driver_id is not None
             and delivery.accepted_at is not None
         ),

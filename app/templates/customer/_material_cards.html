@@ -12,9 +12,9 @@
   >
     <div class="customer-material-image">
       {% if item.image_url %}
-        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" loading="lazy" decoding="async">
+        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" decoding="async">
       {% else %}
-        <img src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="" loading="lazy" decoding="async">
+        <img src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="" decoding="async">
       {% endif %}
       <button
         class="customer-material-image-select"

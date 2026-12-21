@@ -57,7 +57,6 @@
               <img
                 src="{{ form_values.store_image_url|product_image_src }}"
                 alt="Current photo of {{ form_values.store_name }}"
-                loading="lazy"
               />
               <label>
                 <input type="checkbox" name="remove_store_image" value="1" {{ "checked" if form_values.remove_store_image == "1" else "" }} />

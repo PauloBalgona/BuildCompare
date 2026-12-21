@@ -3,7 +3,7 @@
 {% block title %}{{ store.name }} — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-14') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/nearby_stores.css', v='nearby-stores-15') }}">
 {% endblock %}
 
 {% block content %}
@@ -15,7 +15,7 @@
 
   <section class="store-profile-banner" aria-label="{{ store.name }} store banner">
     {% if store.image_url %}
-      <img src="{{ store.image_url|product_image_src }}" alt="{{ store.name }}" loading="lazy">
+      <img src="{{ store.image_url|product_image_src }}" alt="{{ store.name }}">
     {% else %}
       <div class="store-profile-banner-placeholder" aria-hidden="true"><i class="bi bi-shop-window"></i></div>
     {% endif %}

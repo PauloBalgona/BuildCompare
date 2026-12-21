@@ -95,6 +95,7 @@ PAYMENT_STATUS_LABELS = {
     "paid": "Paid",
     "partial": "Partial",
     "failed": "Failed",
+    "refunded": "Refunded",
 }
 DELIVERY_STATUS_LABELS = {
     "scheduled": "Scheduled",
@@ -117,10 +118,15 @@ MAX_WALK_IN_AMOUNT = Decimal("9999999999.99")
 REPORT_TIMEZONE = timezone(timedelta(hours=8))
 ORDER_STATUS_LABELS = {
     "to_process": "To process",
+    "paid": "Paid",
+    "processing": "Processing",
     "preparing": "Preparing",
+    "ready_for_delivery": "Ready for delivery",
     "out_for_delivery": "Out for delivery",
-    "delivered": "Completed",
+    "delivered": "Delivered",
+    "completed": "Completed",
     "cancelled": "Cancelled",
+    "refunded": "Refunded",
 }
 PRODUCT_STATUSES = ("active", "draft", "inactive")
 MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
@@ -671,7 +677,7 @@ def _record_stock_movement(product, quantity_change, reason, reference_notes=Non
     return True
 
 
-def _cancel_order_and_restore_stock(order):
+def _cancel_order_and_restore_stock(order, *, allow_paid_paymongo=False):
     locked_order = db.session.scalar(
         db.select(Order)
         .where(
@@ -681,15 +687,22 @@ def _cancel_order_and_restore_stock(order):
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if locked_order is None or locked_order.order_status not in Order.OPEN_STATUSES:
+    if locked_order is None or locked_order.order_status not in (
+        *Order.OPEN_STATUSES,
+        "ready_for_delivery",
+    ):
         return False
 
     if (
         locked_order.payment_method == "paymongo"
         and locked_order.payment_status == "paid"
+        and not allow_paid_paymongo
     ):
         return False
-    if locked_order.payment_method == "paymongo":
+    if (
+        locked_order.payment_method == "paymongo"
+        and locked_order.payment_status != "paid"
+    ):
         payment = db.session.scalar(
             db.select(Payment)
             .where(
@@ -758,7 +771,17 @@ def _cancel_order_and_restore_stock(order):
                 locked_order.order_id,
             )
 
+    previous_status = locked_order.order_status
     locked_order.order_status = "cancelled"
+    from app.services.order_workflow import record_order_activity
+
+    record_order_activity(
+        locked_order,
+        "status",
+        actor_id=current_user.id,
+        from_status=previous_status,
+        to_status="cancelled",
+    )
     return True
 
 

@@ -41,7 +41,7 @@
 .nearby-heading > p:last-child {
   margin: 0;
   color: #728097;
-  font-size: 0.76rem;
+  font-size: calc(0.76rem + 3px);
 }
 
 .nearby-location-form {
@@ -64,7 +64,7 @@
 .nearby-location-field label,
 .nearby-radius-field label {
   color: #43516a;
-  font-size: 0.66rem;
+  font-size: calc(0.66rem + 3px);
   font-weight: 600;
 }
 
@@ -78,7 +78,7 @@
   padding: 0.55rem 0.7rem;
   color: #34425a;
   font: inherit;
-  font-size: 0.68rem;
+  font-size: calc(0.68rem + 3px);
 }
 
 .nearby-location-field input:focus,
@@ -109,7 +109,26 @@
 .nearby-current-location:hover,
 .nearby-current-location:focus-visible {
   border-color: #e8a66c;
-  background: #fff3e5;
+  background: #fff;
+}
+
+.customer-body .nearby-current-location {
+  border-color: #dfe5ef;
+  background: #fff;
+  color: #ef7c16;
+  box-shadow: 0 2px 6px rgb(23 36 59 / 5%);
+}
+
+.customer-body .nearby-current-location .bi {
+  color: #ef7c16;
+}
+
+.customer-body .nearby-current-location:hover,
+.customer-body .nearby-current-location:focus-visible {
+  border-color: #d5dce7;
+  background: #fff;
+  color: #ef7c16;
+  box-shadow: 0 3px 8px rgb(23 36 59 / 8%);
 }
 
 .nearby-submit {
@@ -138,7 +157,7 @@
 .nearby-location-error {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: 0.64rem;
+  font-size: calc(0.64rem + 3px);
 }
 
 .nearby-location-privacy {
@@ -183,7 +202,7 @@
 
 .nearby-sort-label {
   color: #78859a;
-  font-size: 0.63rem;
+  font-size: calc(0.63rem + 3px);
 }
 
 .nearby-store-list {
@@ -244,7 +263,7 @@
 .nearby-store-note {
   margin: 0.38rem 0 0;
   color: #718097;
-  font-size: 0.64rem;
+  font-size: calc(0.64rem + 3px);
   line-height: 1.5;
 }
 
@@ -303,14 +322,14 @@
   max-width: 470px;
   margin: 0;
   color: #778398;
-  font-size: 0.67rem;
+  font-size: calc(0.67rem + 3px);
   line-height: 1.6;
 }
 
 .nearby-empty-state a {
   margin-top: 0.55rem;
   color: var(--customer-accent);
-  font-size: 0.67rem;
+  font-size: calc(0.67rem + 3px);
   text-decoration: none;
 }
 
@@ -459,14 +478,14 @@
 .store-info-panel dt {
   margin-bottom: 0.2rem;
   color: #8792a4;
-  font-size: 0.58rem;
+  font-size: calc(0.58rem + 3px);
   font-weight: 500;
 }
 
 .store-info-panel dd {
   margin: 0;
   color: #3f4d63;
-  font-size: 0.64rem;
+  font-size: calc(0.64rem + 3px);
   overflow-wrap: anywhere;
 }
 
@@ -480,7 +499,7 @@
 .store-service-panel > p {
   margin: 0;
   color: #718097;
-  font-size: 0.64rem;
+  font-size: calc(0.64rem + 3px);
   line-height: 1.65;
 }
 
@@ -514,7 +533,7 @@
   background: #fff3e5;
   padding: 0.45rem 0.65rem;
   color: var(--customer-accent);
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
   font-weight: 600;
   text-decoration: none;
 }
@@ -606,7 +625,7 @@
 .store-materials-summary p {
   margin: 0.16rem 0 0;
   color: #768399;
-  font-size: 0.55rem;
+  font-size: calc(0.55rem + 3px);
 }
 
 .store-materials-summary p i {
@@ -620,7 +639,7 @@
   gap: 0.18rem 0.55rem;
   margin-top: 0.25rem;
   color: #718097;
-  font-size: 0.51rem;
+  font-size: calc(0.51rem + 3px);
 }
 
 .store-materials-store-meta > span {
@@ -697,7 +716,7 @@
   outline: 0;
   color: #34425a;
   font: inherit;
-  font-size: 0.57rem;
+  font-size: calc(0.57rem + 3px);
 }
 
 .store-material-select {
@@ -715,7 +734,7 @@
   padding: 0.3rem 1.5rem 0.3rem 0.55rem;
   color: #46546b;
   font: inherit;
-  font-size: 0.55rem;
+  font-size: calc(0.55rem + 3px);
 }
 
 .store-material-select > i {
@@ -760,7 +779,7 @@
   align-items: center;
   gap: 0.2rem 0.7rem;
   color: #748198;
-  font-size: 0.51rem;
+  font-size: calc(0.51rem + 3px);
 }
 
 .store-materials-price-note > i {
@@ -834,7 +853,7 @@
 
 .store-material-placeholder {
   color: #929eb1;
-  font-size: 1.65rem;
+  font-size: calc(1.65rem + 3px);
 }
 
 .store-material-meta {
@@ -894,7 +913,7 @@
 .store-material-category {
   overflow: hidden;
   color: #9a3412;
-  font-size: 0.5rem;
+  font-size: calc(0.5rem + 3px);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -936,7 +955,7 @@
   overflow: hidden;
   margin: 0;
   color: #7d899d;
-  font-size: 0.48rem;
+  font-size: calc(0.48rem + 3px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -950,20 +969,20 @@
 
 .store-material-price-row > strong {
   color: #2f3c53;
-  font-size: 0.88rem;
+  font-size: calc(0.88rem + 3px);
   font-weight: 700;
 }
 
 .store-material-price-row > span {
   color: #748198;
-  font-size: 0.48rem;
+  font-size: calc(0.48rem + 3px);
 }
 
 .store-material-copy .store-material-previous-price {
   overflow: hidden;
   margin: -0.1rem 0 0;
   color: #8792a4;
-  font-size: 0.45rem;
+  font-size: calc(0.45rem + 3px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -996,7 +1015,7 @@
   overflow: hidden;
   margin: 0.06rem 0 0;
   color: #778398;
-  font-size: 0.48rem;
+  font-size: calc(0.48rem + 3px);
   line-height: 1.4;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1017,7 +1036,7 @@
   background: #f5f2fb;
   padding: 0.15rem 0.28rem;
   color: #778398;
-  font-size: 0.44rem;
+  font-size: calc(0.44rem + 3px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1044,7 +1063,7 @@
   border-radius: 0.3rem;
   padding: 0 0.25rem;
   color: #4a5870;
-  font-size: 0.5rem;
+  font-size: calc(0.5rem + 3px);
 }
 
 .store-material-quantity button {
@@ -1085,7 +1104,7 @@
   background: var(--customer-accent);
   color: #fff;
   font: inherit;
-  font-size: 0.48rem;
+  font-size: calc(0.48rem + 3px);
   font-weight: 600;
 }
 
@@ -1106,7 +1125,7 @@
   background: #fff7ed;
   color: #9a3412;
   font: inherit;
-  font-size: 0.48rem;
+  font-size: calc(0.48rem + 3px);
   font-weight: 600;
 }
 

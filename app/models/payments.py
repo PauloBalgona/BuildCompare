@@ -20,8 +20,13 @@ class Payment(db.Model):
             name="uq_payments_provider_payment_id",
         ),
         db.CheckConstraint(
-            "status IN ('awaiting_payment', 'paid', 'partial', 'failed')",
+            "status IN ('awaiting_payment', 'paid', 'partial', 'failed', 'refunded')",
             name="ck_payment_status",
+        ),
+        db.CheckConstraint(
+            "provider_refund_status IS NULL OR provider_refund_status IN "
+            "('pending', 'succeeded', 'failed')",
+            name="ck_payment_provider_refund_status",
         ),
     )
 
@@ -66,6 +71,8 @@ class Payment(db.Model):
         db.String(100),
         nullable=True,
     )
+    provider_refund_id = db.Column(db.String(100), nullable=True, unique=True)
+    provider_refund_status = db.Column(db.String(24), nullable=True)
     provider_livemode = db.Column(db.Boolean, nullable=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
     status = db.Column(

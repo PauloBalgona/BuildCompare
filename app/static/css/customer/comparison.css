@@ -54,7 +54,7 @@
 .comparison-page-heading p:not(.comparison-eyebrow) {
   margin: 0.3rem 0 0;
   color: #738097;
-  font-size: 0.78rem;
+  font-size: calc(0.78rem + 3px);
 }
 
 .comparison-eyebrow {
@@ -198,7 +198,7 @@
 .comparison-project-summary p {
   margin: 0.25rem 0 0;
   color: #77849a;
-  font-size: 0.64rem;
+  font-size: calc(0.64rem + 3px);
 }
 
 .comparison-store-pagination {
@@ -270,7 +270,7 @@
   border-collapse: separate;
   border-spacing: 0;
   color: #516078;
-  font-size: 0.67rem;
+  font-size: calc(0.67rem + 3px);
 }
 
 .comparison-table th,
@@ -298,7 +298,7 @@
   min-width: 165px;
   background: #1a2841;
   color: #fff;
-  font-size: 0.69rem;
+  font-size: calc(0.69rem + 3px);
   font-weight: 700;
 }
 
@@ -388,7 +388,7 @@
   display: block;
   margin-top: 0.22rem;
   color: #9eabc0;
-  font-size: 0.57rem;
+  font-size: calc(0.57rem + 3px);
   font-weight: 400;
 }
 
@@ -446,7 +446,7 @@
 
 .comparison-cost-summary td {
   color: #7a879b;
-  font-size: 0.61rem;
+  font-size: calc(0.61rem + 3px);
 }
 
 .comparison-cost-summary td strong {
@@ -484,12 +484,12 @@
 .comparison-bottom-bar > div > p {
   margin: 0 0 0.3rem;
   color: #7a879b;
-  font-size: 0.59rem;
+  font-size: calc(0.59rem + 3px);
 }
 
 .comparison-bottom-bar > div > strong {
   color: #29374f;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem + 3px);
 }
 
 .comparison-bottom-bar > div > .comparison-lowest-total {
@@ -501,7 +501,7 @@
   background: #fff8ef;
   padding: 0.5rem 0.65rem;
   color: #85400f;
-  font-size: 0.68rem;
+  font-size: calc(0.68rem + 3px);
 }
 
 .comparison-lowest-total i {
@@ -532,7 +532,7 @@
 
 .comparison-quote-field label {
   color: #65738a;
-  font-size: 0.6rem;
+  font-size: calc(0.6rem + 3px);
   font-weight: 600;
 }
 
@@ -545,7 +545,7 @@
   padding: 0.35rem 0.5rem;
   color: #3e4d65;
   font: inherit;
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
 }
 
 .comparison-quote-trigger {
@@ -581,7 +581,7 @@
 .comparison-quote-intro {
   margin: -0.45rem 0 0.1rem;
   color: #768398;
-  font-size: 0.66rem;
+  font-size: calc(0.66rem + 3px);
   text-align: center;
 }
 
@@ -617,12 +617,34 @@
   max-width: 36rem;
   margin: 0 0 0.3rem;
   color: #78859a;
-  font-size: 0.68rem;
+  font-size: calc(0.68rem + 3px);
 }
 
 .comparison-new-list-form {
-  max-width: 760px;
+  width: 100%;
   padding: 1rem;
+}
+
+.comparison-form-page .comparison-new-list-form {
+  border-color: #b8c1ce;
+}
+
+.comparison-form-page .comparison-new-list-form > label {
+  color: #111827;
+}
+
+.comparison-form-page .comparison-new-list-form > input {
+  border-color: #c4cbd5;
+  color: #111827;
+}
+
+.comparison-form-page .comparison-new-list-form > input::placeholder {
+  color: #7b8493;
+}
+
+.comparison-form-page .comparison-new-list-form > input:focus {
+  border-color: #98a2b3;
+  outline: 2px solid rgb(152 162 179 / 14%);
 }
 
 .comparison-new-list-form > label,
@@ -630,7 +652,7 @@
   display: block;
   margin-bottom: 0.35rem;
   color: #4a5870;
-  font-size: 0.66rem;
+  font-size: calc(0.66rem + 3px);
   font-weight: 600;
 }
 
@@ -645,7 +667,7 @@
   padding: 0.45rem 0.6rem;
   color: #293850;
   font: inherit;
-  font-size: 0.7rem;
+  font-size: calc(0.7rem + 3px);
 }
 
 .comparison-new-list-form > input:focus,
@@ -659,7 +681,7 @@
 .comparison-new-list-form > p {
   margin: 0.35rem 0 0;
   color: #8390a3;
-  font-size: 0.59rem;
+  font-size: calc(0.59rem + 3px);
 }
 
 .comparison-form-actions {
@@ -667,6 +689,19 @@
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 1rem;
+}
+
+.comparison-form-page .comparison-form-actions .comparison-secondary-button {
+  border-color: #b8c1ce;
+  background: #fff;
+  color: #111827;
+}
+
+.comparison-form-page .comparison-form-actions .comparison-secondary-button:hover,
+.comparison-form-page .comparison-form-actions .comparison-secondary-button:focus-visible {
+  border-color: #98a2b3;
+  background: #fff;
+  color: #111827;
 }
 
 .comparison-edit-form {
@@ -702,19 +737,19 @@
 
 .comparison-list-count span {
   color: #7d899d;
-  font-size: 0.49rem;
+  font-size: calc(0.49rem + 3px);
   font-weight: 700;
   letter-spacing: 0.06em;
 }
 
 .comparison-list-count strong {
   color: #34425a;
-  font-size: 0.65rem;
+  font-size: calc(0.65rem + 3px);
 }
 
 .comparison-list-count small {
   color: #8792a4;
-  font-size: 0.54rem;
+  font-size: calc(0.54rem + 3px);
 }
 
 .comparison-edit-table {
@@ -723,7 +758,7 @@
   table-layout: fixed;
   border-collapse: collapse;
   color: #647188;
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
 }
 
 .comparison-edit-table th,
@@ -761,7 +796,7 @@
   z-index: 2;
   background: #f7f8fa;
   color: #718097;
-  font-size: 0.58rem;
+  font-size: calc(0.58rem + 3px);
   font-weight: 600;
 }
 
@@ -789,7 +824,7 @@
 }
 
 .comparison-edit-material strong {
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
   overflow-wrap: anywhere;
 }
 
@@ -806,7 +841,7 @@
 
 .comparison-edit-material small {
   color: #8490a3;
-  font-size: 0.52rem;
+  font-size: calc(0.52rem + 3px);
   overflow-wrap: anywhere;
 }
 
@@ -882,7 +917,7 @@
   padding: 0.2rem;
   color: #3b4960;
   font: inherit;
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 3px);
   text-align: center;
 }
 
@@ -915,7 +950,7 @@
   background: #f7f8fa;
   padding: 0.45rem 0.55rem;
   color: #6e7c92;
-  font-size: 0.58rem;
+  font-size: calc(0.58rem + 3px);
 }
 
 .comparison-edit-footer > p i {
@@ -934,7 +969,7 @@
   justify-content: center;
   gap: 0.5rem;
   color: #7a879b;
-  font-size: 0.65rem;
+  font-size: calc(0.65rem + 3px);
 }
 
 .comparison-no-items p {
@@ -984,12 +1019,12 @@
 
 .comparison-add-copy strong {
   color: #35435b;
-  font-size: 0.68rem;
+  font-size: calc(0.68rem + 3px);
 }
 
 .comparison-add-copy small {
   color: #8591a4;
-  font-size: 0.58rem;
+  font-size: calc(0.58rem + 3px);
 }
 
 .comparison-add-action {
@@ -1050,7 +1085,7 @@
 .comparison-delete-product-copy strong {
   overflow: hidden;
   color: #34425a;
-  font-size: 0.66rem;
+  font-size: calc(0.66rem + 3px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1058,7 +1093,7 @@
 .comparison-delete-product-copy small {
   overflow: hidden;
   color: #7d899c;
-  font-size: 0.55rem;
+  font-size: calc(0.55rem + 3px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1096,7 +1131,7 @@
 .comparison-delete-dialog p {
   margin: 0;
   color: #768398;
-  font-size: 0.66rem;
+  font-size: calc(0.66rem + 3px);
 }
 
 .comparison-delete-dialog p strong {

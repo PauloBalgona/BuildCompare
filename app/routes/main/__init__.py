@@ -19,6 +19,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     url_for,
 )
 from flask_login import current_user, login_required
@@ -32,17 +33,33 @@ from app.models.category import Category
 from app.models.comparison import CustomerComparisonItem, CustomerComparisonList
 from app.models.customer_cart import CustomerCart, CustomerCartItem
 from app.models.delivery import Delivery, DeliveryItem
-from app.models.orders import Order, OrderItem
+from app.models.order_cases import CODCollection, OrderDispute, OrderDisputeEvidence
+from app.models.orders import Order, OrderActivity, OrderItem
 from app.models.payments import Payment
 from app.models.product import Product
 from app.models.quotations import Quotation, QuotationItem
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 from app.services.canvass_import import CanvassImportError, parse_canvass_file
+from app.services.order_evidence import (
+    OrderEvidenceError,
+    delete_private_order_image,
+    private_order_image_path,
+    save_private_order_image,
+)
+from app.services.order_workflow import (
+    apply_verified_paymongo_refund,
+    complete_order_if_ready,
+    notify_customer_order_status,
+    notify_paid_order,
+    record_order_activity,
+    send_order_receipt,
+)
 from app.services.paymongo import (
     PayMongoError,
     create_payment_intent,
     retrieve_payment_intent,
+    retrieve_refund,
 )
 from app.utils.email import send_platform_email
 from app.utils.role_redirects import role_dashboard_url
@@ -69,6 +86,12 @@ CUSTOMER_CHECKOUT_TIME_SLOTS = (
     "3:00 PM - 6:00 PM",
 )
 EARTH_RADIUS_KM = 6371.0
+
+
+def _customer_cart_quantity_rate_limit_key():
+    if current_user.is_authenticated:
+        return f"customer:{current_user.get_id()}"
+    return request.remote_addr or "unknown"
 
 
 def _normalize_category_name(name):
@@ -2983,6 +3006,42 @@ def _render_customer_cart_checkout(
     delivery_estimate = _customer_cart_summary(cart, "delivery")
     pickup_estimate = _customer_cart_summary(cart, "pickup")
     today = datetime.now(timezone(timedelta(hours=8))).date()
+    store_details = (
+        db.session.scalar(
+            db.select(StoreDetails).where(StoreDetails.owner_id == cart.owner_id)
+        )
+        if stage == "delivery"
+        else None
+    )
+    saved_pin_is_valid = (
+        cart.delivery_latitude is not None
+        and cart.delivery_longitude is not None
+        and isfinite(cart.delivery_latitude)
+        and isfinite(cart.delivery_longitude)
+        and -90 <= cart.delivery_latitude <= 90
+        and -180 <= cart.delivery_longitude <= 180
+    )
+    store_pin_is_valid = (
+        store_details is not None
+        and store_details.latitude is not None
+        and store_details.longitude is not None
+        and isfinite(store_details.latitude)
+        and isfinite(store_details.longitude)
+        and -90 <= store_details.latitude <= 90
+        and -180 <= store_details.longitude <= 180
+    )
+    if saved_pin_is_valid:
+        map_center_latitude = cart.delivery_latitude
+        map_center_longitude = cart.delivery_longitude
+        map_initial_zoom = 16
+    elif store_pin_is_valid:
+        map_center_latitude = store_details.latitude
+        map_center_longitude = store_details.longitude
+        map_initial_zoom = 14
+    else:
+        map_center_latitude = 12.8797
+        map_center_longitude = 121.7740
+        map_initial_zoom = 5
     return (
         render_template(
             "customer/cart_checkout.html",
@@ -3001,13 +3060,17 @@ def _render_customer_cart_checkout(
             time_slots=CUSTOMER_CHECKOUT_TIME_SLOTS,
             minimum_delivery_date=today.isoformat(),
             maximum_delivery_date=(today + timedelta(days=60)).isoformat(),
+            mapbox_public_token=current_app.config.get("MAPBOX_PUBLIC_TOKEN", ""),
+            map_center_latitude=map_center_latitude,
+            map_center_longitude=map_center_longitude,
+            map_initial_zoom=map_initial_zoom,
         ),
         status,
     )
 
 
 @main_bp.post("/customer/cart/<int:cart_id>/items/<int:item_id>/quantity")
-@limiter.limit("30 per minute")
+@limiter.limit("120 per minute", key_func=_customer_cart_quantity_rate_limit_key)
 def customer_cart_update_quantity(cart_id, item_id):
     access_response = _customer_portal_access_response("your shopping cart")
     if access_response:
@@ -3108,6 +3171,13 @@ def customer_cart_delivery(cart_id):
         "contact_number": cart.contact_number or current_user.phone or "",
         "delivery_address": cart.delivery_address or "",
         "delivery_city_municipality": cart.delivery_city_municipality or "",
+        "delivery_latitude": (
+            str(cart.delivery_latitude) if cart.delivery_latitude is not None else ""
+        ),
+        "delivery_longitude": (
+            str(cart.delivery_longitude) if cart.delivery_longitude is not None else ""
+        ),
+        "delivery_pin_confirmed": "",
         "delivery_instructions": cart.delivery_instructions or "",
         "delivery_date": (
             cart.delivery_date.isoformat()
@@ -3127,6 +3197,11 @@ def customer_cart_delivery(cart_id):
             "delivery_city_municipality": request.form.get(
                 "delivery_city_municipality", ""
             ).strip(),
+            "delivery_latitude": request.form.get("delivery_latitude", "").strip(),
+            "delivery_longitude": request.form.get("delivery_longitude", "").strip(),
+            "delivery_pin_confirmed": request.form.get(
+                "delivery_pin_confirmed", ""
+            ).strip(),
             "delivery_instructions": request.form.get(
                 "delivery_instructions", ""
             ).strip(),
@@ -3144,6 +3219,8 @@ def customer_cart_delivery(cart_id):
             errors.append("Delivery instructions must be 500 characters or fewer.")
 
         delivery_date = None
+        delivery_latitude = None
+        delivery_longitude = None
         if form_values["fulfillment_method"] == "delivery":
             if not form_values["delivery_address"] or len(form_values["delivery_address"]) > 1000:
                 errors.append("Enter a street address up to 1,000 characters.")
@@ -3162,6 +3239,24 @@ def customer_cart_delivery(cart_id):
                     errors.append("Choose a delivery date within the next 60 days.")
             if form_values["time_slot"] not in CUSTOMER_CHECKOUT_TIME_SLOTS:
                 errors.append("Choose an available delivery time slot.")
+            try:
+                delivery_latitude = _customer_store_coordinate(
+                    form_values["delivery_latitude"],
+                    -90,
+                    90,
+                )
+                delivery_longitude = _customer_store_coordinate(
+                    form_values["delivery_longitude"],
+                    -180,
+                    180,
+                )
+            except ValueError:
+                errors.append("Choose a valid delivery location on the map.")
+            else:
+                if delivery_latitude is None or delivery_longitude is None:
+                    errors.append("Pin the exact delivery location on the map.")
+                elif form_values["delivery_pin_confirmed"] != "yes":
+                    errors.append("Confirm that the map pin marks the delivery drop-off.")
         if errors:
             for error in errors:
                 flash(error, "warning")
@@ -3184,6 +3279,12 @@ def customer_cart_delivery(cart_id):
             form_values["delivery_city_municipality"]
             if cart.fulfillment_method == "delivery"
             else None
+        )
+        cart.delivery_latitude = (
+            delivery_latitude if cart.fulfillment_method == "delivery" else None
+        )
+        cart.delivery_longitude = (
+            delivery_longitude if cart.fulfillment_method == "delivery" else None
         )
         cart.delivery_instructions = (
             form_values["delivery_instructions"] or None
@@ -3398,6 +3499,8 @@ def _create_paymongo_payment_intent_for_cart(cart_id, customer_id):
         "contact_number": cart.contact_number,
         "delivery_address": cart.delivery_address,
         "delivery_city_municipality": cart.delivery_city_municipality,
+        "delivery_latitude": cart.delivery_latitude,
+        "delivery_longitude": cart.delivery_longitude,
         "delivery_instructions": cart.delivery_instructions,
         "delivery_date": (
             cart.delivery_date.isoformat() if cart.delivery_date else None
@@ -3475,6 +3578,8 @@ def _place_customer_order(cart_id, payment_method):
         and (
             not cart.delivery_address
             or not cart.delivery_city_municipality
+            or cart.delivery_latitude is None
+            or cart.delivery_longitude is None
             or cart.delivery_date is None
             or cart.time_slot not in CUSTOMER_CHECKOUT_TIME_SLOTS
         )
@@ -3557,6 +3662,12 @@ def _place_customer_order(cart_id, payment_method):
         fulfillment_method=cart.fulfillment_method,
         order_status="to_process",
     )
+    record_order_activity(
+        order,
+        "status",
+        to_status="to_process",
+        note="Order created; awaiting payment.",
+    )
     for item in cart.items:
         order.items.append(
             OrderItem(
@@ -3592,6 +3703,8 @@ def _place_customer_order(cart_id, payment_method):
             delivery_address=(
                 f"{cart.delivery_address}, {cart.delivery_city_municipality}"
             ),
+            delivery_latitude=cart.delivery_latitude,
+            delivery_longitude=cart.delivery_longitude,
             delivery_instructions=cart.delivery_instructions,
             delivery_date=cart.delivery_date,
             time_slot=cart.time_slot,
@@ -3655,6 +3768,8 @@ def customer_cart_payment(cart_id):
             and (
                 not cart.delivery_address
                 or not cart.delivery_city_municipality
+                or cart.delivery_latitude is None
+                or cart.delivery_longitude is None
                 or cart.delivery_date is None
                 or cart.time_slot not in CUSTOMER_CHECKOUT_TIME_SLOTS
             )
@@ -4059,9 +4174,29 @@ def customer_cart_paymongo_payment_status(cart_id):
             Payment.created_at.desc(),
             Payment.payment_id.desc(),
         )
-    payment = db.session.scalar(payment_statement)
+    payment = db.session.scalar(payment_statement.with_for_update())
     if payment is None:
         abort(404)
+    if payment.status != "paid":
+        try:
+            _reconcile_paymongo_payment(payment)
+        except PayMongoError as exc:
+            current_app.logger.warning(
+                "PayMongo payment status could not be reconciled | payment_id=%s error=%s",
+                payment.payment_id,
+                exc,
+            )
+            response = make_response(
+                jsonify(
+                    {
+                        "status": payment.status,
+                        "error": "Payment confirmation is temporarily unavailable.",
+                    }
+                ),
+                503,
+            )
+            response.headers["Cache-Control"] = "no-store"
+            return response
     response = make_response(jsonify({"status": payment.status}), 200)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -4180,9 +4315,30 @@ def customer_paymongo_payment_status(order_id):
             Order.payment_method == "paymongo",
             Payment.customer_id == current_user.id,
         )
+        .with_for_update()
     )
     if payment is None:
         abort(404)
+    if payment.status != "paid":
+        try:
+            _reconcile_paymongo_payment(payment)
+        except PayMongoError as exc:
+            current_app.logger.warning(
+                "PayMongo payment status could not be reconciled | payment_id=%s error=%s",
+                payment.payment_id,
+                exc,
+            )
+            response = make_response(
+                jsonify(
+                    {
+                        "status": payment.status,
+                        "error": "Payment confirmation is temporarily unavailable.",
+                    }
+                ),
+                503,
+            )
+            response.headers["Cache-Control"] = "no-store"
+            return response
     response = make_response(jsonify({"status": payment.status}), 200)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -4312,6 +4468,28 @@ def _create_order_from_paid_cart_payment(payment):
     try:
         amount = Decimal(snapshot["amount"])
         delivery_fee = Decimal(snapshot["delivery_fee"])
+        if (snapshot.get("delivery_latitude") is None) != (
+            snapshot.get("delivery_longitude") is None
+        ):
+            raise ValueError("Incomplete delivery coordinates in checkout snapshot.")
+        delivery_latitude = (
+            _customer_store_coordinate(
+                snapshot["delivery_latitude"],
+                -90,
+                90,
+            )
+            if snapshot.get("delivery_latitude") is not None
+            else None
+        )
+        delivery_longitude = (
+            _customer_store_coordinate(
+                snapshot["delivery_longitude"],
+                -180,
+                180,
+            )
+            if snapshot.get("delivery_longitude") is not None
+            else None
+        )
         delivery_date = (
             date.fromisoformat(snapshot["delivery_date"])
             if snapshot["delivery_date"]
@@ -4361,7 +4539,7 @@ def _create_order_from_paid_cart_payment(payment):
         payment_method="paymongo",
         payment_status="paid",
         fulfillment_method=snapshot["fulfillment_method"],
-        order_status="to_process",
+        order_status="paid",
     )
     product_ids = {
         item["product_id"]
@@ -4402,6 +4580,19 @@ def _create_order_from_paid_cart_payment(payment):
             item["order_product_id"] = None
     db.session.add(order)
     db.session.flush()
+    record_order_activity(
+        order,
+        "status",
+        to_status="paid",
+        note="Payment confirmed by PayMongo.",
+    )
+    record_order_activity(
+        order,
+        "payment",
+        from_status="awaiting_payment",
+        to_status="paid",
+        note="Payment verified by PayMongo.",
+    )
 
     if snapshot["fulfillment_method"] == "delivery":
         db.session.add(
@@ -4414,6 +4605,8 @@ def _create_order_from_paid_cart_payment(payment):
                     f"{snapshot['delivery_address']}, "
                     f"{snapshot['delivery_city_municipality']}"
                 ),
+                delivery_latitude=delivery_latitude,
+                delivery_longitude=delivery_longitude,
                 delivery_instructions=snapshot["delivery_instructions"],
                 delivery_date=delivery_date,
                 time_slot=snapshot["time_slot"],
@@ -4498,6 +4691,157 @@ def _create_order_from_paid_cart_payment(payment):
     return order
 
 
+def _finalize_verified_paymongo_payment(
+    payment,
+    provider_payment_id,
+    collection_method,
+):
+    order = (
+        db.session.scalar(
+            db.select(Order)
+            .where(Order.order_id == payment.order_id)
+            .with_for_update()
+        )
+        if payment.order_id
+        else None
+    )
+    if order is None and not isinstance(payment.checkout_snapshot, dict):
+        current_app.logger.error(
+            "Verified PayMongo payment has no associated order or cart snapshot | payment_id=%s",
+            payment.payment_id,
+        )
+        raise PayMongoError("The payment record is incomplete.")
+    if payment.status not in {"awaiting_payment", "failed"}:
+        raise PayMongoError("This payment cannot be finalized in its current state.")
+    if order and order.order_status in {"cancelled", "refunded"}:
+        raise PayMongoError("A cancelled or refunded order cannot be paid.")
+
+    if order is None:
+        order = _create_order_from_paid_cart_payment(payment)
+        if order is None:
+            db.session.rollback()
+            raise PayMongoError("The paid checkout could not be finalized.")
+    else:
+        previous_status = order.order_status
+        if previous_status == "to_process":
+            order.order_status = "paid"
+            record_order_activity(
+                order,
+                "status",
+                from_status=previous_status,
+                to_status="paid",
+                note="Payment confirmed by PayMongo.",
+            )
+    previous_payment_status = order.payment_status
+    payment.status = "paid"
+    payment.paid_at = datetime.now(UTC)
+    payment.provider_payment_id = provider_payment_id
+    payment.payment_reference = provider_payment_id[:150]
+    payment.collection_method = collection_method[:30]
+    order.payment_status = "paid"
+    if previous_payment_status != "paid":
+        record_order_activity(
+            order,
+            "payment",
+            from_status=previous_payment_status,
+            to_status="paid",
+            note="Payment verified by PayMongo.",
+        )
+    payment.checkout_snapshot = None
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "PayMongo payment confirmation could not be saved | order_id=%s",
+            order.order_id,
+        )
+        raise
+    send_order_receipt(order, payment)
+    notify_paid_order(order)
+
+
+def _reconcile_paymongo_payment(payment):
+    configuration = _paymongo_configuration()
+    if configuration is None:
+        raise PayMongoError("PayMongo is not configured.")
+    if not payment.payment_intent_id or not isinstance(
+        payment.provider_livemode,
+        bool,
+    ):
+        raise PayMongoError("The payment record is missing provider details.")
+    intent_id = payment.payment_intent_id
+    intent = retrieve_payment_intent(
+        configuration["secret_key"],
+        intent_id,
+        timeout=configuration["timeout"],
+    )
+    if intent.get("status") != "succeeded":
+        return
+    expected_livemode = payment.provider_livemode
+    amount = payment.amount
+    if payment.order_id:
+        order = db.session.get(Order, payment.order_id)
+        if order is None:
+            raise PayMongoError("The payment order could not be found.")
+        amount = order.amount
+    expected_amount = int(
+        (Decimal(amount) * 100).quantize(
+            Decimal(1),
+            rounding=ROUND_HALF_UP,
+        )
+    )
+    if (
+        intent.get("id") != intent_id
+        or intent.get("livemode") is not expected_livemode
+        or intent.get("amount") != expected_amount
+        or str(intent.get("currency", "")).upper() != "PHP"
+    ):
+        current_app.logger.error(
+            "PayMongo Payment Intent details did not match the payment record | payment_id=%s",
+            payment.payment_id,
+        )
+        raise PayMongoError("The PayMongo payment details did not match the order.")
+
+    payments = intent.get("payments")
+    paid_payments = [
+        item
+        for item in payments
+        if isinstance(item, dict)
+        and isinstance(item.get("attributes"), dict)
+        and item["attributes"].get("status") == "paid"
+    ] if isinstance(payments, list) else []
+    if len(paid_payments) != 1:
+        raise PayMongoError("PayMongo has not confirmed a single paid transaction.")
+    paid_payment = paid_payments[0]
+    paid_attributes = paid_payment["attributes"]
+    provider_payment_id = paid_payment.get("id")
+    try:
+        paid_amount = int(paid_attributes["amount"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PayMongoError("PayMongo returned invalid payment details.") from exc
+    if (
+        not isinstance(provider_payment_id, str)
+        or not provider_payment_id
+        or paid_amount != expected_amount
+        or str(paid_attributes.get("currency", "")).upper() != "PHP"
+        or paid_attributes.get("livemode") is not expected_livemode
+    ):
+        raise PayMongoError("The PayMongo transaction did not match the order.")
+    source = paid_attributes.get("source")
+    source_type = (
+        source.get("type")
+        if isinstance(source, dict) and isinstance(source.get("type"), str)
+        else None
+    )
+    collection_method = payment.paymongo_method_type or source_type or "paymongo"
+    _finalize_verified_paymongo_payment(
+        payment,
+        provider_payment_id,
+        collection_method,
+    )
+
+
 def _process_paymongo_payment_event(event, *, expected_livemode):
     payment_object = event.get("data")
     attributes = (
@@ -4563,7 +4907,8 @@ def _process_paymongo_payment_event(event, *, expected_livemode):
         )
         abort(400)
     expected_amount = int(
-        Decimal(order.amount if order is not None else payment.amount) * 100
+        Decimal(order.amount if order is not None else payment.amount)
+        * 100
     )
     if event_amount != expected_amount:
         current_app.logger.error(
@@ -4602,7 +4947,7 @@ def _process_paymongo_payment_event(event, *, expected_livemode):
     if payment.status == "paid":
         if (
             payment.provider_payment_id != provider_payment_id
-            or payment.order_id is None
+            or order is None
         ):
             current_app.logger.critical(
                 "A paid PayMongo payment has inconsistent order or provider state | payment_id=%s",
@@ -4612,7 +4957,6 @@ def _process_paymongo_payment_event(event, *, expected_livemode):
         return {"received": True}, 200
     if payment.status not in {"awaiting_payment", "failed"}:
         abort(409)
-
     source = attributes.get("source")
     source_type = (
         source.get("type")
@@ -4620,27 +4964,14 @@ def _process_paymongo_payment_event(event, *, expected_livemode):
         else None
     )
     collection_method = payment.paymongo_method_type or source_type or "paymongo"
-    if order is None:
-        order = _create_order_from_paid_cart_payment(payment)
-        if order is None:
-            db.session.rollback()
-            return {"error": "The paid checkout could not be finalized."}, 503
-    payment.status = "paid"
-    payment.paid_at = datetime.now(UTC)
-    payment.provider_payment_id = provider_payment_id
-    payment.payment_reference = provider_payment_id[:150]
-    payment.collection_method = collection_method[:30]
-    order.payment_status = "paid"
-    payment.checkout_snapshot = None
     try:
-        db.session.commit()
-    except SQLAlchemyError:
-        db.session.rollback()
-        current_app.logger.exception(
-            "PayMongo payment confirmation could not be saved | order_id=%s",
-            order.order_id,
+        _finalize_verified_paymongo_payment(
+            payment,
+            provider_payment_id,
+            collection_method,
         )
-        raise
+    except PayMongoError:
+        return {"error": "The paid checkout could not be finalized."}, 503
     return {"received": True}, 200
 
 
@@ -4685,6 +5016,11 @@ def _process_paymongo_webhook(raw_body, signature_header, *, expected_livemode):
     event = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(event, dict):
         abort(400)
+    if event.get("type") == "refund.updated":
+        return _process_paymongo_refund_event(
+            event,
+            expected_livemode=expected_livemode,
+        )
     if event.get("type") in {"payment.paid", "payment.failed"}:
         return _process_paymongo_payment_event(
             event,
@@ -4692,6 +5028,8 @@ def _process_paymongo_webhook(raw_body, signature_header, *, expected_livemode):
         )
     if event.get("type") != "checkout_session.payment.paid":
         return {"received": True}, 200
+
+
     session = event.get("data")
     attributes = session.get("attributes") if isinstance(session, dict) else None
     if not isinstance(attributes, dict):
@@ -4785,14 +5123,18 @@ def _process_paymongo_webhook(raw_body, signature_header, *, expected_livemode):
         if isinstance(source, dict) and isinstance(source.get("type"), str)
         else "paymongo"
     )
-    payment.status = "paid"
-    payment.paid_at = datetime.now(UTC)
-    payment.provider_payment_id = provider_payment_id
-    payment.payment_reference = provider_payment_id[:150]
-    payment.collection_method = collection_method[:30]
-    order.payment_status = "paid"
     try:
-        db.session.commit()
+        _finalize_verified_paymongo_payment(
+            payment,
+            provider_payment_id,
+            collection_method,
+        )
+    except PayMongoError:
+        current_app.logger.exception(
+            "PayMongo Checkout Session could not be finalized | order_id=%s",
+            order_id,
+        )
+        return {"error": "The paid checkout could not be finalized."}, 503
     except SQLAlchemyError:
         db.session.rollback()
         current_app.logger.exception(
@@ -4800,6 +5142,97 @@ def _process_paymongo_webhook(raw_body, signature_header, *, expected_livemode):
             order_id,
         )
         raise
+    return {"received": True}, 200
+
+
+def _process_paymongo_refund_event(event, *, expected_livemode):
+    refund_data = event.get("data")
+    attributes = (
+        refund_data.get("attributes") if isinstance(refund_data, dict) else None
+    )
+    refund_id = refund_data.get("id") if isinstance(refund_data, dict) else None
+    event_livemode = event.get(
+        "livemode",
+        attributes.get("livemode") if isinstance(attributes, dict) else None,
+    )
+    if (
+        not isinstance(refund_id, str)
+        or not isinstance(attributes, dict)
+        or not isinstance(attributes.get("payment_id"), str)
+        or event_livemode is not expected_livemode
+    ):
+        abort(400)
+
+    payment = db.session.scalar(
+        db.select(Payment)
+        .where(
+            Payment.provider_refund_id == refund_id,
+            Payment.provider_payment_id == attributes["payment_id"],
+        )
+        .with_for_update()
+    )
+    if payment is None:
+        current_app.logger.warning(
+            "PayMongo refund event has no matching refund request | refund_id=%s",
+            refund_id,
+        )
+        return {"received": True}, 200
+    if payment.provider_livemode is not expected_livemode:
+        abort(400)
+
+    configuration = _paymongo_configuration()
+    if configuration is None:
+        return {"error": "PayMongo is not configured."}, 503
+    try:
+        refund = retrieve_refund(
+            configuration["secret_key"],
+            refund_id,
+            timeout=configuration["timeout"],
+        )
+    except PayMongoError as exc:
+        current_app.logger.warning(
+            "PayMongo refund verification failed | refund_id=%s error=%s",
+            refund_id,
+            exc,
+        )
+        return {"error": "Refund verification is temporarily unavailable."}, 503
+    if (
+        refund.get("id") != refund_id
+        or refund.get("payment_id") != payment.provider_payment_id
+        or refund.get("livemode") is not expected_livemode
+        or refund.get("currency", "PHP").upper() != "PHP"
+    ):
+        current_app.logger.error(
+            "PayMongo refund state did not match the stored payment | refund_id=%s",
+            refund_id,
+        )
+        abort(400)
+
+    order = db.session.scalar(
+        db.select(Order)
+        .where(Order.order_id == payment.order_id)
+        .with_for_update()
+    )
+    payment.order = order
+    try:
+        changed = apply_verified_paymongo_refund(payment, refund)
+        db.session.commit()
+    except ValueError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Verified PayMongo refund did not match order state | refund_id=%s",
+            refund_id,
+        )
+        abort(409)
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "PayMongo refund update could not be saved | refund_id=%s",
+            refund_id,
+        )
+        return {"error": "The refund update could not be saved."}, 503
+    if changed and refund["status"] == "succeeded":
+        notify_customer_order_status(order)
     return {"received": True}, 200
 
 
@@ -4897,6 +5330,7 @@ def customer_order_detail(order_id):
         .options(
             joinedload(Order.owner),
             selectinload(Order.items),
+            selectinload(Order.activities).selectinload(OrderActivity.actor),
         )
         .where(
             Order.order_id == order_id,
@@ -4906,23 +5340,308 @@ def customer_order_detail(order_id):
     if order is None:
         abort(404)
     delivery = db.session.scalar(
-        db.select(Delivery).where(
+        db.select(Delivery)
+        .options(selectinload(Delivery.items), joinedload(Delivery.driver))
+        .where(
             Delivery.order_id == order.order_id,
             Delivery.owner_id == order.owner_id,
         )
+        .order_by(Delivery.created_at.desc(), Delivery.delivery_id.desc())
+        .limit(1)
     )
     payment = db.session.scalar(
-        db.select(Payment).where(
+        db.select(Payment)
+        .where(
             Payment.order_id == order.order_id,
             Payment.customer_id == current_user.id,
         )
+        .order_by(Payment.created_at.desc(), Payment.payment_id.desc())
+        .limit(1)
     )
+    cod_collection = db.session.scalar(
+        db.select(CODCollection)
+        .where(
+            CODCollection.order_id == order.order_id,
+            CODCollection.owner_id == order.owner_id,
+        )
+        .order_by(CODCollection.created_at.desc(), CODCollection.collection_id.desc())
+        .limit(1)
+    )
+    disputes = db.session.scalars(
+        db.select(OrderDispute)
+        .options(selectinload(OrderDispute.evidence))
+        .where(
+            OrderDispute.order_id == order.order_id,
+            OrderDispute.customer_id == current_user.id,
+        )
+        .order_by(OrderDispute.created_at.desc(), OrderDispute.dispute_id.desc())
+    ).all()
     return render_template(
         "customer/order_detail.html",
         order=order,
         delivery=delivery,
         payment=payment,
+        cod_collection=cod_collection,
+        disputes=disputes,
+        has_open_dispute=any(
+            dispute.status in {"open", "escalated"} for dispute in disputes
+        ),
+        customer_activities=[
+            activity
+            for activity in order.activities
+            if activity.event_type in {"status", "payment", "refund"}
+        ],
     )
+
+
+@main_bp.post("/customer/orders/<string:order_id>/confirm-receipt")
+def customer_confirm_order_receipt(order_id):
+    access_response = _customer_portal_access_response("your order")
+    if access_response:
+        return access_response
+
+    order = db.session.scalar(
+        db.select(Order)
+        .where(
+            Order.order_id == order_id,
+            Order.customer_id == current_user.id,
+        )
+        .with_for_update()
+    )
+    if order is None:
+        abort(404)
+    delivery = db.session.scalar(
+        db.select(Delivery)
+        .where(
+            Delivery.order_id == order.order_id,
+            Delivery.owner_id == order.owner_id,
+        )
+        .order_by(Delivery.created_at.desc(), Delivery.delivery_id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if (
+        order.order_status != "delivered"
+        or delivery is None
+        or delivery.status != "delivered"
+        or not delivery.receiver_name
+        or not delivery.proof_of_delivery_key
+        or not delivery.items
+        or any(
+            item.delivered_quantity is None
+            or item.delivered_quantity < 0
+            or item.delivered_quantity > item.quantity
+            for item in delivery.items
+        )
+    ):
+        abort(400)
+
+    if delivery.customer_confirmed_at is not None:
+        flash("You have already confirmed receipt of this delivery.", "info")
+        return redirect(url_for("main.customer_order_detail", order_id=order_id))
+
+    delivery.customer_confirmed_at = datetime.now(UTC)
+    order.updated_at = datetime.now(UTC)
+    record_order_activity(
+        order,
+        "note",
+        actor_id=current_user.id,
+        note="Customer confirmed delivery receipt.",
+    )
+    completed = complete_order_if_ready(
+        order,
+        delivery,
+        actor_id=current_user.id,
+    )
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception(
+            "Customer delivery confirmation failed | order_id=%s customer_id=%s",
+            order_id,
+            current_user.id,
+        )
+        raise
+    if completed:
+        notify_customer_order_status(order)
+    flash(
+        "Receipt confirmed. Your order is complete."
+        if completed
+        else "Receipt confirmed. The store will finish payment verification if needed.",
+        "success",
+    )
+    return redirect(url_for("main.customer_order_detail", order_id=order_id))
+
+
+@main_bp.post("/customer/orders/<string:order_id>/disputes")
+def customer_create_order_dispute(order_id):
+    access_response = _customer_portal_access_response("your order")
+    if access_response:
+        return access_response
+
+    issue_types = {
+        "missing_items",
+        "damaged_items",
+        "wrong_items",
+        "delivery_issue",
+        "payment_issue",
+        "other",
+    }
+    issue_type = request.form.get("issue_type", "").strip()
+    description = request.form.get("description", "").strip()
+    uploads = [
+        upload
+        for upload in request.files.getlist("evidence")
+        if upload and upload.filename
+    ]
+    if issue_type not in issue_types or not description or len(description) > 3000:
+        flash("Choose an issue type and add a description of up to 3,000 characters.", "warning")
+        return redirect(url_for("main.customer_order_detail", order_id=order_id))
+    if len(uploads) > 4:
+        flash("Attach no more than four evidence images.", "warning")
+        return redirect(url_for("main.customer_order_detail", order_id=order_id))
+
+    order = db.session.scalar(
+        db.select(Order)
+        .where(
+            Order.order_id == order_id,
+            Order.customer_id == current_user.id,
+        )
+        .with_for_update()
+    )
+    if order is None:
+        abort(404)
+    if order.order_status not in {"delivered", "completed"}:
+        abort(400)
+    active_dispute = db.session.scalar(
+        db.select(OrderDispute.dispute_id).where(
+            OrderDispute.order_id == order.order_id,
+            OrderDispute.customer_id == current_user.id,
+            OrderDispute.status.in_(("open", "escalated")),
+        )
+    )
+    if active_dispute:
+        flash("There is already an open dispute for this order.", "warning")
+        return redirect(url_for("main.customer_order_detail", order_id=order_id))
+
+    saved_keys = []
+    try:
+        dispute = OrderDispute(
+            owner_id=order.owner_id,
+            order_id=order.order_id,
+            customer_id=current_user.id,
+            issue_type=issue_type,
+            description=description,
+            status="open",
+        )
+        db.session.add(dispute)
+        db.session.flush()
+        for upload in uploads:
+            storage_key, content_type, file_size = save_private_order_image(upload)
+            saved_keys.append(storage_key)
+            dispute.evidence.append(
+                OrderDisputeEvidence(
+                    storage_key=storage_key,
+                    content_type=content_type,
+                    file_size=file_size,
+                )
+            )
+        record_order_activity(
+            order,
+            "note",
+            actor_id=current_user.id,
+            note=f"Customer opened dispute #{dispute.dispute_id}: {issue_type}.",
+        )
+        order.updated_at = datetime.now(UTC)
+        db.session.commit()
+    except OrderEvidenceError as exc:
+        db.session.rollback()
+        for storage_key in saved_keys:
+            delete_private_order_image(storage_key)
+        flash(str(exc), "warning")
+        return redirect(url_for("main.customer_order_detail", order_id=order_id))
+    except SQLAlchemyError:
+        db.session.rollback()
+        for storage_key in saved_keys:
+            delete_private_order_image(storage_key)
+        current_app.logger.exception(
+            "Customer order dispute could not be saved | order_id=%s customer_id=%s",
+            order_id,
+            current_user.id,
+        )
+        raise
+
+    from app.services.order_workflow import notify_owner_order_dispute
+
+    notify_owner_order_dispute(
+        dispute,
+        url_for("owner.order_view", order_id=order.order_id, _external=True),
+    )
+    flash("Your issue was sent to the store for review.", "success")
+    return redirect(url_for("main.customer_order_detail", order_id=order_id))
+
+
+@main_bp.get("/customer/orders/<string:order_id>/delivery-proof")
+def customer_delivery_proof(order_id):
+    access_response = _customer_portal_access_response("your order")
+    if access_response:
+        return access_response
+    delivery = db.session.scalar(
+        db.select(Delivery)
+        .join(Order, Order.order_id == Delivery.order_id)
+        .where(
+            Order.order_id == order_id,
+            Order.customer_id == current_user.id,
+            Delivery.owner_id == Order.owner_id,
+        )
+        .order_by(Delivery.created_at.desc(), Delivery.delivery_id.desc())
+        .limit(1)
+    )
+    if delivery is None or delivery.proof_of_delivery_key is None:
+        abort(404)
+    try:
+        proof_path = private_order_image_path(delivery.proof_of_delivery_key)
+    except FileNotFoundError:
+        abort(404)
+    response = send_file(proof_path, conditional=True, max_age=0)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@main_bp.get(
+    "/customer/orders/<string:order_id>/disputes/<int:dispute_id>/evidence/<int:evidence_id>"
+)
+def customer_order_dispute_evidence(order_id, dispute_id, evidence_id):
+    access_response = _customer_portal_access_response("your order")
+    if access_response:
+        return access_response
+    evidence = db.session.scalar(
+        db.select(OrderDisputeEvidence)
+        .join(OrderDispute)
+        .where(
+            OrderDispute.dispute_id == dispute_id,
+            OrderDispute.order_id == order_id,
+            OrderDispute.customer_id == current_user.id,
+            OrderDisputeEvidence.evidence_id == evidence_id,
+        )
+    )
+    if evidence is None:
+        abort(404)
+    try:
+        evidence_path = private_order_image_path(evidence.storage_key)
+    except FileNotFoundError:
+        abort(404)
+    response = send_file(
+        evidence_path,
+        mimetype=evidence.content_type,
+        conditional=True,
+        max_age=0,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @main_bp.get("/customer/deliveries")

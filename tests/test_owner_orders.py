@@ -5,6 +5,8 @@ from flask import render_template
 
 from app.extensions import db
 from app.models.commerce import Delivery, Order, OrderItem, Payment
+from app.models.order_cases import CODCollection, OrderDispute
+from app.models.orders import OrderActivity
 from app.models.product import Product
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
@@ -214,6 +216,167 @@ def test_orders_without_fulfillment_show_unassigned_and_default_delivery(app, cl
     assert b"Delivery" in response.data
 
 
+def test_order_dashboard_focus_filters_match_real_delivery_and_case_records(
+    app,
+    client,
+):
+    with app.app_context():
+        owner = _create_owner("orders-focus-owner@example.com")
+        awaiting_order = _create_order(
+            owner.id,
+            "ORD-FOCUS-CONFIRM",
+            "Confirmation Customer",
+            "delivered",
+            "delivery",
+        )
+        awaiting_order.payment_method = "paymongo"
+        awaiting_order.payment_status = "paid"
+        cod_order = _create_order(
+            owner.id,
+            "ORD-FOCUS-COD",
+            "COD Customer",
+            "delivered",
+            "delivery",
+        )
+        cod_order.payment_method = "cod"
+        cod_order.payment_status = "awaiting_payment"
+        dispute_order = _create_order(
+            owner.id,
+            "ORD-FOCUS-DISPUTE",
+            "Dispute Customer",
+            "completed",
+            "pickup",
+        )
+        db.session.flush()
+        delivery = Delivery(
+            owner_id=owner.id,
+            order_id=cod_order.order_id,
+            customer_name=cod_order.customer_name,
+            delivery_address="1 Owner Road",
+            delivery_date=datetime.now(timezone.utc).date(),
+            time_slot="9:00 AM - 12:00 PM",
+            total_amount=cod_order.amount,
+            status="delivered",
+            customer_confirmed_at=datetime.now(timezone.utc),
+        )
+        awaiting_delivery = Delivery(
+            owner_id=owner.id,
+            order_id=awaiting_order.order_id,
+            customer_name=awaiting_order.customer_name,
+            delivery_address="2 Owner Road",
+            delivery_date=datetime.now(timezone.utc).date(),
+            time_slot="9:00 AM - 12:00 PM",
+            total_amount=awaiting_order.amount,
+            status="delivered",
+        )
+        db.session.add_all([delivery, awaiting_delivery])
+        db.session.flush()
+        db.session.add_all(
+            [
+                CODCollection(
+                    owner_id=owner.id,
+                    order_id=cod_order.order_id,
+                    delivery_id=delivery.delivery_id,
+                    expected_amount=cod_order.amount,
+                    collected_amount=cod_order.amount,
+                    collected_at=datetime.now(timezone.utc),
+                    status="pending_remittance",
+                ),
+                OrderDispute(
+                    owner_id=owner.id,
+                    order_id=dispute_order.order_id,
+                    issue_type="other",
+                    description="Needs store response.",
+                    status="open",
+                ),
+            ]
+        )
+        owner_id = owner.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    confirmation = client.get("/owner/orders?focus=awaiting_confirmation")
+    remittance = client.get("/owner/orders?focus=cod_remittance")
+    dispute = client.get("/owner/orders?focus=disputed")
+
+    assert confirmation.status_code == 200
+    assert b"ORD-FOCUS-CONFIRM" in confirmation.data
+    assert confirmation.data.count(b'class="owner-order-customer"') == 1
+    assert remittance.status_code == 200
+    assert b"ORD-FOCUS-COD" in remittance.data
+    assert remittance.data.count(b'class="owner-order-customer"') == 1
+    assert dispute.status_code == 200
+    assert b"ORD-FOCUS-DISPUTE" in dispute.data
+    assert dispute.data.count(b'class="owner-order-customer"') == 1
+    assert client.get("/owner/orders?date_from=invalid").status_code == 400
+    assert client.get("/owner/orders?sort=unsafe").status_code == 400
+
+
+def test_owner_can_assign_order_to_authorized_staff(app, client, csrf_token_for):
+    with app.app_context():
+        owner = _create_owner("orders-assignment-owner@example.com")
+        staff = User(
+            first_name="Assigned",
+            last_name="Staff",
+            email="orders-assignment-staff@example.com",
+            role=UserRole.STAFF.value,
+            owner_id=owner.id,
+            account_status=AccountStatus.APPROVED.value,
+            is_active=True,
+            team_permissions={"orders": True},
+        )
+        staff.set_password("Password123!")
+        db.session.add(staff)
+        order = _create_order(
+            owner.id,
+            "ORD-ASSIGN-001",
+            "Assignment Customer",
+            "paid",
+            "pickup",
+        )
+        owner_id = owner.id
+        staff_id = staff.id
+        db.session.commit()
+
+    _login_as(client, owner_id)
+    detail = client.get("/owner/orders/ORD-ASSIGN-001/view")
+    response = client.post(
+        "/owner/orders/ORD-ASSIGN-001/view",
+        data={
+            "csrf_token": csrf_token_for(client),
+            "action": "assign_staff",
+            "staff_id": str(staff_id),
+        },
+    )
+
+    assert detail.status_code == 200
+    assert b"Assign order to Staff" in detail.data
+    assert response.status_code == 302
+    with app.app_context():
+        order = db.session.get(Order, "ORD-ASSIGN-001")
+        assert order.assigned_staff_id == staff_id
+        activity = db.session.scalar(
+            db.select(OrderActivity).where(
+                OrderActivity.order_id == order.order_id,
+                OrderActivity.event_type == "assignment",
+            )
+        )
+        assert activity.actor_id == owner_id
+
+    _login_as(client, staff_id)
+    staff_detail = client.get("/owner/orders/ORD-ASSIGN-001/view")
+    assert staff_detail.status_code == 200
+    assert b"Cancel order" not in staff_detail.data
+    staff_cancel = client.post(
+        "/owner/orders/ORD-ASSIGN-001/view",
+        data={
+            "csrf_token": csrf_token_for(client),
+            "action": "cancel",
+        },
+    )
+    assert staff_cancel.status_code == 403
+
+
 def test_delivery_order_view_advances_through_delivery_statuses(
     app,
     client,
@@ -299,7 +462,22 @@ def test_delivery_order_view_advances_through_delivery_statuses(
     assert response.status_code == 302
     with app.app_context():
         order = db.session.get(Order, delivery_order_id)
+        assert order.order_status == "processing"
+
+    response = client.post(
+        f"/owner/orders/{delivery_order_id}/view",
+        data={"csrf_token": token, "action": "advance"},
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        order = db.session.get(Order, delivery_order_id)
         assert order.order_status == "preparing"
+
+    response = client.post(
+        f"/owner/orders/{delivery_order_id}/view",
+        data={"csrf_token": token, "action": "advance"},
+    )
+    assert response.status_code == 302
 
     response = client.get(f"/owner/orders/{delivery_order_id}/view")
     assert b"Delivery coordination" in response.data
@@ -317,7 +495,7 @@ def test_delivery_order_view_advances_through_delivery_statuses(
         delivery = db.session.scalar(
             db.select(Delivery).where(Delivery.order_id == delivery_order_id)
         )
-        assert order.order_status == "preparing"
+        assert order.order_status == "ready_for_delivery"
         assert delivery.status == "scheduled"
 
 
@@ -332,7 +510,7 @@ def test_pickup_order_has_complete_action_and_cannot_be_cancelled_after_dispatch
             owner.id,
             "ORD-5001",
             "Sofia Garcia",
-            "preparing",
+            "ready_for_delivery",
             "pickup",
         )
         pickup_order.payment_method = "cash"

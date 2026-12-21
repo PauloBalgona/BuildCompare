@@ -42,6 +42,17 @@ PostgreSQL database:
 python -m flask --app app:create_app db upgrade
 ```
 
+For automatic Render deployments, set the web service's **Pre-Deploy Command**
+to the same command. Render runs it against the service environment before
+switching traffic to the new release. If the service plan does not provide a
+pre-deploy command, run it once from a secure maintenance environment using the
+same `DATABASE_URL` before deploying. Do not put migrations in the Docker
+startup command: overlapping app instances can otherwise run them concurrently.
+
+After upgrading, verify that `flask db current` reports the same revision as
+`flask db heads`. The repository's CI also runs `flask db upgrade` against a
+fresh PostgreSQL 16 database before it triggers a deploy.
+
 Pointing `DATABASE_URL` at PostgreSQL creates or updates its schema; it does not
 copy records from a local SQLite database. Plan a separate data import if local
 data must be retained. PostgreSQL migrations enable `pg_trgm` for marketplace

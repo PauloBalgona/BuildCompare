@@ -11,7 +11,7 @@
   >
     <div class="card h-100 text-center border-light-subtle shadow-sm bc-hover-card p-3">
       {% if cat.image_url %}
-        <img src="{{ cat.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ cat.name }}" class="bc-category-image" loading="lazy" decoding="async">
+        <img src="{{ cat.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ cat.name }}" class="bc-category-image" decoding="async">
       {% else %}
         <div class="bc-cat-icon mx-auto mb-3">
           <i class="bi {{ cat.icon | default('bi-grid') }} fs-4"></i>
@@ -31,7 +31,7 @@
   >
     <div class="bc-img-placeholder rounded-2 mb-3 d-flex flex-column align-items-center justify-content-center">
       {% if item.image_url %}
-        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" class="img-fluid rounded-2" loading="lazy" decoding="async">
+        <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ item.name }}" class="img-fluid rounded-2" decoding="async">
       {% else %}
         <i class="bi bi-image fs-2 text-secondary opacity-50"></i>
         <span class="bc-xs text-secondary opacity-75 mt-1">No Image</span>
@@ -58,7 +58,7 @@
   <div class="card h-100 border-light-subtle shadow-sm bc-hover-card overflow-hidden bc-marketplace-store-card">
     <div class="bc-store-placeholder d-flex flex-column align-items-center justify-content-center">
       {% if store.banner_url %}
-        <img src="{{ store.banner_url|product_image_src }}" alt="{{ store.name }}" class="w-100 h-100 object-fit-cover" loading="lazy" decoding="async">
+        <img src="{{ store.banner_url|product_image_src }}" alt="{{ store.name }}" class="w-100 h-100 object-fit-cover" decoding="async">
       {% else %}
         <i class="bi bi-shop fs-2 text-secondary opacity-50"></i>
         <span class="bc-xs text-secondary opacity-75 mt-1">No Banner</span>

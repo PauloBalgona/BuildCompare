@@ -6,6 +6,7 @@ TEAM_PERMISSION_LABELS = {
     "walk_in_sales": "Walk-in sales",
     "payments": "Payment records",
     "delivery_coordinations": "Delivery coordination",
+    "refunds": "Order refunds",
     "assigned_deliveries": "Assigned deliveries",
     "delivery_status": "Delivery status",
     "cod_collection": "COD collection",
@@ -19,6 +20,7 @@ TEAM_PERMISSION_DESCRIPTIONS = {
     "walk_in_sales": "Create and review in-store sales.",
     "payments": "View payment records and record verified order payments.",
     "delivery_coordinations": "Schedule deliveries, assign drivers, and update delivery progress.",
+    "refunds": "Request refunds for cancelled orders when authorized.",
     "assigned_deliveries": "View deliveries assigned to this driver.",
     "delivery_status": "Allow this driver to update delivery status.",
     "cod_collection": "Allow this driver to collect and record COD payments.",
@@ -32,6 +34,7 @@ STAFF_PERMISSION_KEYS = (
     "walk_in_sales",
     "payments",
     "delivery_coordinations",
+    "refunds",
 )
 
 DELIVERY_PERMISSION_KEYS = (
@@ -57,6 +60,7 @@ def default_team_permissions(role):
             **{key: True for key in STAFF_PERMISSION_KEYS[:5]},
             "payments": False,
             "delivery_coordinations": False,
+            "refunds": False,
         }
     return {}
 

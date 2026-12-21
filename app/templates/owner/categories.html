@@ -123,13 +123,11 @@
                       src="{{ category.image_url|product_image_src }}"
                       onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                       alt=""
-                      loading="lazy"
                     />
                   {% else %}
                     <img
                       src="{{ url_for('static', filename='images/product-placeholder.svg') }}"
                       alt=""
-                      loading="lazy"
                     />
                   {% endif %}
                     <strong>{{ category.category_name }}</strong>

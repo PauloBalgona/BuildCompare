@@ -53,6 +53,73 @@
   gap: 13px;
 }
 
+.owner-order-note-form,
+.owner-order-refund-form {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.owner-order-note-form label,
+.owner-order-refund-form label {
+  display: grid;
+  gap: 5px;
+  color: #64728a;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.owner-order-note-form textarea,
+.owner-order-refund-form input {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid #dfe4ed;
+  border-radius: 5px;
+  padding: 8px;
+  color: #2e3d58;
+  font: inherit;
+}
+
+.owner-order-note-form textarea {
+  resize: vertical;
+}
+
+.owner-order-refund-form p {
+  margin: 0;
+  color: #75839a;
+  font-size: 10px;
+}
+
+.owner-order-activity-list {
+  display: grid;
+  gap: 13px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.owner-order-activity-list li {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+  gap: 10px;
+  font-size: 10px;
+}
+
+.owner-order-activity-list time,
+.owner-order-activity-list span {
+  color: #7d899d;
+}
+
+.owner-order-activity-list li > div {
+  display: grid;
+  gap: 3px;
+}
+
+.owner-order-activity-list p {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+}
+
 .owner-order-view-main,
 .owner-order-view-aside {
   display: grid;
@@ -428,6 +495,11 @@
   .owner-order-view-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .owner-order-activity-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
 }
 
 @media (max-width: 560px) {
@@ -449,4 +521,199 @@
     left: calc(50% + 13px);
     width: calc(100% - 20px);
   }
+}
+
+.owner-order-panel-heading h2 {
+  font-size: 15px;
+}
+
+.owner-order-panel-heading p {
+  font-size: 11px;
+}
+
+.owner-order-assignment-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 9px;
+  margin-top: 14px;
+  border-top: 1px solid #edf0f5;
+  padding-top: 12px;
+}
+
+.owner-order-assignment-form label,
+.owner-order-cod-form label,
+.owner-order-dispute-form label {
+  display: grid;
+  flex: 1 1 190px;
+  gap: 5px;
+  color: #53617b;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.owner-order-assignment-form select,
+.owner-order-cod-form input,
+.owner-order-cod-form textarea,
+.owner-order-dispute-form textarea {
+  width: 100%;
+  min-height: 35px;
+  border: 1px solid #dfe4ed;
+  border-radius: 5px;
+  background: #fff;
+  padding: 8px;
+  color: #34425e;
+  font: inherit;
+  font-size: 11px;
+}
+
+.owner-order-delivery-facts a,
+.owner-order-dispute-evidence a {
+  color: #5140ee;
+  text-decoration: none;
+}
+
+.owner-order-delivery-facts a:hover,
+.owner-order-dispute-evidence a:hover {
+  text-decoration: underline;
+}
+
+.owner-order-delivered-items,
+.owner-order-cod-summary,
+.owner-order-dispute-response {
+  display: grid;
+  gap: 8px;
+  margin-top: 13px;
+  border-top: 1px solid #edf0f5;
+  padding-top: 11px;
+}
+
+.owner-order-delivered-items > strong,
+.owner-order-cod-summary h3,
+.owner-order-dispute-response > strong {
+  margin: 0;
+  color: #34425e;
+  font-size: 11px;
+}
+
+.owner-order-delivered-items > span {
+  color: #69768d;
+  font-size: 10px;
+}
+
+.owner-order-waiting-note {
+  margin: 12px 0 0;
+  border-left: 3px solid #e6a438;
+  background: #fff9ec;
+  padding: 9px 11px;
+  color: #76561c;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.owner-order-cod-summary {
+  margin-top: 16px;
+}
+
+.owner-order-cod-summary h3 {
+  font-size: 12px;
+}
+
+.owner-order-cod-form,
+.owner-order-dispute-form {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.owner-order-cod-form small {
+  color: #8792a6;
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.owner-order-cod-form textarea,
+.owner-order-dispute-form textarea {
+  resize: vertical;
+}
+
+.owner-order-disputes {
+  display: grid;
+  gap: 13px;
+}
+
+.owner-order-dispute {
+  display: grid;
+  gap: 9px;
+  border: 1px solid #e7eaf0;
+  border-radius: 7px;
+  padding: 12px;
+}
+
+.owner-order-dispute > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.owner-order-dispute > header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.owner-order-dispute > header strong {
+  color: #34425e;
+  font-size: 12px;
+}
+
+.owner-order-dispute > header span {
+  color: #8792a6;
+  font-size: 10px;
+}
+
+.owner-order-dispute > header .owner-order-dispute-status {
+  border-radius: 4px;
+  background: #fff5e7;
+  padding: 4px 7px;
+  color: #9a641b;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.owner-order-dispute-status.is-escalated {
+  background: #fff0ef !important;
+  color: #b94a45 !important;
+}
+
+.owner-order-dispute-status.is-resolved {
+  background: #e9f8ef !important;
+  color: #24844a !important;
+}
+
+.owner-order-dispute > p,
+.owner-order-dispute-response p {
+  margin: 0;
+  color: #56647c;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.owner-order-dispute-evidence,
+.owner-order-dispute-form > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.owner-order-dispute-evidence a {
+  border: 1px solid #e1e5ee;
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-size: 10px;
+}
+
+.owner-order-dispute-form > div {
+  align-items: center;
 }

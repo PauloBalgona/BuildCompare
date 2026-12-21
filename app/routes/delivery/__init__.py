@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from app.extensions import db
 from app.models.delivery import Delivery, Driver
 from app.models.orders import Order
+from app.models.payments import Payment
 from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 from app.realtime import publish_delivery_location
@@ -422,12 +423,30 @@ def active_route():
     ]
     active_delivery = active_deliveries[0] if active_deliveries else None
     active_deliveries = [active_delivery] if active_delivery else []
+    cod_expected_amount = None
+    if (
+        active_delivery is not None
+        and active_delivery.order.payment_method == "cod"
+        and active_delivery.order.payment_status != "paid"
+    ):
+        amount_paid = db.session.scalar(
+            db.select(func.coalesce(func.sum(Payment.amount), 0)).where(
+                Payment.owner_id == owner.id,
+                Payment.order_id == active_delivery.order.order_id,
+                Payment.status.in_(("paid", "partial")),
+            )
+        ) or 0
+        cod_expected_amount = max(
+            active_delivery.order.amount - amount_paid,
+            0,
+        )
     return render_template(
         "delivery/active_route.html",
         store=store,
         owner=owner,
         permissions=permissions,
         delivery=active_delivery,
+        cod_expected_amount=cod_expected_amount,
         route_deliveries=active_deliveries,
         driver=driver,
         driver_location_fresh=_fresh_driver_origin(driver) is not None,

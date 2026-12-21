@@ -8,7 +8,8 @@ from app.models.category import Category
 from app.models.comparison import CustomerComparisonItem, CustomerComparisonList
 from app.models.customer_cart import CustomerCart, CustomerCartItem
 from app.models.delivery import Delivery, DeliveryItem, Driver
-from app.models.orders import Order, OrderItem
+from app.models.orders import Order, OrderActivity, OrderItem
+from app.models.order_cases import CODCollection, OrderDispute, OrderDisputeEvidence
 from app.models.payments import Payment
 from app.models.product import Product
 from app.models.quotations import Quotation, QuotationItem
@@ -20,6 +21,7 @@ __all__ = [
     "AccountStatus",
     "Category",
     "Classification",
+    "CODCollection",
     "CustomerCart",
     "CustomerCartItem",
     "CustomerComparisonItem",
@@ -29,6 +31,9 @@ __all__ = [
     "Driver",
     "MeasurementUnit",
     "Order",
+    "OrderActivity",
+    "OrderDispute",
+    "OrderDisputeEvidence",
     "OrderItem",
     "Payment",
     "PriceHistory",

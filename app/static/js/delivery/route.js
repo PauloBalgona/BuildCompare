@@ -70,7 +70,12 @@
   let lastLocationPost = 0;
   let locationPostInProgress = false;
   let lastRerouteAt = 0;
+  let lastRouteRequestAt = 0;
+  let routePlanFailed = false;
+  let routeFailureIsRetryable = false;
+  let liveOriginRouteRequested = false;
   const MAX_LOCATION_ACCURACY_METERS = 150;
+  const ROUTE_RETRY_INTERVAL_MS = 15000;
 
   function speakInstruction(message) {
     if (
@@ -478,6 +483,17 @@
     }
     updateMarker(latitude, longitude, accuracy);
     updateNavigationProgress(latitude, longitude, accuracy);
+    if (!liveOriginRouteRequested) {
+      liveOriginRouteRequested = true;
+      loadRoutePlan([latitude, longitude]);
+    } else if (
+      !routeGeometry.length &&
+      routePlanFailed &&
+      routeFailureIsRetryable &&
+      Date.now() - lastRouteRequestAt >= ROUTE_RETRY_INTERVAL_MS
+    ) {
+      loadRoutePlan([latitude, longitude]);
+    }
 
     const now = Date.now();
     if (now - lastLocationPost < 4000 || locationPostInProgress) return;
@@ -779,6 +795,7 @@
       return;
     }
     routeRequestInProgress = true;
+    lastRouteRequestAt = Date.now();
     try {
       const routeUrl = new URL(data.routeUrl, window.location.href);
       if (origin) {
@@ -793,15 +810,32 @@
         throw new Error(result.error || "Route calculation failed.");
       }
       renderRoutePlan(await response.json());
+      routePlanFailed = false;
+      routeFailureIsRetryable = false;
     } catch (error) {
+      routePlanFailed = true;
+      routeFailureIsRetryable = !/address|coordinate|locat/i.test(
+        error.message,
+      );
       setStatus("Route unavailable", "error");
       if (routeSummary) {
         const routeStatus = routeSummary.querySelector("strong");
         if (routeStatus) routeStatus.textContent = error.message;
       }
       if (routeInstructions) {
-        routeInstructions.innerHTML =
-          '<li><span><i data-lucide="circle-alert"></i></span><div><strong>Route unavailable</strong><small>Check your connection and try again.</small></div></li>';
+        const item = document.createElement("li");
+        const icon = document.createElement("span");
+        icon.innerHTML = '<i data-lucide="circle-alert"></i>';
+        const copy = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = "Route unavailable";
+        const detail = document.createElement("small");
+        detail.textContent = /address|coordinate|locat/i.test(error.message)
+          ? "Ask the store to check the delivery address and map pin."
+          : "Check your connection. The route will retry automatically.";
+        copy.append(title, detail);
+        item.append(icon, copy);
+        routeInstructions.replaceChildren(item);
       }
       if (window.lucide) window.lucide.createIcons();
     } finally {

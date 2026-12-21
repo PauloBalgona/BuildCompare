@@ -100,17 +100,37 @@ const initializeCanvassInteractions = () => {
     updateQuantity(Number(input.value) || minimum);
   });
 
-  const fileInput = document.querySelector("#canvassImportFile");
-  const uploadZone = fileInput?.closest(".canvass-upload-zone");
   const importForm = document.querySelector("[data-canvass-import-form]");
+  const fileInput = importForm?.querySelector("#canvassImportFile");
+  const uploadZone = importForm?.querySelector(".canvass-upload-zone");
   const fileStatus = document.querySelector("#canvassImportFileStatus");
   if (importForm && importForm.dataset.canvassImportInitialized !== "true") {
+    const uploadFilename = uploadZone?.querySelector("[data-upload-filename]");
+    const uploadAction = uploadZone?.querySelector("[data-upload-action]");
+    const uploadHint = uploadZone?.querySelector("[data-upload-hint]");
+    const defaultUploadPrompt = uploadFilename?.textContent || "Drop your file here or";
+    const defaultUploadHint = uploadHint?.textContent || "";
+
     fileInput?.addEventListener("change", () => {
-      if (!fileStatus) return;
       const selectedFile = fileInput.files?.[0];
-      fileStatus.textContent = selectedFile
-        ? `Selected: ${selectedFile.name}. Choose Review materials to check it.`
-        : "Choose a file to see its name here. It will be checked and previewed before anything is added.";
+      uploadZone?.classList.toggle("is-selected", Boolean(selectedFile));
+      if (uploadFilename) {
+        uploadFilename.textContent = selectedFile
+          ? selectedFile.name
+          : defaultUploadPrompt;
+      }
+      if (uploadAction) uploadAction.hidden = Boolean(selectedFile);
+      if (uploadHint) {
+        uploadHint.textContent = selectedFile
+          ? "File selected and ready for review"
+          : defaultUploadHint;
+      }
+      if (fileStatus) {
+        fileStatus.classList.toggle("is-selected", Boolean(selectedFile));
+        fileStatus.textContent = selectedFile
+          ? "File ready to review. Nothing is added until you confirm the import."
+          : "No file selected. Materials will be previewed before importing.";
+      }
     });
     importForm.addEventListener("submit", () => {
       importForm.setAttribute("aria-busy", "true");

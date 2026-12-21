@@ -349,7 +349,7 @@ def test_canvass_import_previews_matches_and_saves_manual_rows(app, client):
     _login(client, customer_id)
     page = client.get(f"/customer/canvass?list_id={list_id}")
     assert b'id="canvassImportFile"' in page.data
-    assert b"Choose a file to see its name here" in page.data
+    assert b"No file selected. Materials will be previewed before importing." in page.data
     assert b"Review materials" in page.data
     invalid_response = client.post(
         "/customer/canvass/import/preview",

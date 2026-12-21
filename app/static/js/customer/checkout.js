@@ -5,6 +5,9 @@
     const deliveryInputs = deliveryFields.querySelectorAll(
       "[data-delivery-required]",
     );
+    const deliveryLocationInputs = deliveryFields.querySelectorAll(
+      "[data-delivery-location-input]",
+    );
     const fulfillmentInputs = form.querySelectorAll(
       'input[name="fulfillment_method"]',
     );
@@ -47,6 +50,9 @@
       });
       deliveryInputs.forEach((input) => {
         input.required = deliverySelected;
+        input.disabled = !deliverySelected;
+      });
+      deliveryLocationInputs.forEach((input) => {
         input.disabled = !deliverySelected;
       });
       if (selectedInput && deliveryFee && estimatedTotal) {

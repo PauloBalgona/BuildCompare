@@ -10,23 +10,74 @@
 <div class="owner-orders-page">
   <header class="owner-orders-heading">
     <div>
-      <p class="owner-eyebrow">Store owner / Orders</p>
-      <h1>Orders</h1>
-      <p class="owner-page-description">Review, process and fulfill your customer orders.</p>
+      <p class="owner-eyebrow">{{ "Staff workspace" if current_user.role == "staff" else "Store owner" }} / Orders</p>
+      <h1>Order management</h1>
+      <p class="owner-page-description">See what needs attention and move each order through fulfillment.</p>
     </div>
   </header>
 
-  <nav class="owner-orders-tabs" aria-label="Order status filters">
-    {% for tab_value, tab_label in status_tabs %}
-      <a
-        href="{{ url_for('owner.orders', status=tab_value, q=search_term or none) }}"
-        class="owner-orders-tab {{ 'is-active' if status_filter == tab_value else '' }}"
-        {% if status_filter == tab_value %}aria-current="page"{% endif %}
-      >
-        <span>{{ tab_label }}</span><span class="owner-orders-tab-count">{{ tab_counts[tab_value] }}</span>
-      </a>
-    {% endfor %}
-  </nav>
+  <section class="owner-order-overview" aria-labelledby="ownerOrderOverviewTitle">
+    <div class="owner-orders-section-heading">
+      <div>
+        <h2 id="ownerOrderOverviewTitle">Order overview</h2>
+        <p>Choose a stage to view its orders.</p>
+      </div>
+    </div>
+    {% set overview_cards = [
+      ("Total orders", "total", "all", "clipboard-list"),
+      ("New orders", "new", "new", "sparkles"),
+      ("Processing", "processing", "processing", "list-checks"),
+      ("Preparing", "preparing", "preparing", "package"),
+      ("Ready for dispatch", "ready_dispatch", "ready_dispatch", "package-check"),
+      ("In delivery", "in_delivery", "in_delivery", "truck"),
+      ("Awaiting confirmation", "awaiting_confirmation", "awaiting_confirmation", "user-check"),
+      ("COD remittance pending", "cod_remittance", "cod_remittance", "banknote"),
+      ("Disputed", "disputed", "disputed", "triangle-alert"),
+      ("Completed", "completed", "completed", "circle-check")
+    ] %}
+    <div class="owner-order-overview-grid">
+      {% for label, count_key, focus, icon in overview_cards %}
+        <a
+          class="owner-order-overview-card {{ 'is-active' if focus_filter == focus else '' }}"
+          href="{{ url_for('owner.orders', focus=focus if focus != 'all' else none, view='all') }}"
+          {% if focus_filter == focus or (focus == 'all' and not focus_filter) %}aria-current="page"{% endif %}
+        >
+          <span class="owner-order-overview-icon"><i data-lucide="{{ icon }}"></i></span>
+          <span class="owner-order-overview-copy"><small>{{ label }}</small><strong>{{ dashboard_counts[count_key] }}</strong></span>
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="owner-order-action-required" aria-labelledby="ownerActionRequiredTitle">
+    <div class="owner-orders-section-heading">
+      <div>
+        <h2 id="ownerActionRequiredTitle">Action required</h2>
+        <p>{{ "Priority tasks for this store" if current_user.role == "owner" else "Your assigned orders that need attention" }}</p>
+      </div>
+      <span>{{ owner_action_rows|length }} task{{ "" if owner_action_rows|length == 1 else "s" }}</span>
+    </div>
+    {% if owner_action_rows %}
+      <div class="owner-order-action-grid">
+        {% for task in owner_action_rows %}
+          <article class="owner-order-action-card">
+            <div>
+              <span class="owner-order-action-label">{{ task.title }}</span>
+              <strong>{{ task.order.order_id }} · {{ task.order.customer_name }}</strong>
+              <p>{{ task.description }}</p>
+            </div>
+            <a href="{{ url_for('owner.order_view', order_id=task.order.order_id) }}">{{ task.action }} <i data-lucide="arrow-up-right"></i></a>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="owner-orders-empty owner-order-action-empty">
+        <span><i data-lucide="check"></i></span>
+        <strong>You're all caught up</strong>
+        <p>New orders, delivery tasks, COD remittances, and disputes will appear here.</p>
+      </div>
+    {% endif %}
+  </section>
 
   <section class="owner-orders-card" aria-labelledby="ownerOrdersTableTitle">
     <div class="owner-orders-card-heading">
@@ -36,16 +87,53 @@
           {% if show_all %}
             Showing {{ filtered_order_count }} matching orders
           {% else %}
-            Latest orders from your customers
+            Latest {{ filtered_order_count }} matching orders
           {% endif %}
         </p>
       </div>
       {% if not show_all %}
-        <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all') }}">View all</a>
+        <a href="{{ url_for('owner.orders', status=status_filter, focus=focus_filter or none, q=search_term or none, date_from=date_from or none, date_to=date_to or none, sort=sort_key, view='all') }}">View all</a>
       {% else %}
-        <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none) }}">Show recent</a>
+        <a href="{{ url_for('owner.orders', status=status_filter, focus=focus_filter or none, q=search_term or none, date_from=date_from or none, date_to=date_to or none, sort=sort_key) }}">Show recent</a>
       {% endif %}
     </div>
+
+    <form class="owner-orders-filters" method="get">
+      <input type="hidden" name="view" value="all" />
+      {% if focus_filter %}<input type="hidden" name="focus" value="{{ focus_filter }}" />{% endif %}
+      <label class="owner-orders-search">
+        <span>Search orders</span>
+        <input type="search" name="q" value="{{ search_term }}" placeholder="Order ID or customer name" />
+      </label>
+      <label>
+        <span>Status</span>
+        <select name="status">
+          {% for value, label in status_tabs %}
+            <option value="{{ value }}" {{ 'selected' if status_filter == value else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>From</span>
+        <input type="date" name="date_from" value="{{ date_from }}" />
+      </label>
+      <label>
+        <span>To</span>
+        <input type="date" name="date_to" value="{{ date_to }}" />
+      </label>
+      <label>
+        <span>Sort by</span>
+        <select name="sort">
+          <option value="newest" {{ 'selected' if sort_key == 'newest' else '' }}>Newest</option>
+          <option value="oldest" {{ 'selected' if sort_key == 'oldest' else '' }}>Oldest</option>
+          <option value="updated" {{ 'selected' if sort_key == 'updated' else '' }}>Recently updated</option>
+          <option value="amount_high" {{ 'selected' if sort_key == 'amount_high' else '' }}>Amount: high to low</option>
+          <option value="amount_low" {{ 'selected' if sort_key == 'amount_low' else '' }}>Amount: low to high</option>
+        </select>
+      </label>
+      <button type="submit"><i data-lucide="search"></i> Apply</button>
+      <a href="{{ url_for('owner.orders', focus=focus_filter or none, view='all') }}">Clear</a>
+    </form>
 
     {% if order_rows %}
       <div class="owner-orders-table-scroll">
@@ -53,15 +141,18 @@
           <thead>
             <tr>
               <th scope="col">Order / Customer</th>
-              <th scope="col">Total</th>
-              <th scope="col">Fulfillment</th>
+              <th scope="col">Amount / Payment</th>
+              <th scope="col">Fulfillment / Driver</th>
+              <th scope="col">Staff</th>
               <th scope="col">Status</th>
+              <th scope="col">Updated</th>
               <th scope="col"><span class="sr-only">Action</span></th>
             </tr>
           </thead>
           <tbody>
             {% for row in order_rows %}
               {% set order = row.order %}
+              {% set delivery = row.delivery %}
               <tr>
                 <td class="owner-order-customer">
                   <strong>{{ order.order_id }}</strong>
@@ -72,7 +163,6 @@
                         src="{{ row.first_item.product.image_url|product_image_src if row.first_item.product and row.first_item.product.image_url else url_for('static', filename='images/product-placeholder.svg') }}"
                         onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'"
                         alt=""
-                        loading="lazy"
                       />
                       <span>
                         {{ row.first_item.product_name }}
@@ -81,11 +171,27 @@
                     </div>
                   {% endif %}
                 </td>
-                <td class="owner-order-total">₱{{ "{:,.2f}".format(order.amount) }}</td>
-                <td>{{ row.fulfillment_label }}</td>
-                <td><span class="owner-order-status is-{{ order.order_status }}">{{ row.status_label }}</span></td>
+                <td>
+                  <strong class="owner-order-total">₱{{ "{:,.2f}".format(order.amount) }}</strong>
+                  <span class="owner-order-payment-method">{{ "PayMongo" if order.payment_method == "paymongo" else order.payment_method|replace("_", " ")|upper if order.payment_method else "Not set" }}</span>
+                  <span class="owner-order-payment-status is-{{ order.payment_status }}">{{ order.payment_status|replace("_", " ")|title }}</span>
+                </td>
+                <td>
+                  <span>{{ row.fulfillment_label }}</span>
+                  {% if order.fulfillment_method == "delivery" %}
+                    <small class="owner-order-assignee">{{ delivery.driver.driver_name if delivery and delivery.driver else "Driver unassigned" }}</small>
+                  {% endif %}
+                </td>
+                <td>{{ order.assigned_staff.full_name if order.assigned_staff else "Unassigned" }}</td>
+                <td>
+                  <span class="owner-order-status is-{{ order.order_status }}">{{ row.status_label }}</span>
+                  {% if row.has_open_dispute %}
+                    <small class="owner-order-dispute-flag">Disputed</small>
+                  {% endif %}
+                </td>
+                <td>{{ order.updated_at.strftime("%d %b %Y") if order.updated_at else "—" }}</td>
                 <td class="owner-order-action">
-                  <a href="{{ url_for('owner.order_view', order_id=order.order_id) }}">View</a>
+                  <a href="{{ url_for('owner.order_view', order_id=order.order_id) }}">View order</a>
                 </td>
               </tr>
             {% endfor %}
@@ -97,21 +203,13 @@
           <span>Page {{ page }} of {{ total_pages }}</span>
           <div>
             {% if page > 1 %}
-              <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all', page=page - 1) }}" aria-label="Previous page">
-                <i data-lucide="chevron-left"></i>
-              </a>
+              <a href="{{ url_for('owner.orders', status=status_filter, focus=focus_filter or none, q=search_term or none, date_from=date_from or none, date_to=date_to or none, sort=sort_key, view='all', page=page - 1) }}" aria-label="Previous page"><i data-lucide="chevron-left"></i></a>
             {% endif %}
             {% for page_number in page_numbers %}
-              <a
-                href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all', page=page_number) }}"
-                class="{{ 'is-current' if page_number == page else '' }}"
-                {% if page_number == page %}aria-current="page"{% endif %}
-              >{{ page_number }}</a>
+              <a href="{{ url_for('owner.orders', status=status_filter, focus=focus_filter or none, q=search_term or none, date_from=date_from or none, date_to=date_to or none, sort=sort_key, view='all', page=page_number) }}" class="{{ 'is-current' if page_number == page else '' }}" {% if page_number == page %}aria-current="page"{% endif %}>{{ page_number }}</a>
             {% endfor %}
             {% if page < total_pages %}
-              <a href="{{ url_for('owner.orders', status=status_filter, q=search_term or none, view='all', page=page + 1) }}" aria-label="Next page">
-                <i data-lucide="chevron-right"></i>
-              </a>
+              <a href="{{ url_for('owner.orders', status=status_filter, focus=focus_filter or none, q=search_term or none, date_from=date_from or none, date_to=date_to or none, sort=sort_key, view='all', page=page + 1) }}" aria-label="Next page"><i data-lucide="chevron-right"></i></a>
             {% endif %}
           </div>
         </nav>
@@ -120,25 +218,19 @@
       <div class="owner-orders-empty">
         <span><i data-lucide="clipboard-list"></i></span>
         <strong>No orders found</strong>
-        <p>{% if search_term %}Try a different search term.{% else %}Customer orders will appear here.{% endif %}</p>
+        <p>{% if search_term or focus_filter or status_filter != "all" %}Adjust your filters or search term.{% else %}Customer orders will appear here.{% endif %}</p>
       </div>
     {% endif %}
   </section>
 
   <section class="owner-order-activity" aria-labelledby="ownerOrderActivityTitle">
     <div class="owner-orders-card-heading">
-      <div>
-        <h2 id="ownerOrderActivityTitle">Recent order activity</h2>
-        <p>Latest updates to your orders</p>
-      </div>
+      <div><h2 id="ownerOrderActivityTitle">Recent order activity</h2><p>Latest updates to your orders</p></div>
     </div>
     {% if activity_rows %}
       <ol>
         {% for activity in activity_rows %}
-          <li>
-            <time>{{ activity.time_label }}</time>
-            <span>{{ activity.description }}</span>
-          </li>
+          <li><time>{{ activity.time_label }}</time><span>{{ activity.description }}</span></li>
         {% endfor %}
       </ol>
     {% else %}

@@ -13,7 +13,7 @@ from app.extensions import db
 
 
 @pytest.fixture()
-def app():
+def app(tmp_path):
     app = create_app(
         {
             "TESTING": True,
@@ -21,6 +21,7 @@ def app():
             "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
             "WTF_CSRF_ENABLED": True,
             "RATELIMIT_ENABLED": False,
+            "ORDER_EVIDENCE_FOLDER": str(tmp_path / "order-evidence"),
         }
     )
 

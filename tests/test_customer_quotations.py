@@ -17,6 +17,7 @@ from app.models.orders import Order, OrderItem
 from app.models.payments import Payment
 from app.models.product import Product
 from app.models.quotations import Quotation, QuotationItem
+from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 from app.routes.main import _customer_cart_statement
 
@@ -391,6 +392,64 @@ def test_accepting_sent_quotation_copies_items_to_store_cart(app, client):
         assert db.session.scalar(db.select(CustomerCart)) is None
 
 
+def test_customer_cart_quantity_updates_allow_rapid_adjustment(app, client):
+    with app.app_context():
+        customer = _create_user(
+            "customer-rapid-cart@example.com",
+            UserRole.CUSTOMER.value,
+        )
+        owner = _create_user(
+            "customer-rapid-cart-store@example.com",
+            UserRole.OWNER.value,
+            store_name="BuildRight Supply",
+        )
+        product = _create_product(owner.id)
+        product.stock_quantity = 200
+        quotation = _create_quote(
+            customer.id,
+            owner.id,
+            product,
+            "QT-RAPID-CART-01",
+        )
+        customer_id = customer.id
+        quotation_id = quotation.quotation_id
+        db.session.commit()
+
+    _login(client, customer_id)
+    quotation_page = client.get(
+        f"/customer/quotations?quotation_id={quotation_id}"
+    )
+    accept_response = client.post(
+        f"/customer/quotations/{quotation_id}/accept",
+        data={"csrf_token": _csrf_token(quotation_page)},
+    )
+    assert accept_response.status_code == 302
+
+    with app.app_context():
+        cart = db.session.scalar(
+            db.select(CustomerCart).where(
+                CustomerCart.customer_id == customer_id,
+                CustomerCart.status == "active",
+            )
+        )
+        cart_id = cart.cart_id
+        cart_item_id = cart.items[0].cart_item_id
+
+    app.config["RATELIMIT_ENABLED"] = True
+    cart_page = client.get("/customer/cart")
+    csrf_token = _csrf_token(cart_page)
+    for _ in range(31):
+        response = client.post(
+            f"/customer/cart/{cart_id}/items/{cart_item_id}/quantity",
+            data={"csrf_token": csrf_token, "change": "1"},
+        )
+        assert response.status_code == 302
+
+    with app.app_context():
+        cart_item = db.session.get(CustomerCartItem, cart_item_id)
+        assert cart_item.quantity == 33
+
+
 def test_customer_delivery_checkout_places_order_and_restores_stock_on_cancel(
     app,
     client,
@@ -451,18 +510,44 @@ def test_customer_delivery_checkout_places_order_and_restores_stock_on_cancel(
     assert b"Delivery and pickup" in delivery_page.data
     assert b"Store delivery" in delivery_page.data
     assert b"In-store pickup" in delivery_page.data
+    assert b"data-delivery-location-map" in delivery_page.data
+    assert b"Use my location" in delivery_page.data
+    delivery_form = {
+        "csrf_token": _csrf_token(delivery_page),
+        "fulfillment_method": "delivery",
+        "recipient_name": "Checkout Customer",
+        "contact_number": "09171234567",
+        "delivery_address": "12 Example Street",
+        "delivery_city_municipality": "San Fernando",
+        "delivery_instructions": "Call on arrival",
+        "delivery_date": (date.today() + timedelta(days=1)).isoformat(),
+        "time_slot": "9:00 AM - 12:00 PM",
+    }
+    missing_pin_response = client.post(
+        f"/customer/cart/{cart_id}/delivery",
+        data=delivery_form,
+    )
+    assert missing_pin_response.status_code == 400
+    assert b"Pin the exact delivery location on the map." in missing_pin_response.data
+    unconfirmed_pin_response = client.post(
+        f"/customer/cart/{cart_id}/delivery",
+        data={
+            **delivery_form,
+            "delivery_latitude": "15.0289",
+            "delivery_longitude": "120.6895",
+        },
+    )
+    assert unconfirmed_pin_response.status_code == 400
+    assert b"Confirm that the map pin marks the delivery drop-off." in (
+        unconfirmed_pin_response.data
+    )
     delivery_response = client.post(
         f"/customer/cart/{cart_id}/delivery",
         data={
-            "csrf_token": _csrf_token(delivery_page),
-            "fulfillment_method": "delivery",
-            "recipient_name": "Checkout Customer",
-            "contact_number": "09171234567",
-            "delivery_address": "12 Example Street",
-            "delivery_city_municipality": "San Fernando",
-            "delivery_instructions": "Call on arrival",
-            "delivery_date": (date.today() + timedelta(days=1)).isoformat(),
-            "time_slot": "9:00 AM - 12:00 PM",
+            **delivery_form,
+            "delivery_latitude": "15.0289",
+            "delivery_longitude": "120.6895",
+            "delivery_pin_confirmed": "yes",
         },
     )
     assert delivery_response.status_code == 302
@@ -509,6 +594,8 @@ def test_customer_delivery_checkout_places_order_and_restores_stock_on_cancel(
         )
         assert delivery is not None
         assert delivery.delivery_fee == Decimal("25.00")
+        assert delivery.delivery_latitude == 15.0289
+        assert delivery.delivery_longitude == 120.6895
         assert delivery.delivery_instructions == "Call on arrival"
         assert db.session.get(Product, product_id).stock_quantity == 18
         assert db.session.get(CustomerCart, cart_id).status == "submitted"
@@ -795,11 +882,20 @@ def test_customer_checkout_rechecks_stock_before_creating_an_order(app, client):
         assert len(cart.items) == 1
 
 
-def test_custom_paymongo_checkout_requires_a_signed_webhook_to_mark_order_paid(
+def test_custom_paymongo_checkout_recovers_paid_order_without_webhook(
     app,
     client,
     monkeypatch,
 ):
+    sent_emails = []
+    monkeypatch.setattr(
+        "app.services.order_workflow.send_platform_email",
+        lambda recipient, subject, text, html: sent_emails.append(
+            (recipient, subject, text, html)
+        )
+        or True,
+    )
+
     with app.app_context():
         app.config.update(
             PAYMONGO_MODE="test",
@@ -817,6 +913,17 @@ def test_custom_paymongo_checkout_requires_a_signed_webhook_to_mark_order_paid(
             "customer-paymongo-store@example.com",
             UserRole.OWNER.value,
             store_name="PayMongo Hardware",
+        )
+        db.session.add(
+            StoreDetails(
+                owner_id=owner.id,
+                store_name="PayMongo Hardware",
+                street_address="1 Main Street",
+                city_municipality="Quezon City",
+                province="Metro Manila",
+                phone_number="09171234567",
+                email_address=owner.email,
+            )
         )
         product = _create_product(owner.id)
         quotation = _create_quote(
@@ -861,6 +968,7 @@ def test_custom_paymongo_checkout_requires_a_signed_webhook_to_mark_order_paid(
             "livemode": False,
             "amount": intent_status["amount"],
             "currency": intent_status["currency"],
+            "payments": intent_status.get("payments", []),
         }
 
     from app.routes import main as customer_routes
@@ -993,6 +1101,18 @@ def test_custom_paymongo_checkout_requires_a_signed_webhook_to_mark_order_paid(
         ) == 0
 
     intent_status["status"] = "succeeded"
+    intent_status["payments"] = [
+        {
+            "id": "pay_test_checkout_123",
+            "attributes": {
+                "status": "paid",
+                "livemode": False,
+                "amount": 19500,
+                "currency": "PHP",
+                "source": {"type": "gcash"},
+            },
+        }
+    ]
     payload = {
         "data": {
             "type": "payment.paid",
@@ -1028,6 +1148,29 @@ def test_custom_paymongo_checkout_requires_a_signed_webhook_to_mark_order_paid(
     )
     assert rejected.status_code == 400
 
+    intent_status["payments"][0]["attributes"]["amount"] = 19400
+    unverified_status = client.get(
+        f"/customer/cart/{cart_id}/paymongo/status"
+    )
+    assert unverified_status.status_code == 503
+    assert unverified_status.json["status"] == "awaiting_payment"
+    intent_status["payments"][0]["attributes"]["amount"] = 19500
+
+    reconciled_status = client.get(
+        f"/customer/cart/{cart_id}/paymongo/status"
+    )
+    assert reconciled_status.status_code == 200
+    assert reconciled_status.json == {"status": "paid"}
+    with app.app_context():
+        payment = db.session.scalar(
+            db.select(Payment).where(Payment.customer_cart_id == cart_id)
+        )
+        order = db.session.get(Order, payment.order_id)
+        assert order is not None
+        assert payment.status == "paid"
+        assert payment.provider_payment_id == "pay_test_checkout_123"
+        assert payment.collection_method == "gcash"
+
     webhook_response = client.post(
         "/webhooks/paymongo/test",
         data=raw_body,
@@ -1052,6 +1195,16 @@ def test_custom_paymongo_checkout_requires_a_signed_webhook_to_mark_order_paid(
         assert payment.provider_payment_id == "pay_test_checkout_123"
         assert payment.collection_method == "gcash"
         assert payment.checkout_snapshot is None
+        assert order.receipt_email_status == "sent"
+        assert order.receipt_sent_to == "customer-paymongo@example.com"
+        receipt_messages = [
+            message
+            for message in sent_emails
+            if message[1] == f"Payment receipt for order {order.order_id}"
+        ]
+        assert len(receipt_messages) == 1
+        assert receipt_messages[0][0] == "customer-paymongo@example.com"
+        assert any("update: Paid" in message[1] for message in sent_emails)
     paid_status = client.get(
         f"/customer/cart/{cart_id}/paymongo/status"
     )

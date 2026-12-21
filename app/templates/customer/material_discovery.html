@@ -4,8 +4,8 @@
 {% block title %}Material Discovery — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/dashboard.css', v='customer-dashboard-2') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-29') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/dashboard.css', v='customer-dashboard-3') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-30') }}">
 {% endblock %}
 
 {% block content %}
@@ -52,11 +52,11 @@
       <a class="customer-all-categories-link" href="{{ url_for('main.all_categories') }}">View All Categories <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
     </div>
     <div class="customer-discovery-category-strip">
-      {% for category in categories[:7] %}
+      {% for category in categories[:6] %}
         <a class="customer-discovery-category" href="{{ url_for('main.all_materials', category=category.id) }}">
           <span class="customer-discovery-category-image">
             {% if category.image_url %}
-              <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="" loading="lazy" decoding="async">
+              <img src="{{ category.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="" decoding="async">
             {% else %}
               <i class="bi {{ category.icon }}" aria-hidden="true"></i>
             {% endif %}
@@ -111,9 +111,9 @@
         <div class="customer-material-detail-main">
           <div class="customer-material-detail-image">
             {% if selected_material.image_url %}
-              <img data-material-detail-image src="{{ selected_material.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ selected_material.name }}" loading="lazy">
+              <img data-material-detail-image src="{{ selected_material.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ selected_material.name }}">
             {% else %}
-              <img data-material-detail-image src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ selected_material.name }}" loading="lazy">
+              <img data-material-detail-image src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ selected_material.name }}">
             {% endif %}
           </div>
           <div class="customer-material-detail-copy">
@@ -149,9 +149,9 @@
               <button class="customer-material-recommendation" type="submit" aria-label="Compare {{ item.name }} prices">
               <span class="customer-material-recommendation-image">
                 {% if item.image_url %}
-                  <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="" loading="lazy" decoding="async">
+                  <img src="{{ item.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="" decoding="async">
                 {% else %}
-                  <img src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="" loading="lazy" decoding="async">
+                  <img src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="" decoding="async">
                 {% endif %}
               </span>
               <span class="customer-material-recommendation-copy">

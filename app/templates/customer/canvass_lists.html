@@ -3,7 +3,7 @@
 {% block title %}Canvass lists — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/canvass.css', v='customer-canvass-8') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/canvass.css', v='customer-canvass-17') }}">
 {% endblock %}
 
 {% block content %}
@@ -328,11 +328,11 @@
         {% endfor %}
         <label class="canvass-upload-zone" for="canvassImportFile">
           <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
-          <strong>Drop your file here or <span>browse files</span></strong>
-          <small>Excel (.xlsx, .xls) or text-based PDF · Max 5 MB</small>
+          <strong><span data-upload-filename>Drop your file here or</span> <span data-upload-action>browse files</span></strong>
+          <small data-upload-hint>Excel (.xlsx, .xls) or text-based PDF · Max 5 MB</small>
+          <input id="canvassImportFile" class="canvass-file-input" type="file" name="file" accept=".xlsx,.xls,.pdf" aria-label="Choose a materials file" required>
         </label>
-        <input id="canvassImportFile" class="canvass-file-input" type="file" name="file" accept=".xlsx,.xls,.pdf" aria-label="Choose a materials file" required>
-        <p id="canvassImportFileStatus" class="canvass-import-feedback is-info" role="status" aria-live="polite">Choose a file to see its name here. It will be checked and previewed before anything is added.</p>
+        <p id="canvassImportFileStatus" class="canvass-import-feedback is-info" role="status" aria-live="polite">No file selected. Materials will be previewed before importing.</p>
         <label for="importTargetCanvass">Add to canvass</label>
         <select id="importTargetCanvass" name="target_list_id" required>
           {% for saved_list in canvass_lists %}
@@ -365,5 +365,5 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{{ url_for('static', filename='js/customer/canvass.js', v='customer-canvass-4') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/customer/canvass.js', v='customer-canvass-6') }}" defer></script>
 {% endblock %}

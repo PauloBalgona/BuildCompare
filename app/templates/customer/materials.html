@@ -4,7 +4,7 @@
 {% block title %}{{ selected_category_name or "All Materials" }} — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-29') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/materials.css', v='customer-materials-35') }}">
 {% endblock %}
 
 {% block content %}
@@ -113,9 +113,9 @@
         <p class="customer-materials-eyebrow">MATERIAL DETAILS</p>
         <div class="customer-material-detail-image">
           {% if selected_material.image_url %}
-            <img data-material-detail-image src="{{ selected_material.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ selected_material.name }}" loading="lazy">
+            <img data-material-detail-image src="{{ selected_material.image_url|product_image_src }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/product-placeholder.svg') }}'" alt="{{ selected_material.name }}">
           {% else %}
-            <img data-material-detail-image src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ selected_material.name }}" loading="lazy">
+            <img data-material-detail-image src="{{ url_for('static', filename='images/product-placeholder.svg') }}" alt="{{ selected_material.name }}">
           {% endif %}
         </div>
         <h2 id="customerMaterialDetailTitle" data-material-detail-name>{{ selected_material.name }}</h2>

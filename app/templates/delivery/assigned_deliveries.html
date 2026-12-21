@@ -9,8 +9,8 @@
 {% block content %}
 <div class="delivery-page">
   <header class="delivery-page-heading">
-    <div><p>Delivery portal / Assignments</p><h1>Assigned deliveries</h1><span>Receive the products from your store, verify the items, and accept each assignment.</span></div>
-    <span class="delivery-page-count">{{ total_count }} waiting</span>
+    <div><p>Delivery portal / Assignments</p><h1>Assigned deliveries</h1><span>Confirm the products you received. Start the route after the store marks the order ready for delivery.</span></div>
+    <span class="delivery-page-count">{{ total_count }} active</span>
   </header>
 
   <ol class="delivery-process-stepper delivery-process-stepper--compact" aria-label="Delivery process">
@@ -30,7 +30,7 @@
         <article class="delivery-assignment-card">
           <header>
             <div><span>Order {{ delivery.order_id }}</span><strong>{{ delivery.customer_name }}</strong></div>
-            <span class="delivery-status-pill is-scheduled">{{ "Ready to start" if delivery.accepted_at and delivery.order.order_status == "preparing" else "Waiting for store prep" if delivery.accepted_at else "Ready to receive" }}</span>
+            <span class="delivery-status-pill is-scheduled">{{ "Ready to start" if delivery.accepted_at and delivery.order.order_status == "ready_for_delivery" else "Awaiting store readiness" if delivery.accepted_at else "Ready to receive" }}</span>
           </header>
           <div class="delivery-assignment-meta">
             <div><i data-lucide="calendar-clock"></i><span><small>Schedule</small><strong>{{ delivery.delivery_date.strftime("%d %b %Y") }} · {{ delivery.time_slot }}</strong></span></div>
@@ -50,14 +50,14 @@
             <span><i data-lucide="{{ 'navigation' if delivery.accepted_at else 'package-check' }}"></i></span>
             <div>
               <strong>{{ "Step 2 · Start route" if delivery.accepted_at else "Step 1 · Receive products" }}</strong>
-              <small>{{ "Products received. Waiting for the store to mark the order as preparing." if delivery.accepted_at and delivery.order.order_status != "preparing" else "Products are received. Start GPS navigation when leaving the store." if delivery.accepted_at else "Check quantities and item condition at the store." }}</small>
+              <small>{{ "Products received. Waiting for the store to mark the order ready for delivery." if delivery.accepted_at and delivery.order.order_status != "ready_for_delivery" else "Products are received. Start GPS navigation when leaving the store." if delivery.accepted_at else "Check quantities and item condition at the store." }}</small>
             </div>
           </div>
           {% if permissions.delivery_status %}
             <form method="post" action="{{ url_for('owner.team_delivery_update', delivery_id=delivery.delivery_id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-              {% if delivery.accepted_at and delivery.order.order_status != "preparing" %}
-                <button type="button" disabled><i data-lucide="package"></i>Waiting for store preparation</button>
+              {% if delivery.accepted_at and delivery.order.order_status != "ready_for_delivery" %}
+                <button type="button" disabled><i data-lucide="package"></i>Waiting for store readiness</button>
               {% else %}
                 <input type="hidden" name="action" value="{{ 'start' if delivery.accepted_at else 'accept' }}" />
                 <button type="submit"><i data-lucide="{{ 'navigation' if delivery.accepted_at else 'check' }}"></i>{{ "Start route" if delivery.accepted_at else "Confirm received & accept" }}</button>

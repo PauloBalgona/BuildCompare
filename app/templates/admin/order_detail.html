@@ -1,0 +1,239 @@
+{% extends "layouts/adminbase.html" %}
+
+{% block title %}Order {{ order.order_id }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/orders.css') }}">
+{% endblock %}
+
+{% block content %}
+<main class="admin-orders-page">
+  <nav class="admin-order-breadcrumb"><a href="{{ url_for('admin.orders') }}">Orders</a><span>/</span><span>{{ order.order_id }}</span></nav>
+  <header class="admin-orders-heading">
+    <div>
+      <p class="admin-orders-eyebrow">Order details · {{ order.owner.store_name or order.owner.full_name }}</p>
+      <h1>{{ order.order_id }}</h1>
+      <p>Placed {{ order.created_at.strftime("%d %b %Y, %I:%M %p") }} · {{ order.customer_name }}</p>
+    </div>
+    <span class="admin-order-status is-{{ order.order_status }}">{{ status_labels.get(order.order_status, "Unknown") }}</span>
+  </header>
+
+  <div class="admin-order-detail-grid">
+    <div class="admin-order-detail-main">
+      <section class="admin-orders-panel">
+        <h2>Workflow</h2>
+        <p>Only valid next steps are available. Paid and refunded states cannot be set manually.</p>
+        {% if order.order_status == "cancelled" %}
+          <div class="admin-order-cancelled">Cancelled. A refund may be submitted below if the payment was received.</div>
+        {% elif allowed_statuses %}
+          <form class="admin-order-inline-form" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="status">
+            <label>
+              <span>Move to</span>
+              <select name="status" required>
+                {% for status in allowed_statuses %}<option value="{{ status }}">{{ status_labels[status] }}</option>{% endfor %}
+              </select>
+            </label>
+            <button type="submit">Update status</button>
+          </form>
+        {% else %}
+          <p>This order has no further status transitions.</p>
+        {% endif %}
+      </section>
+
+      <section class="admin-orders-panel">
+        <h2>Purchased products</h2>
+        <div class="admin-orders-table-wrap">
+          <table class="admin-orders-table admin-order-items">
+            <thead><tr><th>Product</th><th>Specification</th><th>Quantity</th><th>Unit price</th><th>Total</th></tr></thead>
+            <tbody>
+              {% for item in order.items %}
+                <tr><td>{{ item.product_name }}</td><td>{{ item.specification or "—" }}</td><td>{{ item.quantity }} {{ item.unit }}</td><td>₱{{ "{:,.2f}".format(item.unit_price) }}</td><td>₱{{ "{:,.2f}".format(item.line_total) }}</td></tr>
+              {% else %}
+                <tr><td colspan="5">No product details are available.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-orders-panel">
+        <h2>Internal notes</h2>
+        <form class="admin-order-note-form" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="note">
+          <label><span>Note (visible only to store staff and administrators)</span><textarea name="note" rows="3" maxlength="2000" required></textarea></label>
+          <button type="submit">Add internal note</button>
+        </form>
+      </section>
+
+      <section class="admin-orders-panel">
+        <h2>Customer issues &amp; escalations</h2>
+        {% for dispute in order.disputes %}
+          <article class="admin-order-dispute">
+            <header><strong>{{ dispute.issue_type|replace("_", " ")|title }}</strong><span>{{ dispute.status|title }}</span></header>
+            <p>{{ dispute.description }}</p>
+            {% for evidence in dispute.evidence %}
+              <a href="{{ url_for('admin.order_dispute_evidence', order_id=order.order_id, dispute_id=dispute.dispute_id, evidence_id=evidence.evidence_id) }}" target="_blank" rel="noopener">View evidence {{ loop.index }}</a>
+            {% endfor %}
+            {% if dispute.owner_response %}<div><strong>Store response</strong><p>{{ dispute.owner_response }}</p></div>{% endif %}
+            {% if dispute.admin_response %}<div><strong>Marketplace Admin response{% if dispute.admin_responded_by %} · {{ dispute.admin_responded_by.full_name }}{% endif %}</strong><p>{{ dispute.admin_response }}</p></div>{% endif %}
+            {% if dispute.resolution %}<div><strong>Resolution</strong><p>{{ dispute.resolution }}</p></div>{% endif %}
+            {% if dispute.status == "escalated" %}
+              <form class="admin-order-note-form" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="dispute_response">
+                <input type="hidden" name="dispute_id" value="{{ dispute.dispute_id }}">
+                <label><span>Marketplace Admin response</span><textarea name="admin_response" rows="3" maxlength="3000" required></textarea></label>
+                <div class="admin-order-dispute-actions">
+                  <button type="submit" name="dispute_action" value="respond">Send response</button>
+                  <button type="submit" name="dispute_action" value="resolve">Resolve dispute</button>
+                </div>
+              </form>
+            {% endif %}
+          </article>
+        {% else %}
+          <p>There are no reported issues for this order.</p>
+        {% endfor %}
+      </section>
+
+      <section class="admin-orders-panel">
+        <h2>Order activity</h2>
+        <ol class="admin-order-activity">
+          {% for activity in order.activities|reverse %}
+            <li>
+              <time>{{ activity.created_at.strftime("%d %b %Y, %I:%M %p") }}</time>
+              <div>
+                <strong>
+                  {% if activity.event_type == "status" %}
+                    {{ status_labels.get(activity.from_status, "Order created") }} → {{ status_labels.get(activity.to_status, activity.to_status or "Updated") }}
+                  {% elif activity.event_type == "payment" %}
+                    Payment: {{ activity.from_status|replace("_", " ")|title if activity.from_status else "Not recorded" }} → {{ activity.to_status|replace("_", " ")|title if activity.to_status else "Updated" }}
+                  {% elif activity.event_type == "assignment" %}
+                    {{ activity.note or "Staff assignment updated" }}
+                  {% elif activity.event_type == "refund" %}
+                    {{ activity.note or "Refund updated" }}
+                  {% else %}
+                    Internal note
+                  {% endif %}
+                </strong>
+                <span>By {{ activity.actor.full_name if activity.actor else "System / payment gateway" }}</span>
+                {% if activity.event_type == "note" and activity.note %}<p>{{ activity.note }}</p>{% endif %}
+              </div>
+            </li>
+          {% else %}
+            <li><div><span>No activity has been recorded.</span></div></li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      <section class="admin-orders-panel">
+        <h2>Staff permissions · {{ order.owner.store_name or order.owner.full_name }}</h2>
+        {% for member in staff_members %}
+          <form class="admin-staff-permissions" method="post" action="{{ url_for('admin.order_staff_permissions', user_id=member.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="order_id" value="{{ order.order_id }}">
+            <div class="admin-staff-permissions-heading"><strong>{{ member.full_name }}</strong><span>{{ "Active" if member.is_active else "Inactive" }}</span></div>
+            <div class="admin-staff-permission-list">
+              {% for key in permission_keys %}
+                <label title="{{ permission_descriptions[key] }}">
+                  <input type="checkbox" name="permissions" value="{{ key }}" {{ 'checked' if staff_permissions[member.id].get(key, false) else '' }}>
+                  <span>{{ permission_labels[key] }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            <button type="submit">Save permissions</button>
+          </form>
+        {% else %}
+          <p>No store staff accounts are available.</p>
+        {% endfor %}
+      </section>
+    </div>
+
+    <aside class="admin-order-detail-aside">
+      <section class="admin-orders-panel">
+        <h2>Customer</h2>
+        <dl class="admin-order-facts">
+          <div><dt>Name</dt><dd>{{ order.customer_name }}</dd></div>
+          <div><dt>Email</dt><dd>{{ order.customer_email or "—" }}</dd></div>
+          <div><dt>Phone</dt><dd>{{ order.customer_contact_number or (order.customer.phone if order.customer else "—") }}</dd></div>
+          <div><dt>Fulfillment</dt><dd>{{ order.fulfillment_method|default("Not set", true)|title }}</dd></div>
+          {% if delivery %}
+            <div><dt>Delivery driver</dt><dd>{{ delivery.driver.driver_name if delivery.driver else "Not assigned" }}</dd></div>
+            <div><dt>Delivery status</dt><dd>{{ delivery.status|replace("_", " ")|title }}</dd></div>
+            <div><dt>Delivered at</dt><dd>{{ delivery.delivered_at.strftime("%d %b %Y, %I:%M %p") if delivery.delivered_at else "Not delivered" }}</dd></div>
+            <div><dt>Receiver</dt><dd>{{ delivery.receiver_name or "Not recorded" }}</dd></div>
+            <div><dt>Customer confirmation</dt><dd>{{ delivery.customer_confirmed_at.strftime("%d %b %Y, %I:%M %p") if delivery.customer_confirmed_at else "Awaiting / not available" }}</dd></div>
+            {% if delivery.proof_of_delivery_key %}
+              <div><dt>Proof of delivery</dt><dd><a href="{{ url_for('admin.order_delivery_proof', order_id=order.order_id) }}" target="_blank" rel="noopener">View secure proof</a></dd></div>
+            {% endif %}
+          {% endif %}
+        </dl>
+      </section>
+
+      <section class="admin-orders-panel">
+        <h2>Staff assignment</h2>
+        <p>Assign a store Staff member with order access. This does not assign a delivery driver.</p>
+        <form class="admin-order-note-form" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="assign">
+          <label>
+            <span>Assigned staff</span>
+            <select name="staff_id">
+              <option value="">Unassigned</option>
+              {% for member in assignable_staff %}
+                <option value="{{ member.id }}" {{ 'selected' if order.assigned_staff_id == member.id else '' }}>{{ member.full_name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="submit">Save assignment</button>
+        </form>
+        <p class="admin-order-assignee">Current: {{ order.assigned_staff.full_name if order.assigned_staff else "Unassigned" }}</p>
+      </section>
+
+      <section class="admin-orders-panel">
+        <h2>Payment and receipt</h2>
+        <dl class="admin-order-facts">
+          <div><dt>Order total</dt><dd>₱{{ "{:,.2f}".format(order.amount) }}</dd></div>
+          <div><dt>Payment status</dt><dd>{{ order.payment_status.replace("_", " ")|title }}</dd></div>
+          <div><dt>Method</dt><dd>{{ order.payment_method|replace("_", " ")|title }}</dd></div>
+          <div><dt>Payment reference</dt><dd class="admin-order-reference">{{ payment.provider_payment_id or payment.payment_reference or payment.reference_code if payment else "No payment record" }}</dd></div>
+          <div><dt>Receipt email</dt><dd>{{ order.receipt_email_status|replace("_", " ")|title }}{% if order.receipt_sent_to %} · {{ order.receipt_sent_to }}{% endif %}</dd></div>
+        </dl>
+        {% if payment and store_details %}
+          <a class="admin-orders-report-link" href="{{ url_for('admin.order_receipt', order_id=order.order_id) }}" target="_blank" rel="noopener">View printable receipt</a>
+        {% endif %}
+        {% if order.order_status == "cancelled" and order.payment_status == "paid" and payment %}
+          <form class="admin-order-refund-form" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="refund">
+            {% if order.payment_method != "paymongo" %}
+              <label><span>Completed refund reference</span><input name="refund_reference" maxlength="150" required></label>
+            {% else %}
+              <p>PayMongo will process the refund. The order becomes Refunded only after provider confirmation.</p>
+              {% if payment.provider_refund_status %}<small>Provider refund: {{ payment.provider_refund_status|title }}</small>{% endif %}
+            {% endif %}
+            <button type="submit" {{ 'disabled' if payment.provider_refund_status == 'pending' or payment.status == 'refunded' else '' }}>Process refund</button>
+          </form>
+        {% endif %}
+      </section>
+      {% if cod_collection %}
+        <section class="admin-orders-panel">
+          <h2>COD collection &amp; remittance</h2>
+          <dl class="admin-order-facts">
+            <div><dt>Expected amount</dt><dd>₱{{ "{:,.2f}".format(cod_collection.expected_amount) }}</dd></div>
+            <div><dt>Driver reported</dt><dd>₱{{ "{:,.2f}".format(cod_collection.collected_amount) }}</dd></div>
+            <div><dt>Remitted</dt><dd>{{ "₱{:,.2f}".format(cod_collection.remitted_amount) if cod_collection.remitted_amount is not none else "Not recorded" }}</dd></div>
+            <div><dt>Collection status</dt><dd>{{ cod_collection.status|replace("_", " ")|title }}</dd></div>
+            <div><dt>Collected by</dt><dd>{{ cod_collection.collected_by.full_name if cod_collection.collected_by else "Unknown driver" }}</dd></div>
+            <div><dt>Verified by</dt><dd>{{ cod_collection.verified_by.full_name if cod_collection.verified_by else "Not verified" }}</dd></div>
+          </dl>
+          {% if cod_collection.discrepancy_note %}<p>{{ cod_collection.discrepancy_note }}</p>{% endif %}
+        </section>
+      {% endif %}
+    </aside>
+  </div>
+  <a class="admin-orders-report-link" href="{{ url_for('admin.orders') }}">← Back to orders</a>
+</main>
+{% endblock %}

@@ -97,6 +97,10 @@ class Delivery(db.Model):
     accepted_at = db.Column(db.DateTime(timezone=True), nullable=True)
     started_at = db.Column(db.DateTime(timezone=True), nullable=True)
     delivered_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    receiver_name = db.Column(db.String(150), nullable=True)
+    proof_of_delivery_key = db.Column(db.String(64), nullable=True, unique=True)
+    proof_uploaded_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    customer_confirmed_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -119,6 +123,13 @@ class Delivery(db.Model):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    cod_collection = db.relationship(
+        "CODCollection",
+        back_populates="delivery",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class DeliveryItem(db.Model):
@@ -126,6 +137,11 @@ class DeliveryItem(db.Model):
     __table_args__ = (
         db.CheckConstraint("quantity > 0", name="ck_delivery_item_quantity_positive"),
         db.CheckConstraint("line_total >= 0", name="ck_delivery_item_total_nonnegative"),
+        db.CheckConstraint(
+            "delivered_quantity IS NULL OR "
+            "(delivered_quantity >= 0 AND delivered_quantity <= quantity)",
+            name="ck_delivery_item_delivered_quantity",
+        ),
     )
 
     delivery_item_id = db.Column(db.Integer, primary_key=True)
@@ -145,6 +161,7 @@ class DeliveryItem(db.Model):
     quantity = db.Column(db.Integer, nullable=False)
     unit = db.Column(db.String(50), nullable=False)
     line_total = db.Column(db.Numeric(12, 2), nullable=False)
+    delivered_quantity = db.Column(db.Integer, nullable=True)
 
     delivery = db.relationship("Delivery", back_populates="items")
     product = db.relationship("Product")

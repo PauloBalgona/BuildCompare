@@ -1,3 +1,6 @@
+from decimal import Decimal, InvalidOperation
+
+from app.models.order_cases import CODCollection
 from app.routes import owner as owner_routes
 from app.routes.owner import (
     DELIVERY_PAGE_SIZE,
@@ -9,7 +12,6 @@ from app.routes.owner import (
     UTC,
     AccountStatus,
     Category,
-    Decimal,
     Delivery,
     Driver,
     IntegrityError,
@@ -60,6 +62,16 @@ from app.routes.owner import (
     url_for,
     uuid4,
     validate_strong_password,
+)
+from app.services.order_evidence import (
+    OrderEvidenceError,
+    delete_private_order_image,
+    save_private_order_image,
+)
+from app.services.order_workflow import (
+    notify_customer_order_status,
+    record_order_activity,
+    transition_order_status,
 )
 
 
@@ -842,8 +854,10 @@ def team_workspace():
         open_orders = []
         open_order_count = 0
         if permissions.get("orders"):
+            assigned_order_filter = Order.assigned_staff_id == current_user.id
             order_query = db.select(Order).where(
                 Order.owner_id == owner_id,
+                assigned_order_filter,
                 Order.order_status.in_(Order.OPEN_STATUSES),
             )
             if search_term:
@@ -862,6 +876,7 @@ def team_workspace():
             open_order_count = db.session.scalar(
                 db.select(func.count(Order.order_id)).where(
                     Order.owner_id == owner_id,
+                    assigned_order_filter,
                     Order.order_status.in_(Order.OPEN_STATUSES),
                 )
             ) or 0
@@ -1146,6 +1161,35 @@ def team_account():
     )
 
 
+def _capture_delivery_handoff(delivery):
+    if not delivery.items:
+        raise ValueError("This delivery has no product quantities to confirm.")
+    receiver_name = request.form.get("receiver_name", "").strip()
+    if not receiver_name or len(receiver_name) > 150:
+        raise ValueError("Enter the name of the person who received the order.")
+
+    delivered_quantities = []
+    for item in delivery.items:
+        raw_quantity = request.form.get(
+            f"delivered_quantity_{item.delivery_item_id}",
+            "",
+        ).strip()
+        if not raw_quantity.isdecimal():
+            raise ValueError("Enter delivered quantities for every product.")
+        quantity = int(raw_quantity)
+        if quantity > item.quantity:
+            raise ValueError("Delivered quantities cannot exceed the ordered quantities.")
+        delivered_quantities.append((item, quantity))
+    if not any(quantity for _, quantity in delivered_quantities):
+        raise ValueError("Record at least one delivered product quantity.")
+
+    proof_upload = request.files.get("proof_of_delivery")
+    if proof_upload is None or not proof_upload.filename:
+        raise ValueError("Upload a delivery photo before confirming handoff.")
+    proof_key, _, _ = save_private_order_image(proof_upload)
+    return receiver_name, delivered_quantities, proof_key
+
+
 @owner_bp.post("/team/workspace/deliveries/<int:delivery_id>")
 @login_required
 def team_delivery_update(delivery_id):
@@ -1190,6 +1234,7 @@ def team_delivery_update(delivery_id):
         abort(404)
 
     action = request.form.get("action", "")
+    proof_storage_key = None
     if not permissions.get("delivery_status", False):
         abort(403)
     if action == "complete_cod" and not permissions.get("cod_collection", False):
@@ -1209,16 +1254,22 @@ def team_delivery_update(delivery_id):
                 "warning",
             )
             return redirect(url_for("delivery.assigned_deliveries"))
-        if delivery.order.order_status != "preparing":
+        if delivery.order.order_status != "ready_for_delivery":
             flash(
-                "The store must mark this order as preparing before it can leave.",
+                "The store must mark this order ready for delivery before it can leave.",
                 "warning",
             )
             return redirect(url_for("delivery.assigned_deliveries"))
         delivery.status = "out_for_delivery"
-        delivery.order.order_status = "out_for_delivery"
+        transition_order_status(
+            delivery.order,
+            "out_for_delivery",
+            actor_id=current_user.id,
+        )
         delivery.started_at = datetime.now(timezone.utc)
     elif action == "complete" and delivery.status == "out_for_delivery":
+        if delivery.order.order_status != "out_for_delivery":
+            abort(400)
         if (
             delivery.order.payment_method in {"cod", "paymongo"}
             and delivery.order.payment_status != "paid"
@@ -1228,8 +1279,24 @@ def team_delivery_update(delivery_id):
                 "warning",
             )
             return redirect(url_for("delivery.assigned_deliveries"))
+        try:
+            receiver_name, delivered_quantities, proof_storage_key = (
+                _capture_delivery_handoff(delivery)
+            )
+        except (OrderEvidenceError, ValueError) as exc:
+            flash(str(exc), "warning")
+            return redirect(url_for("delivery.active_route"))
+        delivery.receiver_name = receiver_name
+        delivery.proof_of_delivery_key = proof_storage_key
+        delivery.proof_uploaded_at = datetime.now(timezone.utc)
+        for item, quantity in delivered_quantities:
+            item.delivered_quantity = quantity
         delivery.status = "delivered"
-        delivery.order.order_status = "delivered"
+        transition_order_status(
+            delivery.order,
+            "delivered",
+            actor_id=current_user.id,
+        )
         delivery.delivered_at = datetime.now(timezone.utc)
     elif (
         action == "complete_cod"
@@ -1248,25 +1315,84 @@ def team_delivery_update(delivery_id):
         remaining_amount = delivery.order.amount - amount_paid
         if remaining_amount <= 0:
             abort(400)
-        recorded_at = datetime.now(timezone.utc)
-        db.session.add(
-            Payment(
-                owner_id=current_user.owner_id,
-                reference_code=f"PAY-{uuid4().hex[:12].upper()}",
-                order_id=delivery.order.order_id,
-                customer_id=delivery.order.customer_id,
-                customer_name=delivery.order.customer_name,
-                collection_method="cod",
-                amount=remaining_amount,
-                status="paid",
-                recorded_by_id=current_user.id,
-                paid_at=recorded_at,
-                created_at=recorded_at,
+        try:
+            collected_amount = Decimal(
+                request.form.get("actual_cash_received", "").strip()
+            )
+        except (InvalidOperation, ValueError):
+            flash("Enter the cash amount collected from the customer.", "warning")
+            return redirect(url_for("delivery.active_route"))
+        if (
+            not collected_amount.is_finite()
+            or collected_amount < 0
+            or collected_amount != collected_amount.quantize(Decimal("0.01"))
+        ):
+            flash("Enter a valid cash amount collected from the customer.", "warning")
+            return redirect(url_for("delivery.active_route"))
+        collection_reference = request.form.get("collection_reference", "").strip()
+        if len(collection_reference) > 150:
+            flash("Collection reference must be 150 characters or fewer.", "warning")
+            return redirect(url_for("delivery.active_route"))
+        existing_collection = db.session.scalar(
+            db.select(CODCollection.collection_id).where(
+                CODCollection.delivery_id == delivery.delivery_id,
             )
         )
-        delivery.order.payment_status = "paid"
+        if existing_collection is not None:
+            abort(400)
+        try:
+            receiver_name, delivered_quantities, proof_storage_key = (
+                _capture_delivery_handoff(delivery)
+            )
+        except (OrderEvidenceError, ValueError) as exc:
+            flash(str(exc), "warning")
+            return redirect(url_for("delivery.active_route"))
+        if delivery.order.order_status != "out_for_delivery":
+            delete_private_order_image(proof_storage_key)
+            abort(400)
+        recorded_at = datetime.now(timezone.utc)
+        db.session.add(
+            CODCollection(
+                owner_id=current_user.owner_id,
+                order_id=delivery.order.order_id,
+                delivery_id=delivery.delivery_id,
+                expected_amount=remaining_amount,
+                collected_amount=collected_amount,
+                collection_reference=collection_reference or None,
+                collected_by_id=current_user.id,
+                collected_at=recorded_at,
+                status=(
+                    "pending_remittance"
+                    if collected_amount == remaining_amount
+                    else "disputed"
+                ),
+                discrepancy_note=(
+                    None
+                    if collected_amount == remaining_amount
+                    else "Driver-reported collection differs from the expected amount."
+                ),
+            )
+        )
+        record_order_activity(
+            delivery.order,
+            "note",
+            actor_id=current_user.id,
+            note=(
+                f"Driver reported COD collection of ₱{collected_amount:,.2f}; "
+                f"expected ₱{remaining_amount:,.2f}."
+            ),
+        )
+        delivery.receiver_name = receiver_name
+        delivery.proof_of_delivery_key = proof_storage_key
+        delivery.proof_uploaded_at = recorded_at
+        for item, quantity in delivered_quantities:
+            item.delivered_quantity = quantity
         delivery.status = "delivered"
-        delivery.order.order_status = "delivered"
+        transition_order_status(
+            delivery.order,
+            "delivered",
+            actor_id=current_user.id,
+        )
         delivery.delivered_at = datetime.now(timezone.utc)
     else:
         abort(400)
@@ -1276,6 +1402,8 @@ def team_delivery_update(delivery_id):
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
+        if proof_storage_key:
+            delete_private_order_image(proof_storage_key)
         current_app.logger.exception(
             "Delivery team update failed | driver_user_id=%s delivery_id=%s action=%s",
             current_user.id,
@@ -1290,12 +1418,14 @@ def team_delivery_update(delivery_id):
         accepted=delivery.accepted_at is not None,
         updated_at=datetime.now(timezone.utc),
     )
+    if action in {"start", "complete", "complete_cod"}:
+        notify_customer_order_status(delivery.order)
     flash(
         "Delivery accepted. You can now start the route."
         if action == "accept"
         else "Delivery marked as out for delivery."
         if action == "start"
-        else "COD payment recorded and delivery marked as delivered."
+        else "COD collection recorded; the owner must verify remittance before payment is marked paid."
         if action == "complete_cod"
         else "Delivery marked as delivered.",
         "success",

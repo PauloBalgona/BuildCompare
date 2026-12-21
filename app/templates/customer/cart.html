@@ -3,8 +3,8 @@
 {% block title %}Shopping cart — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-6') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-6') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/quotations.css', v='customer-quotations-10') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/checkout.css', v='customer-checkout-8') }}">
 {% endblock %}
 
 {% block content %}
@@ -123,7 +123,7 @@
               <div class="checkout-total"><dt>Estimated total</dt><dd>₱{{ "{:,.2f}".format(section.total) }}</dd></div>
             </dl>
             <p class="checkout-summary-note">Delivery fees and availability are confirmed after you choose your address and schedule.</p>
-            <a class="quotation-primary-button checkout-summary-action" href="{{ url_for('main.customer_cart_delivery', cart_id=section.cart.cart_id) }}">
+            <a class="quotation-primary-button checkout-summary-action checkout-summary-action-delivery" href="{{ url_for('main.customer_cart_delivery', cart_id=section.cart.cart_id) }}">
               <span>Continue to delivery</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
             </a>
             <a class="checkout-continue-shopping" href="{{ url_for('main.customer_dashboard') }}">Continue shopping</a>

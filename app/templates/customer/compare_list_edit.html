@@ -3,7 +3,7 @@
 {% block title %}Edit Material List — BuildCompare{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/comparison.css', v='customer-comparison-12') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/customer/comparison.css', v='customer-comparison-13') }}">
 {% endblock %}
 
 {% block content %}
@@ -60,7 +60,7 @@
                   <div class="comparison-edit-material">
                     <span class="comparison-edit-image">
                       {% if item.image_url %}
-                        <img src="{{ item.image_url|product_image_src }}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                        <img src="{{ item.image_url|product_image_src }}" alt="" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
                         <i class="bi bi-box-seam" aria-hidden="true" hidden></i>
                       {% else %}
                         <i class="bi bi-box-seam" aria-hidden="true"></i>
