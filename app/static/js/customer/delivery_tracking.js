@@ -310,10 +310,9 @@
           scrollWheelZoom: false,
           doubleClickZoom: false,
         });
-        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: "&copy; OpenStreetMap contributors",
-        }).addTo(map);
+        if (window.buildCompareAddMapTiles) {
+          window.buildCompareAddMapTiles(map, mapElement);
+        }
         tracking.routeLine = window.L.polyline(plan.route.geometry, {
           color: "#c2410c",
           weight: 5,

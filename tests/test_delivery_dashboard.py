@@ -3,6 +3,7 @@ from decimal import Decimal
 from importlib import import_module
 from io import BytesIO
 
+import pytest
 from PIL import Image
 
 from app.extensions import db
@@ -11,6 +12,7 @@ from app.models.store import StoreDetails
 from app.models.user import AccountStatus, User, UserRole
 from app.routes.delivery import REPORT_TIMEZONE
 from app.services.delivery_routing import (
+    DeliveryRoutingError,
     calculate_route,
     optimize_stops,
 )
@@ -546,6 +548,8 @@ def test_delivery_pages_follow_receive_start_and_complete_process(
     assert route_response.status_code == 200
     assert b"Live route" in route_response.data
     assert b"Complete delivery" in route_response.data
+    assert b"/static/vendor/leaflet/leaflet.js?v=1.9.4" in route_response.data
+    assert b"/static/js/common/openstreetmap_tiles.js" in route_response.data
 
     with app.app_context():
         db.session.get(Order, "PROCESS-DELIVERY-01").payment_status = "awaiting_payment"
@@ -896,9 +900,10 @@ def test_route_optimizer_orders_stops_nearest_to_origin():
 def test_mapbox_route_uses_server_token(monkeypatch):
     captured = {}
 
-    def fake_request_json(url, params):
+    def fake_request_json(url, params, timeout=None):
         captured["url"] = url
         captured["params"] = params
+        captured["timeout"] = timeout
         return {
             "code": "Ok",
             "routes": [
@@ -926,6 +931,62 @@ def test_mapbox_route_uses_server_token(monkeypatch):
     )
     assert captured["params"]["access_token"] == "server-only-token"
     assert route["provider"] == "mapbox"
+    assert captured["timeout"] == 8
+
+
+def test_route_falls_back_when_mapbox_is_unavailable(monkeypatch):
+    requests = []
+
+    def fake_request_json(url, params, timeout=None):
+        requests.append((url, params, timeout))
+        if "api.mapbox.com" in url:
+            raise DeliveryRoutingError("Routing service returned HTTP 422.")
+        if "router.project-osrm.org" in url:
+            raise DeliveryRoutingError("Routing service is unavailable.")
+        return {
+            "code": "Ok",
+            "routes": [
+                {
+                    "distance": 1300,
+                    "duration": 120,
+                    "geometry": {
+                        "coordinates": [[120.6895, 15.0289], [120.6851, 15.0342]],
+                    },
+                    "legs": [],
+                }
+            ],
+        }
+
+    delivery_routing = import_module("app.services.delivery_routing")
+    monkeypatch.setattr(delivery_routing, "_request_json", fake_request_json)
+    route = calculate_route(
+        (15.0289, 120.6895),
+        [{"latitude": 15.0342, "longitude": 120.6851}],
+        access_token="server-only-token",
+    )
+
+    assert route["provider"] == "openstreetmap"
+    assert len(requests) == 3
+    assert requests[0][1]["access_token"] == "server-only-token"
+    assert "access_token" not in requests[1][1]
+
+
+def test_route_reports_clear_error_when_all_providers_fail(monkeypatch):
+    def fail_request(*args, **kwargs):
+        raise DeliveryRoutingError("Routing service is unavailable.")
+
+    delivery_routing = import_module("app.services.delivery_routing")
+    monkeypatch.setattr(
+        delivery_routing,
+        "_request_json",
+        fail_request,
+    )
+
+    with pytest.raises(DeliveryRoutingError, match="GPS tracking continues"):
+        calculate_route(
+            (15.0289, 120.6895),
+            [{"latitude": 15.0342, "longitude": 120.6851}],
+        )
 
 
 def test_route_instructions_use_valid_arrival_text_and_route_offsets(monkeypatch):

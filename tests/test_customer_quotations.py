@@ -512,6 +512,9 @@ def test_customer_delivery_checkout_places_order_and_restores_stock_on_cancel(
     assert b"In-store pickup" in delivery_page.data
     assert b"data-delivery-location-map" in delivery_page.data
     assert b"Use my location" in delivery_page.data
+    assert b"/static/vendor/leaflet/leaflet.js?v=1.9.4" in delivery_page.data
+    assert b"/static/js/common/openstreetmap_tiles.js" in delivery_page.data
+    assert b"unpkg.com/leaflet" not in delivery_page.data
     delivery_form = {
         "csrf_token": _csrf_token(delivery_page),
         "fulfillment_method": "delivery",
