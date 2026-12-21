@@ -184,10 +184,9 @@
       [initialLatitude, initialLongitude],
       initialZoom,
     );
-    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "&copy; OpenStreetMap contributors",
-    }).addTo(map);
+    if (window.buildCompareAddMapTiles) {
+      window.buildCompareAddMapTiles(map, mapElement);
+    }
     map.on("click", (event) => {
       writePin(event.latlng.lat, event.latlng.lng, { fromCustomer: true });
     });

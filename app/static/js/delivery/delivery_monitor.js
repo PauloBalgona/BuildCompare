@@ -49,10 +49,9 @@
         zoomControl: false,
         attributionControl: true,
       }).setView([origin.latitude, origin.longitude], 13);
-      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap contributors",
-      }).addTo(map);
+      if (window.buildCompareAddMapTiles) {
+        window.buildCompareAddMapTiles(map, mapElement);
+      }
       window.L.control.zoom({ position: "bottomright" }).addTo(map);
       renderPlan(plan);
     } else {

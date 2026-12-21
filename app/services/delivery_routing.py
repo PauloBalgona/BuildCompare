@@ -7,8 +7,12 @@ import urllib.request
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OSRM_ROUTE_URL = "https://router.project-osrm.org/route/v1/driving"
+OSRM_FALLBACK_ROUTE_URL = (
+    "https://routing.openstreetmap.de/routed-car/route/v1/driving"
+)
 MAPBOX_ROUTE_URL = "https://api.mapbox.com/directions/v5/mapbox/driving"
 REQUEST_TIMEOUT = 12
+ROUTE_REQUEST_TIMEOUT = 8
 
 
 class DeliveryRoutingError(RuntimeError):
@@ -93,7 +97,7 @@ def optimize_stops(origin, stops):
     return ordered
 
 
-def _request_json(url, params):
+def _request_json(url, params, timeout=REQUEST_TIMEOUT):
     query = urllib.parse.urlencode(params)
     request = urllib.request.Request(
         f"{url}?{query}",
@@ -103,7 +107,7 @@ def _request_json(url, params):
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = response.read()
             return json.loads(payload)
     except urllib.error.HTTPError as exc:
@@ -156,34 +160,65 @@ def calculate_route(origin, stops, access_token=None):
         f"{longitude:.7f},{latitude:.7f}"
         for latitude, longitude in coordinates
     )
+    route_params = {
+        "overview": "full",
+        "geometries": "geojson",
+        "steps": "true",
+        "annotations": "false",
+    }
+    providers = []
     if access_token:
-        route_url = f"{MAPBOX_ROUTE_URL}/{coordinate_path}"
-        params = {
-            "access_token": access_token,
-            "alternatives": "false",
-            "geometries": "geojson",
-            "overview": "full",
-            "steps": "true",
-            "annotations": "false",
-        }
-        provider = "mapbox"
-    else:
-        route_url = f"{OSRM_ROUTE_URL}/{coordinate_path}"
-        params = {
-            "overview": "full",
-            "geometries": "geojson",
-            "steps": "true",
-            "annotations": "false",
-        }
-        provider = "osrm"
-    result = _request_json(route_url, params)
-    if (
-        not isinstance(result, dict)
-        or result.get("code") != "Ok"
-        or not isinstance(result.get("routes"), list)
-        or not result["routes"]
-    ):
-        raise DeliveryRoutingError("A road route could not be calculated.")
+        providers.append(
+            (
+                "mapbox",
+                f"{MAPBOX_ROUTE_URL}/{coordinate_path}",
+                {"access_token": access_token, "alternatives": "false", **route_params},
+            )
+        )
+    providers.extend(
+        [
+            (
+                "osrm",
+                f"{OSRM_ROUTE_URL}/{coordinate_path}",
+                route_params,
+            ),
+            (
+                "openstreetmap",
+                f"{OSRM_FALLBACK_ROUTE_URL}/{coordinate_path}",
+                route_params,
+            ),
+        ]
+    )
+    last_error = None
+    result = None
+    provider = None
+    for candidate_provider, route_url, params in providers:
+        try:
+            candidate_result = _request_json(
+                route_url,
+                params,
+                timeout=ROUTE_REQUEST_TIMEOUT,
+            )
+        except DeliveryRoutingError as exc:
+            last_error = exc
+            continue
+        if (
+            isinstance(candidate_result, dict)
+            and candidate_result.get("code") == "Ok"
+            and isinstance(candidate_result.get("routes"), list)
+            and candidate_result["routes"]
+        ):
+            result = candidate_result
+            provider = candidate_provider
+            break
+        last_error = DeliveryRoutingError(
+            "The routing service could not calculate a road route."
+        )
+    if result is None:
+        raise DeliveryRoutingError(
+            "Road routing is temporarily unavailable. GPS tracking continues; try again shortly."
+        ) from last_error
+
     route = result["routes"][0]
     if not isinstance(route, dict):
         raise DeliveryRoutingError("Routing service returned invalid route data.")
